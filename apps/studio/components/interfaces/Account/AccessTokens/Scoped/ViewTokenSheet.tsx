@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
-import { Badge, cn, ScrollArea, Sheet, SheetContent, SheetHeader } from 'ui'
+import { Badge, cn, ScrollArea, Sheet, SheetContent, SheetHeader, SheetTitle } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 import { TimestampInfo } from 'ui-patterns/TimestampInfo'
 
@@ -136,7 +136,7 @@ export function ViewTokenSheet({ visible, tokenId, onClose }: ViewTokenSheetProp
   return (
     <Sheet open={visible} onOpenChange={() => onClose()}>
       <SheetContent
-        showClose={false}
+        showClose
         size="default"
         className="flex h-full flex-col gap-0 sm:w-[656px] lg:w-[800px]"
       >
@@ -145,9 +145,9 @@ export function ViewTokenSheet({ visible, tokenId, onClose }: ViewTokenSheetProp
             'flex flex-col md:flex-row justify-between gap-4 items-start md:items-center border-b'
           )}
         >
-          <p className="truncate" title={`View access for ${token?.name ?? 'Unknown'}`}>
+          <SheetTitle className="truncate" title={`View access for ${token?.name ?? 'Unknown'}`}>
             View access for {token?.name ?? <span>Unknown</span>}
-          </p>
+          </SheetTitle>
           <TokenDocsButtons />
         </SheetHeader>
         <ScrollArea className="flex-1 *:*:data-[slot=scroll-area-content]:min-w-0!">

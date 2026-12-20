@@ -59,6 +59,25 @@ describe('ViewTokenSheet', () => {
       profileContext: createMockProfileContext(),
     })
 
+  test('names the permission dialog and provides a visible close action', async () => {
+    mockPermissionsApi(ownerRows(MOCK_ORG.slug))
+    mockToken({
+      ...TOKEN_BASE,
+      scope: 'organization',
+      organization_slugs: [MOCK_ORG.slug],
+      permissions: ['members_read'],
+    })
+    const onClose = vi.fn()
+    customRender(<ViewTokenSheet visible tokenId="token-1" onClose={onClose} />, {
+      profileContext: createMockProfileContext(),
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'View access for ' + TOKEN_BASE.name })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   test('shows no access warnings when the role covers every permission', async () => {
     mockPermissionsApi(ownerRows(MOCK_ORG.slug))
     mockToken({
