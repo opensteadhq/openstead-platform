@@ -1082,3 +1082,118 @@ test('F006 organization lifecycle and ownership handoff preserve isolation and a
     await sql`select count(*)::int as count from openstead.audit_events where user_id=${next.user.id} and action='organization.deleted'`
   assert.equal(audit.count, 1)
 })
+
+test('F007 invitations rotate on resend, cancel and expire safely, and original member removal revokes access', async () => {
+  const owner = await createAccount('team-owner')
+  const member = await createAccount('team-member')
+  const stranger = await createAccount('team-stranger')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + ' team',
+      tier: 'tier_free',
+    })
+  ).json()
+  const base = '/organizations/' + org.slug + '/members'
+  const invite = () =>
+    request(base + '/invitations', owner.access_token, 'POST', {
+      emails: [member.email],
+      role_id: 3,
+    })
+  assert.equal((await invite()).status, 201)
+  const firstMail = await messageFor(member.email, 'Join your team')
+  const firstURL = new URL(firstMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0])
+  const first = firstURL.searchParams.get('token')!
+  assert.equal((await invite()).status, 201)
+  const newMail = await messageFor(member.email, 'Join your team')
+  const second = new URL(
+    newMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
+  ).searchParams.get('token')!
+  assert.notEqual(first, second)
+  assert.equal(
+    (await request(base + '/invitations/' + first, member.access_token, 'POST')).status,
+    403
+  )
+  assert.equal(
+    (await request(base + '/invitations/' + second, stranger.access_token, 'POST')).status,
+    403
+  )
+  const list = await (await request(base + '/invitations', owner.access_token)).json()
+  assert.equal(list.invitations.length, 1)
+  assert.equal(
+    (await request(base + '/invitations/' + list.invitations[0].id, owner.access_token, 'DELETE'))
+      .status,
+    200
+  )
+  assert.equal(
+    (await request(base + '/invitations/' + second, member.access_token, 'POST')).status,
+    403
+  )
+  await invite()
+  const thirdMail = await messageFor(member.email, 'Join your team')
+  const third = new URL(
+    thirdMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
+  ).searchParams.get('token')!
+  await sql`update openstead.invitations set expires_at=now()-interval '1 second' where email=${member.email} and organization_id=(select id from openstead.organizations where slug=${org.slug})`
+  assert.equal(
+    (await request(base + '/invitations/' + third, member.access_token, 'POST')).status,
+    403
+  )
+  await invite()
+  const fourthMail = await messageFor(member.email, 'Join your team')
+  const fourth = new URL(
+    fourthMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
+  ).searchParams.get('token')!
+  assert.equal(
+    (await request(base + '/invitations/' + fourth, member.access_token, 'POST')).status,
+    200
+  )
+  assert.equal(
+    (await request(base + '/invitations/' + fourth, member.access_token, 'POST')).status,
+    403
+  )
+  assert.equal(
+    (await request(base + '/' + owner.user.id, member.access_token, 'DELETE')).status,
+    403
+  )
+  assert.equal(
+    (await request(base + '/' + owner.user.id, owner.access_token, 'DELETE')).status,
+    409
+  )
+  assert.equal(
+    (
+      await request(base + '/' + member.user.id, owner.access_token, 'PATCH', {
+        role_id: 4,
+        role_scoped_projects: [],
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await request(base + '/invitations', member.access_token, 'POST', {
+        emails: [stranger.email],
+        role_id: 1,
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (await request(base + '/' + member.user.id, owner.access_token, 'DELETE')).status,
+    200
+  )
+  assert.equal((await request('/organizations/' + org.slug, member.access_token)).status, 404)
+  assert.equal(
+    (await request(base + '/' + member.user.id, owner.access_token, 'DELETE')).status,
+    404
+  )
+  assert.equal(
+    (
+      await request(base + '/invitations', owner.access_token, 'POST', {
+        emails: [member.email],
+        role_id: 3,
+        role_scoped_projects: ['fake-project'],
+      })
+    ).status,
+    400
+  )
+})

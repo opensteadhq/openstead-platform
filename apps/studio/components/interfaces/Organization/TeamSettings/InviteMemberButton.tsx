@@ -293,26 +293,28 @@ export const InviteMemberButton = () => {
             Send invitations and choose the access each new team member receives.
           </SheetDescription>
         </SheetHeader>
-        <Admonition
-          type="note"
-          showIcon={false}
-          title="Single Sign-On (SSO) available"
-          layout={!hasAccessToSso ? 'vertical' : 'horizontal'}
-          className="rounded-none border-t-0 border-x-0 px-5"
-          description="Enforce login via your company identity provider for added security and access control. Available on Team plan and above."
-          actions={
-            <>
-              <DocsButton href={`${DOCS_URL}/guides/platform/sso`} />
-              {showSsoSettings && !hasAccessToSso && (
-                <UpgradePlanButton
-                  plan="Team"
-                  source="inviteMemberSSO"
-                  featureProposition="enable Single Sign-on (SSO)"
-                />
-              )}
-            </>
-          }
-        />
+        {showSsoSettings && (
+          <Admonition
+            type="note"
+            showIcon={false}
+            title="Single Sign-On (SSO) available"
+            layout={!hasAccessToSso ? 'vertical' : 'horizontal'}
+            className="rounded-none border-t-0 border-x-0 px-5"
+            description="Enforce login via your company identity provider for added security and access control. Available on Team plan and above."
+            actions={
+              <>
+                <DocsButton href={`${DOCS_URL}/guides/platform/sso`} />
+                {showSsoSettings && !hasAccessToSso && (
+                  <UpgradePlanButton
+                    plan="Team"
+                    source="inviteMemberSSO"
+                    featureProposition="enable Single Sign-on (SSO)"
+                  />
+                )}
+              </>
+            }
+          />
+        )}
         <SheetSection className="grow overflow-auto">
           <Form {...form}>
             <form

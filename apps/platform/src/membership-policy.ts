@@ -55,5 +55,6 @@ export async function removeMember(change: Change & { expectedRole: Role }) {
     if (target.role === 'owner' && owners.length === 1)
       throw new HTTPException(409, { message: 'The organization must retain at least one owner.' })
     await tx`delete from openstead.memberships where organization_id=${change.organizationId} and user_id=${change.targetId}`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${change.actorId},${change.organizationId},'organization.member_removed')`
   })
 }

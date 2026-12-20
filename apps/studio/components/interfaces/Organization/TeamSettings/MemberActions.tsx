@@ -88,7 +88,15 @@ export const MemberActions = ({ member }: MemberActionsProps) => {
 
   const { mutate: inviteMember, isPending: isCreatingInvite } =
     useOrganizationCreateInvitationMutation({
-      onSuccess: () => {
+      onSuccess: (result) => {
+        if (!result) {
+          toast.error('Unable to confirm invitation delivery. Refresh and try again.')
+          return
+        }
+        if (result.failed.length) {
+          toast.error(`Failed to resend invitation: ${result.failed[0].error}`)
+          return
+        }
         toast.success('Resent the invitation.')
       },
       onError: (error) => {
@@ -114,28 +122,18 @@ export const MemberActions = ({ member }: MemberActionsProps) => {
     if (!slug) return console.error('Slug is required')
     if (!invitedId) return console.error('Member invited ID is required')
 
-    deleteInvitation(
-      { slug, id: invitedId, skipInvalidation: true },
-      {
-        onSuccess: () => {
-          if (!member.primary_email) return toast.error('Email is required')
-
-          const projectScopedRole = projectScopedRoles.find((role) => role.id === roleId)
-
-          if (projectScopedRole !== undefined && projectScopedRole.base_role_id) {
-            const projects = projectScopedRole.projects.map(({ ref }) => ref)
-            inviteMember({
-              slug,
-              emails: [member.primary_email],
-              roleId: projectScopedRole.base_role_id,
-              projects,
-            })
-          } else {
-            inviteMember({ slug, emails: [member.primary_email], roleId })
-          }
-        },
-      }
-    )
+    if (!member.primary_email) return toast.error('Email is required')
+    const projectScopedRole = projectScopedRoles.find((role) => role.id === roleId)
+    if (projectScopedRole?.base_role_id) {
+      inviteMember({
+        slug,
+        emails: [member.primary_email],
+        roleId: projectScopedRole.base_role_id,
+        projects: projectScopedRole.projects.map(({ ref }) => ref),
+      })
+    } else {
+      inviteMember({ slug, emails: [member.primary_email], roleId })
+    }
   }
 
   const handleRevokeInvitation = (member: OrganizationMember) => {

@@ -52,6 +52,11 @@ export const tokenEndpoints = [
   },
   {
     method: 'DELETE',
+    path: '/platform/organizations/{slug}/members/{userId}',
+    permission: 'members_write',
+  },
+  {
+    method: 'DELETE',
     path: '/platform/organizations/{slug}/members/{userId}/roles/{roleId}',
     permission: 'members_write',
   },
