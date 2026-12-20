@@ -254,6 +254,21 @@ test('password recovery delivers the code expected by the original wizard and ch
     body: JSON.stringify({ password: changedPassword }),
   })
   assert.equal(changed.status, 200)
+  const revokedOthers = await fetch(auth + '/logout?scope=others', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + recovered.access_token },
+  })
+  assert.equal(revokedOthers.status, 204)
+  assert.equal(
+    (await request('/profile', account.access_token)).status,
+    401,
+    'password recovery revokes previous browser sessions'
+  )
+  assert.equal(
+    (await request('/profile', recovered.access_token)).status,
+    200,
+    'the current recovery session remains usable'
+  )
   const previous = await fetch(auth + '/token?grant_type=password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -320,4 +335,129 @@ test('CLI exchange interoperates with upstream encryption and enforces one-use c
     200
   )
   assert.equal((await request('/profile', token)).status, 401)
+})
+
+test('MFA enrollment, recovery-code rotation, one-use recovery and factor removal work with real Auth', async () => {
+  const { TOTP } = await import('otpauth')
+  const account = await createAccount('mfa')
+  async function authRequest(path: string, token: string, method = 'GET', body?: object) {
+    return fetch(auth + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  }
+  const enrolled = await authRequest('/factors', account.access_token, 'POST', {
+    factor_type: 'totp',
+    friendly_name: 'Openstead test',
+    issuer: 'Openstead',
+  })
+  assert.equal(enrolled.status, 200)
+  const factor = await enrolled.json()
+  const totp = new TOTP({ secret: factor.totp.secret })
+  const challenge = await authRequest(
+    `/factors/${factor.id}/challenge`,
+    account.access_token,
+    'POST'
+  )
+  assert.equal(challenge.status, 200)
+  const challenged = await challenge.json()
+  const verified = await authRequest(`/factors/${factor.id}/verify`, account.access_token, 'POST', {
+    challenge_id: challenged.id,
+    code: totp.generate(),
+  })
+  assert.equal(verified.status, 200)
+  const high = await verified.json()
+  assert.equal((await request('/profile', high.access_token)).status, 200)
+  const low = await login(account.email, password)
+  assert.equal(
+    (await request('/profile', low.access_token)).status,
+    403,
+    'AAL1 cannot access management after MFA enrollment'
+  )
+  const passwordDenied = await authRequest('/user', low.access_token, 'PUT', {
+    password: 'Blocked-password-change-44!',
+  })
+  assert.equal(
+    passwordDenied.status,
+    401,
+    'password changes require MFA when a verified factor exists'
+  )
+  const denied = await authRequest('/factors/recovery-codes', low.access_token, 'POST')
+  assert.equal(denied.status, 403, 'recovery-code creation requires MFA')
+  const generated = await authRequest('/factors/recovery-codes', high.access_token, 'POST')
+  assert.equal(generated.status, 200)
+  const first = await generated.json()
+  assert.equal(first.codes.length, 10)
+  const regenerated = await authRequest(
+    '/factors/recovery-codes/regenerate',
+    high.access_token,
+    'POST'
+  )
+  assert.equal(regenerated.status, 200)
+  const second = await regenerated.json()
+  const oldCode = await authRequest('/factors/recovery-codes/verify', low.access_token, 'POST', {
+    code: first.codes[0],
+  })
+  assert.equal(oldCode.status, 422, 'rotation invalidates previous codes')
+  const recovered = await authRequest('/factors/recovery-codes/verify', low.access_token, 'POST', {
+    code: second.codes[0],
+  })
+  assert.equal(recovered.status, 200)
+  const recoveredSession = await recovered.json()
+  assert.equal((await request('/profile', recoveredSession.access_token)).status, 200)
+  const fresh = await login(account.email, password)
+  const replay = await authRequest('/factors/recovery-codes/verify', fresh.access_token, 'POST', {
+    code: second.codes[0],
+  })
+  assert.equal(replay.status, 422, 'used recovery code cannot be replayed')
+  const status = await authRequest('/factors/recovery-codes', recoveredSession.access_token)
+  assert.equal(status.status, 200)
+  assert.equal((await status.json()).remaining, 9)
+  const removed = await authRequest(
+    `/factors/${factor.id}`,
+    recoveredSession.access_token,
+    'DELETE'
+  )
+  assert.equal(removed.status, 200, await removed.text())
+  const reset = await login(account.email, password)
+  assert.equal((await request('/profile', reset.access_token)).status, 200)
+})
+
+test('expired JWTs, expired server sessions and revoked refresh tokens cannot restore access', async () => {
+  const { decodeJwt, SignJWT } = await import('jose')
+  const { config } = await import('../src/config.ts')
+  const account = await createAccount('expiry')
+  const claims = decodeJwt(account.access_token)
+  const expired = await new SignJWT({ ...claims, exp: Math.floor(Date.now() / 1000) - 60 })
+    .setProtectedHeader({ alg: 'HS256' })
+    .sign(new TextEncoder().encode(config.AUTH_JWT_SECRET))
+  assert.equal((await request('/profile', expired)).status, 401)
+  const renewed = await fetch(auth + '/token?grant_type=refresh_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: account.refresh_token }),
+  })
+  assert.equal(renewed.status, 200)
+  const session = await renewed.json()
+  assert.equal((await request('/profile', session.access_token)).status, 200)
+  await sql`update auth.sessions set not_after=now()-interval '1 minute' where id=${claims.session_id as string}`
+  assert.equal(
+    (await request('/profile', session.access_token)).status,
+    401,
+    'server-side expiry is enforced even for an unexpired JWT'
+  )
+  const fresh = await login(account.email, password)
+  const loggedOut = await fetch(auth + '/logout', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + fresh.access_token },
+  })
+  assert.equal(loggedOut.status, 204)
+  const restored = await fetch(auth + '/token?grant_type=refresh_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: fresh.refresh_token }),
+  })
+  assert.equal(restored.status, 400)
+  assert.equal((await request('/profile', fresh.access_token)).status, 401)
 })

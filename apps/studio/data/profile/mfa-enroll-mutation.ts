@@ -6,7 +6,10 @@ import { auth } from '@/lib/gotrue'
 import { UseCustomMutationOptions } from '@/types'
 
 const mfaEnroll = async (params: MFAEnrollParams) => {
-  const { error, data } = await auth.mfa.enroll(params)
+  const { error, data } = await auth.mfa.enroll({
+    ...params,
+    ...(params.factorType === 'totp' ? { issuer: 'Openstead' } : {}),
+  })
 
   if (error) throw error
   return data

@@ -153,7 +153,7 @@ export const SignInMfaForm = ({ context = 'sign-in' }: SignInMfaFormProps) => {
         <AlertError
           error={factorsError}
           subject="Failed to retrieve factors"
-          description="Try refreshing your browser. If the issue persists, email support@supabase.com."
+          description="Try refreshing your browser. If the issue persists, email support@openstead.tech."
           hideContactSupport
         />
       )}

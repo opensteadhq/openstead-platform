@@ -63,10 +63,17 @@ export const ResetPasswordForm = () => {
     })
 
     if (!error) {
-      toast.success('Password saved successfully!', { id: toastId })
-
       // logout all other sessions after changing password
-      await auth.signOut({ scope: 'others' })
+      const { error: signOutError } = await auth.signOut({ scope: 'others' })
+      if (signOutError) {
+        toast.error(
+          'Password saved, but other sessions could not be signed out. Please try signing out again.',
+          { id: toastId }
+        )
+        captureCriticalError(signOutError, 'revoke sessions after password reset')
+        return
+      }
+      toast.success('Password saved successfully!', { id: toastId })
       await navigateToUrl(navigate, getReturnToPath('/organizations'))
     } else {
       toast.error(`Failed to save password: ${error.message}`, { id: toastId })
@@ -85,7 +92,6 @@ export const ResetPasswordForm = () => {
               <FormItemLayout label="Current password">
                 <FormControl>
                   <Input
-                    id="currentPassword"
                     type={currentPasswordHidden ? 'password' : 'text'}
                     placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
                     disabled={form.formState.isSubmitting}
@@ -130,7 +136,6 @@ export const ResetPasswordForm = () => {
             <FormItemLayout label="Password">
               <FormControl>
                 <Input
-                  id="password"
                   type={passwordHidden ? 'password' : 'text'}
                   placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
                   disabled={form.formState.isSubmitting}

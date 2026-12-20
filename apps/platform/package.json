@@ -23,6 +23,7 @@
     "@types/node": "catalog:",
     "@types/nodemailer": "7.0.12",
     "api-types": "workspace:*",
+    "otpauth": "9.6.0",
     "typescript": "catalog:"
   }
 }

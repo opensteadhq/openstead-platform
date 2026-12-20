@@ -21,7 +21,7 @@ services:
     ports: ['127.0.0.1:8025:8025', '127.0.0.1:1025:1025']
     restart: unless-stopped
   auth:
-    image: supabase/gotrue:v2.199.0
+    image: supabase/gotrue:v2.200.0
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
@@ -53,6 +53,10 @@ services:
       GOTRUE_DISABLE_SIGNUP: 'false'
       GOTRUE_MAILER_OTP_EXP: 600
       GOTRUE_MAILER_AUTOCONFIRM: 'false'
+      GOTRUE_MFA_RECOVERY_CODES_ENROLL_ENABLED: 'true'
+      GOTRUE_MFA_RECOVERY_CODES_VERIFY_ENABLED: 'true'
+      GOTRUE_MFA_RECOVERY_CODES_MAX_VERIFY_ATTEMPTS: 5
+      GOTRUE_MFA_RECOVERY_CODES_LOCKOUT_DURATION: 15m
       GOTRUE_PASSWORD_MIN_LENGTH: 8
       GOTRUE_PASSWORD_REQUIRED_CHARACTERS: 'abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789:!@#$%^&*()_+-=[]{};.,<>/?'
       GOTRUE_SMTP_HOST: mail

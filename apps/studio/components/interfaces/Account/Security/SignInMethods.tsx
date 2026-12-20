@@ -150,7 +150,7 @@ export const SignInMethods = ({
         <PageSectionSummary>
           <PageSectionTitle>Sign-in methods</PageSectionTitle>
           <PageSectionDescription>
-            Choose how you sign in to your Supabase account.
+            Choose how you sign in to your Openstead account.
           </PageSectionDescription>
         </PageSectionSummary>
       </PageSectionMeta>

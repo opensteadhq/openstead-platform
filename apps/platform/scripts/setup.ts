@@ -15,7 +15,7 @@ if (!existsSync(file)) {
 if (!existsSync(resolve('../studio/.env.local')))
   writeFileSync(
     resolve('../studio/.env.local'),
-    `NEXT_PUBLIC_IS_PLATFORM=true\nNEXT_PUBLIC_API_URL=http://localhost:8083/platform\nNEXT_PUBLIC_GOTRUE_URL=http://localhost:9999\nNEXT_PUBLIC_SITE_URL=http://localhost:8082\nNEXT_PUBLIC_DOCS_URL=https://openstead.tech/docs\nNEXT_PUBLIC_STORAGE_KEY=openstead.accounts.session\nNEXT_PUBLIC_AUTH_DEBUG_KEY=openstead.accounts.debug\nNEXT_PUBLIC_AUTH_DEBUG_PERSISTED_KEY=openstead.accounts.debug.persist\nNEXT_PUBLIC_AUTH_NAVIGATOR_LOCK_KEY=openstead.accounts.navigatorLock.disabled\nNEXT_PUBLIC_SENTRY_DISABLED=true\nNEXT_PUBLIC_ENVIRONMENT=local\nNEXT_PUBLIC_TELEMETRY_DISABLED=true\n`,
+    `NEXT_PUBLIC_IS_PLATFORM=true\nNEXT_PUBLIC_AUTH_RECOVERY_CODES_ENABLED=true\nNEXT_PUBLIC_API_URL=http://localhost:8083/platform\nNEXT_PUBLIC_GOTRUE_URL=http://localhost:9999\nNEXT_PUBLIC_SITE_URL=http://localhost:8082\nNEXT_PUBLIC_DOCS_URL=https://openstead.tech/docs\nNEXT_PUBLIC_STORAGE_KEY=openstead.accounts.session\nNEXT_PUBLIC_AUTH_DEBUG_KEY=openstead.accounts.debug\nNEXT_PUBLIC_AUTH_DEBUG_PERSISTED_KEY=openstead.accounts.debug.persist\nNEXT_PUBLIC_AUTH_NAVIGATOR_LOCK_KEY=openstead.accounts.navigatorLock.disabled\nNEXT_PUBLIC_SENTRY_DISABLED=true\nNEXT_PUBLIC_ENVIRONMENT=local\nNEXT_PUBLIC_TELEMETRY_DISABLED=true\n`,
     { mode: 0o600 }
   )
 console.log('Local account configuration is ready. Secrets are kept in ignored environment files.')

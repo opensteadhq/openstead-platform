@@ -165,7 +165,7 @@ export const SignInRecoveryCodeForm = () => {
           <AlertError
             error={recoveryCodesStatusError}
             subject="Failed to retrieve recovery codes status"
-            description="Try refreshing your browser. If the issue persists, email support@supabase.com."
+            description="Try refreshing your browser. If the issue persists, email support@openstead.tech."
             hideContactSupport
           />
         )}

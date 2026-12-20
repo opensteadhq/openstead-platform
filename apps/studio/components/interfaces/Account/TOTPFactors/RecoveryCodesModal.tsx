@@ -71,7 +71,7 @@ export const RecoveryCodesModal = <T = unknown,>({
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.setAttribute('download', 'supabase-recovery-codes.txt')
+    a.setAttribute('download', 'openstead-recovery-codes.txt')
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)

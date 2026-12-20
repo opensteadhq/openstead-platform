@@ -32,7 +32,8 @@ export const useSetPasswordMutation = ({
     mutationFn: (vars) => setPassword(vars),
     async onSuccess(data, variables, context, mutationContext) {
       // logout all other sessions after setting a password
-      await auth.signOut({ scope: 'others' })
+      const { error: signOutError } = await auth.signOut({ scope: 'others' })
+      if (signOutError) throw signOutError
       await Promise.all([
         auth.refreshSession(),
         queryClient.invalidateQueries({ queryKey: profileKeys.identities() }),

@@ -1,6 +1,6 @@
 import type { Factor } from '@supabase/supabase-js'
 
-export const MFA_SUPPORT_EMAIL_HREF = `mailto:support@supabase.com?subject=${encodeURIComponent('Unable to sign in via MFA')}`
+export const MFA_SUPPORT_EMAIL_HREF = `mailto:support@openstead.tech?subject=${encodeURIComponent('Unable to sign in via MFA')}`
 
 type FactorWithName = Pick<Factor, 'friendly_name'> | null | undefined
 

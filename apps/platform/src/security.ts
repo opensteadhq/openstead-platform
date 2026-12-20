@@ -52,6 +52,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   const [user] = await sql<{ id: string; email: string; requires_mfa: boolean }[]>`
     select u.id,u.email,exists(select 1 from auth.mfa_factors f where f.user_id=u.id and f.status='verified') as requires_mfa from auth.users u join auth.sessions s on s.user_id=u.id
     where u.id=${claims.sub} and s.id=${claims.sessionId}
+    and (s.not_after is null or s.not_after>now())
     and u.email_confirmed_at is not null and u.deleted_at is null
     and (u.banned_until is null or u.banned_until < now())`
   if (!user)
