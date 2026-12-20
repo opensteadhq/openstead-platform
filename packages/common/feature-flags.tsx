@@ -328,6 +328,8 @@ const isObjectEmpty = (obj: Object) => {
 
 export function useFlag<T = boolean>(name: string) {
   const flagStore = useFeatureFlags()
+  if (name === 'scopedPAT' && process.env.NEXT_PUBLIC_OPENSTEAD_SCOPED_TOKENS_ENABLED === 'true')
+    return true as T
   const accountFlags: FeatureFlagContextType['configcat'] =
     name === 'enableAccountPassword' &&
     process.env.NEXT_PUBLIC_AUTH_ACCOUNT_PASSWORD_ENABLED === 'true'

@@ -17,6 +17,13 @@ import { InternalServerError } from '@/lib/api/apiHelpers'
  * @throws InternalServerError when it can't fetch the specs or the MCP map
  */
 export const buildAPIPermissionScopeMap = async (): Promise<PermissionScopeMap> => {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SCOPED_TOKENS_ENABLED === 'true') {
+    const response = await fetch(`${NEXT_PUBLIC_API_DOMAIN}/platform/token-permissions`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) throw new InternalServerError('Unable to load Openstead token permissions')
+    return response.json()
+  }
   const [apiV1SpecsJSON, apiV2SpecsJSON, mcpToolsJSON] = await Promise.all([
     fetchAPIPermissionScope('v1'),
     fetchAPIPermissionScope('v2'),
@@ -108,7 +115,7 @@ export const addMCPToolsToScopes = (scopes: ScopeMap, mcp_tools: McpMap) => {
   })
 }
 
-const NEXT_PUBLIC_API_DOMAIN = process.env.NEXT_PUBLIC_API_DOMAIN || 'https://api.supabase.com'
+const NEXT_PUBLIC_API_DOMAIN = process.env.NEXT_PUBLIC_API_DOMAIN || 'http://localhost:8083'
 
 const fetchAPIPermissionScope = async (version: 'v1' | 'v2') => {
   try {

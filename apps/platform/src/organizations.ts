@@ -37,8 +37,12 @@ export const orgResponse = (o: {
 organizations.get('/', async (c) => {
   const rows =
     await sql`select o.*,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
+  const grant = c.get('tokenGrant')
+  const visible = grant?.organizationIds
+    ? rows.filter((o) => grant.organizationIds!.includes(String(o.id)))
+    : rows
   return c.json(
-    rows.map((o) =>
+    visible.map((o) =>
       orgResponse({
         id: Number(o.id),
         slug: o.slug,

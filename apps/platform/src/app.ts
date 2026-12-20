@@ -1,3 +1,4 @@
+import { tokens } from './tokens.ts'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -74,6 +75,7 @@ app.all('/platform/stripe/projects/provisioning/account_requests/*', authenticat
 )
 app.route('/platform/cli', cli)
 app.route('/platform', accounts)
+app.route('/platform', tokens)
 app.route('/platform', accountAudit)
 app.route('/platform', accountDeletion)
 app.route('/platform/profile/permissions', permissionRoutes)

@@ -1,3 +1,4 @@
+import { enforceToken, type TokenGrant } from './token-policy.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { jwtVerify } from 'jose'
 import { createMiddleware } from 'hono/factory'
@@ -6,7 +7,7 @@ import { config } from './config.ts'
 import { sql } from './database.ts'
 
 export type Account = { id: string; email: string }
-export type Env = { Variables: { account: Account } }
+export type Env = { Variables: { account: Account; tokenGrant?: TokenGrant } }
 export const roles = [
   { id: 1, key: 'owner', name: 'Owner' },
   { id: 2, key: 'administrator', name: 'Administrator' },
@@ -24,13 +25,41 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   if (header.startsWith('Bearer openstead_cli_')) {
     const [user] = await sql<{ id: string; email: string }[]>`
       select u.id,u.email from openstead.access_tokens t join auth.users u on u.id=t.user_id
-      where t.token_hash=${tokenHash(header.slice(7))} and t.expires_at>now()
+      where t.token_hash=${tokenHash(header.slice(7))} and (t.expires_at is null or t.expires_at>now())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until<now())`
     if (!user)
       throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
     await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
     c.set('account', user)
+    return next()
+  }
+  if (header.startsWith('Bearer openstead_pat_')) {
+    const [token] = await sql<
+      {
+        id: string
+        user_id: string
+        email: string
+        permissions: string[]
+        organization_ids: string[] | null
+        project_refs: string[] | null
+      }[]
+    >`
+      select t.id,t.user_id,u.email,t.permissions,t.organization_ids::text[],t.project_refs
+      from openstead.scoped_access_tokens t join auth.users u on u.id=t.user_id
+      where t.token_hash=${tokenHash(header.slice(7))} and (t.expires_at is null or t.expires_at>now())
+        and u.email_confirmed_at is not null and u.deleted_at is null
+        and (u.banned_until is null or u.banned_until<now())`
+    if (!token) throw new HTTPException(401, { message: 'Token expired or revoked.' })
+    const grant = {
+      permissions: token.permissions,
+      organizationIds: token.organization_ids,
+      projectRefs: token.project_refs,
+    }
+    c.set('account', { id: token.user_id, email: token.email })
+    c.set('tokenGrant', grant)
+    await enforceToken(c, grant)
+    await sql`update openstead.scoped_access_tokens set last_used_at=now() where id=${token.id}`
     return next()
   }
   let claims: { sub: string; sessionId: string; aal: unknown }

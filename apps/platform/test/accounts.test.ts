@@ -741,3 +741,241 @@ test('OAuth password setup creates a verified email backup that survives provide
     await sql`select raw_app_meta_data->'providers' as providers from auth.users where id=${legacy.user.id}`
   assert.deepEqual(metadata.providers, ['email', 'google'])
 })
+
+test('F005 scoped tokens enforce resources, permissions, current roles, expiry, revocation and one-time disclosure', async () => {
+  const owner = await createAccount('scoped-owner')
+  const other = await createAccount('scoped-other')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-scope-a',
+      tier: 'tier_free',
+    })
+  ).json()
+  const second = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-scope-b',
+      tier: 'tier_free',
+    })
+  ).json()
+  const foreign = await (
+    await request('/organizations', other.access_token, 'POST', {
+      name: prefix + '-scope-foreign',
+      tier: 'tier_free',
+    })
+  ).json()
+  const issue = async (body: object) =>
+    request('/profile/scoped-access-tokens', owner.access_token, 'POST', body)
+  const res = await issue({
+    name: 'read selected',
+    organization_slugs: [org.slug],
+    permissions: ['organizations_read', 'members_read'],
+  })
+  assert.equal(res.status, 201)
+  const createdToken = await res.json()
+  assert.ok(createdToken.token.startsWith('openstead_pat_'))
+  assert.equal(createdToken.expires_at, null)
+  const list = await (await request('/profile/scoped-access-tokens', owner.access_token)).json()
+  assert.ok(!JSON.stringify(list).includes(createdToken.token))
+  assert.ok(list.tokens.some((t: { id: string }) => t.id === createdToken.id))
+  const detail = await (
+    await request('/profile/scoped-access-tokens/' + createdToken.id, owner.access_token)
+  ).json()
+  assert.equal(detail.scope, 'organization')
+  assert.deepEqual(detail.organization_slugs, [org.slug])
+  assert.equal(detail.token, undefined)
+  assert.equal(
+    (await request('/profile/scoped-access-tokens/' + createdToken.id, other.access_token)).status,
+    404
+  )
+  assert.equal(
+    (
+      await request(
+        '/profile/scoped-access-tokens/' + createdToken.id,
+        other.access_token,
+        'DELETE'
+      )
+    ).status,
+    404
+  )
+  const visible = await (await request('/organizations', createdToken.token)).json()
+  assert.deepEqual(
+    visible.map((o: { slug: string }) => o.slug),
+    [org.slug]
+  )
+  assert.equal(
+    (await request('/organizations/' + org.slug + '/members', createdToken.token)).status,
+    200
+  )
+  assert.equal(
+    (await request('/organizations/' + second.slug + '/members', createdToken.token)).status,
+    404
+  )
+  assert.equal(
+    (await request('/organizations/' + foreign.slug + '/members', createdToken.token)).status,
+    404
+  )
+  assert.equal(
+    (
+      await request('/organizations/' + org.slug, createdToken.token, 'PATCH', {
+        name: 'forbidden',
+      })
+    ).status,
+    403
+  )
+  assert.equal((await request('/profile', createdToken.token)).status, 403)
+  assert.equal(
+    (await request('/profile/access-tokens', createdToken.token, 'POST', { name: 'escalation' }))
+      .status,
+    403
+  )
+  assert.equal(
+    (
+      await request('/profile/scoped-access-tokens', createdToken.token, 'POST', {
+        name: 'escalation',
+        permissions: ['organizations_read'],
+      })
+    ).status,
+    403
+  )
+  assert.equal((await request('/cli/login', createdToken.token, 'POST', {})).status, 403)
+  const used = await (
+    await request('/profile/scoped-access-tokens/' + createdToken.id, owner.access_token)
+  ).json()
+  assert.ok(used.last_used_at)
+  assert.equal(
+    (
+      await issue({
+        name: 'foreign',
+        organization_slugs: [foreign.slug],
+        permissions: ['members_read'],
+      })
+    ).status,
+    404
+  )
+  assert.equal((await issue({ name: 'unknown', permissions: ['not_a_scope'] })).status, 400)
+  assert.equal(
+    (
+      await issue({
+        name: 'expired',
+        permissions: ['organizations_read'],
+        expires_at: new Date(Date.now() - 1000).toISOString(),
+      })
+    ).status,
+    400
+  )
+  assert.equal(
+    (await issue({ name: 'project', project_refs: ['imaginary'], permissions: ['database_read'] }))
+      .status,
+    400
+  )
+  const write = await (
+    await issue({
+      name: 'write',
+      organization_slugs: [org.slug],
+      permissions: ['organization_admin_write'],
+    })
+  ).json()
+  assert.equal(
+    (
+      await request('/organizations/' + org.slug, write.token, 'PATCH', {
+        name: prefix + ' renamed',
+      })
+    ).status,
+    200
+  )
+  await sql`update openstead.memberships set role='readonly' where user_id=${owner.user.id} and organization_id=(select id from openstead.organizations where slug=${org.slug})`
+  assert.equal(
+    (await request('/organizations/' + org.slug, write.token, 'PATCH', { name: 'forbidden' }))
+      .status,
+    403
+  )
+  const limitedWrite = await (
+    await issue({ name: 'limited', organization_slugs: [org.slug], permissions: ['members_write'] })
+  ).json()
+  assert.equal(
+    (
+      await request(
+        '/organizations/' + org.slug + '/members/invitations',
+        limitedWrite.token,
+        'POST',
+        { emails: [other.email], role_id: 4 }
+      )
+    ).status,
+    403
+  )
+  await sql`delete from openstead.memberships where user_id=${owner.user.id} and organization_id=(select id from openstead.organizations where slug=${org.slug})`
+  assert.equal(
+    (await request('/organizations/' + org.slug + '/members', createdToken.token)).status,
+    404
+  )
+  assert.deepEqual(await (await request('/organizations', createdToken.token)).json(), [])
+  const [stored] =
+    await sql`select token_hash from openstead.scoped_access_tokens where id=${createdToken.id}`
+  assert.notEqual(stored.token_hash, createdToken.token)
+  assert.equal(
+    (
+      await request(
+        '/profile/scoped-access-tokens/' + createdToken.id,
+        owner.access_token,
+        'DELETE'
+      )
+    ).status,
+    200
+  )
+  assert.equal((await request('/organizations', createdToken.token)).status, 401)
+  const expiring = await (
+    await issue({
+      name: 'expires',
+      permissions: ['organizations_read'],
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+    })
+  ).json()
+  await sql`update openstead.scoped_access_tokens set expires_at=now()-interval '1 second' where id=${expiring.id}`
+  assert.equal((await request('/organizations', expiring.token)).status, 401)
+  const accountScoped = await (
+    await issue({
+      name: 'account directory',
+      permissions: ['organizations_read', 'organizations_create'],
+    })
+  ).json()
+  assert.equal(
+    (
+      await request('/organizations', accountScoped.token, 'POST', {
+        name: prefix + '-token-created',
+        tier: 'tier_free',
+      })
+    ).status,
+    201
+  )
+  assert.equal((await request('/profile/audit-login', accountScoped.token, 'POST')).status, 403)
+  const allScopes = (await import('../src/token-scopes.ts')).tokenScopes
+  const preset = await issue({
+    name: 'full catalog',
+    organization_slugs: [second.slug],
+    permissions: allScopes,
+  })
+  assert.equal(
+    preset.status,
+    201,
+    'the original Full access preset is accepted while unimplemented operations stay denied'
+  )
+  const catalogToken = await preset.json()
+  assert.equal((await request('/organizations/' + second.slug, catalogToken.token)).status, 200)
+  assert.equal(
+    (
+      await request(
+        '/profile/scoped-access-tokens/' + catalogToken.id,
+        catalogToken.token,
+        'DELETE'
+      )
+    ).status,
+    403
+  )
+  const classic = await (
+    await request('/profile/access-tokens', owner.access_token, 'POST', { name: 'classic' })
+  ).json()
+  assert.equal(classic.expires_at, null)
+  assert.equal((await request('/organizations', classic.token)).status, 200)
+  await request('/profile/access-tokens/' + classic.id, owner.access_token, 'DELETE')
+  assert.equal((await request('/organizations', classic.token)).status, 401)
+})

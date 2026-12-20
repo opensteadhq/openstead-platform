@@ -1,31 +1,11 @@
+import { roleScopes } from './token-policy.ts'
 import { Hono } from 'hono'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
 
 export const permissionRoutes = new Hono<Env>()
 permissionRoutes.use('*', authenticate)
-const rolePermissions = {
-  owner: [
-    'organization_admin_read',
-    'organization_admin_write',
-    'members_read',
-    'members_write',
-    'billing_read',
-    'billing_write',
-    'organization_projects_read',
-    'organization_projects_create',
-  ],
-  administrator: [
-    'organization_admin_read',
-    'members_read',
-    'members_write',
-    'billing_read',
-    'organization_projects_read',
-    'organization_projects_create',
-  ],
-  developer: ['organization_admin_read', 'members_read', 'organization_projects_read'],
-  readonly: ['organization_admin_read', 'members_read', 'organization_projects_read'],
-}
+const rolePermissions = roleScopes
 permissionRoutes.get('/v2', async (c) => {
   const orgs = await sql<
     { slug: string; role: keyof typeof rolePermissions }[]

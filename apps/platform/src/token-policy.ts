@@ -1,0 +1,124 @@
+import { HTTPException } from 'hono/http-exception'
+import type { Context } from 'hono'
+import { sql } from './database.ts'
+import type { Env } from './security.ts'
+
+export type TokenGrant = {
+  permissions: string[]
+  organizationIds: string[] | null
+  projectRefs: string[] | null
+}
+// The same descriptors drive enforcement and the endpoint list shown by the original token UI.
+export const tokenEndpoints = [
+  { method: 'GET', path: '/platform/organizations', permission: 'organizations_read' },
+  { method: 'POST', path: '/platform/organizations', permission: 'organizations_create' },
+  { method: 'GET', path: '/platform/organizations/{slug}', permission: 'organization_admin_read' },
+  {
+    method: 'PATCH',
+    path: '/platform/organizations/{slug}',
+    permission: 'organization_admin_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/platform/organizations/{slug}',
+    permission: 'organization_admin_write',
+  },
+  { method: 'GET', path: '/platform/organizations/{slug}/members', permission: 'members_read' },
+  { method: 'GET', path: '/platform/organizations/{slug}/roles', permission: 'members_read' },
+  {
+    method: 'GET',
+    path: '/platform/organizations/{slug}/members/invitations',
+    permission: 'members_read',
+  },
+  {
+    method: 'POST',
+    path: '/platform/organizations/{slug}/members/invitations',
+    permission: 'members_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/platform/organizations/{slug}/members/invitations/{id}',
+    permission: 'members_write',
+  },
+  {
+    method: 'PATCH',
+    path: '/platform/organizations/{slug}/members/{userId}',
+    permission: 'members_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/platform/organizations/{slug}/members/{userId}/roles/{roleId}',
+    permission: 'members_write',
+  },
+  {
+    method: 'GET',
+    path: '/platform/organizations/{slug}/projects',
+    permission: 'organization_projects_read',
+  },
+  {
+    method: 'GET',
+    path: '/platform/organizations/{slug}/audit-logs',
+    permission: 'audit_logs_read',
+  },
+  { method: 'GET', path: '/platform/projects', permission: 'projects_read' },
+] as const
+export const roleScopes = {
+  owner: [
+    'organization_admin_read',
+    'organization_admin_write',
+    'members_read',
+    'members_write',
+    'organization_projects_read',
+    'organization_projects_create',
+    'audit_logs_read',
+  ],
+  administrator: [
+    'organization_admin_read',
+    'members_read',
+    'members_write',
+    'organization_projects_read',
+    'organization_projects_create',
+  ],
+  developer: ['organization_admin_read', 'members_read', 'organization_projects_read'],
+  readonly: ['organization_admin_read', 'members_read', 'organization_projects_read'],
+} as const
+
+export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
+  const path = new URL(c.req.url).pathname.replace(/\/$/, '')
+  const endpoint = tokenEndpoints.find(
+    (e) =>
+      e.method === c.req.method &&
+      new RegExp('^' + e.path.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(path)
+  )
+  if (!endpoint || !grant.permissions.includes(endpoint.permission))
+    throw new HTTPException(403, { message: 'This token does not permit this operation.' })
+  if (grant.projectRefs !== null)
+    throw new HTTPException(403, {
+      message: 'This operation requires organization or account access.',
+    })
+  const match = path.match(/^\/platform\/organizations\/([^/]+)/)
+  if (match) {
+    const [org] = await sql<
+      { id: string; role: keyof typeof roleScopes }[]
+    >`select o.id::text,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where o.slug=${decodeURIComponent(match[1])} and m.user_id=${c.get('account').id}`
+    if (!org || (grant.organizationIds !== null && !grant.organizationIds.includes(org.id)))
+      throw new HTTPException(404, { message: 'Organization not found.' })
+    if (!(roleScopes[org.role] as readonly string[]).includes(endpoint.permission))
+      throw new HTTPException(403, {
+        message: 'Your current organization role does not permit this operation.',
+      })
+  } else if (endpoint.permission === 'organizations_create' && grant.organizationIds !== null) {
+    throw new HTTPException(403, { message: 'Creating organizations requires account access.' })
+  }
+}
+
+export function permissionMap() {
+  const scopes: Record<string, { endpoints: string[]; mcp_tools: string[] }> = {}
+  const endpoints: Record<string, string[][]> = {}
+  for (const e of tokenEndpoints) {
+    const key = e.method + ' ' + e.path
+    endpoints[key] = [[e.permission]]
+    ;(scopes[e.permission] ??= { endpoints: [], mcp_tools: [] }).endpoints.push(key)
+  }
+  return { scopes, endpoints, mcp_tools: {} }
+}

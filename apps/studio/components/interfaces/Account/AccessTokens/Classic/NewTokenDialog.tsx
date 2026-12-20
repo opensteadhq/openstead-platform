@@ -38,6 +38,7 @@ import {
   useAccessTokenCreateMutation,
   type NewAccessToken,
 } from '@/data/access-tokens/access-tokens-create-mutation'
+import { DOCS_URL } from '@/lib/constants'
 import { useTrack } from '@/lib/telemetry/track'
 
 const formId = 'new-access-token-form'
@@ -155,7 +156,11 @@ export const NewTokenDialog = ({
                 </p>
                 <div className="mt-4">
                   <Button asChild icon={<ExternalLinkIcon />}>
-                    <a href="https://api.supabase.com/api/v0" target="_blank" rel="noreferrer">
+                    <a
+                      href={`${DOCS_URL}/reference/api/introduction`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       Experimental API documentation
                     </a>
                   </Button>

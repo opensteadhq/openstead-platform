@@ -192,12 +192,13 @@ accounts.post('/profile/access-tokens', async (c) => {
       expires_at: z.string().datetime().optional(),
     })
     .parse(await c.req.json())
-  const expires = body.expires_at ? new Date(body.expires_at) : new Date(Date.now() + 30 * 86400000)
-  if (expires.getTime() <= Date.now() || expires.getTime() > Date.now() + 365 * 86400000)
-    throw new HTTPException(400, { message: 'Choose an expiration within the next year.' })
+  const expires = body.expires_at ? new Date(body.expires_at) : null
+  if (expires && expires.getTime() <= Date.now())
+    throw new HTTPException(400, { message: 'Choose a future expiration date.' })
   const token = 'openstead_cli_' + randomToken()
   const [row] =
     await sql`insert into openstead.access_tokens(id,user_id,name,token_hash,expires_at) values(${randomUUID()},${c.get('account').id},${body.name},${tokenHash(token)},${expires}) returning display_id as id,name,created_at,expires_at,last_used_at`
+  await sql`insert into openstead.audit_events(user_id,action) values(${c.get('account').id},'account.token_created')`
   return c.json(
     { ...row, id: Number(row.id), scope: 'V0', token_alias: 'openstead_cli_…', token },
     201
@@ -205,6 +206,9 @@ accounts.post('/profile/access-tokens', async (c) => {
 })
 accounts.delete('/profile/access-tokens/:id', async (c) => {
   const id = z.coerce.number().int().positive().parse(c.req.param('id'))
-  await sql`delete from openstead.access_tokens where display_id=${id} and user_id=${c.get('account').id}`
+  const removed =
+    await sql`delete from openstead.access_tokens where display_id=${id} and user_id=${c.get('account').id} returning id`
+  if (removed.length)
+    await sql`insert into openstead.audit_events(user_id,action) values(${c.get('account').id},'account.token_revoked')`
   return c.json({ success: true })
 })

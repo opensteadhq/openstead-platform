@@ -23,12 +23,11 @@ interface UseMergedAccessTokensOptions {
 
 /**
  * Merges classic and scoped access tokens into a single list, tagging each row with its `kind`.
- * Classic is the baseline (its loading/error state drives the list); scoped failures degrade
- * gracefully so a missing/undeployed scoped endpoint never hides classic tokens. Sorting is left to
- * the consuming list (via filterAndSortTokens), so this only merges + tags.
+ * Enabled token types share loading and error states so failed scoped requests cannot look like
+ * an empty list. Sorting is left to the consuming list (via filterAndSortTokens).
  */
 export const useMergedAccessTokens = ({
-  scopedTokensEnabled,
+  scopedTokensEnabled = false,
 }: UseMergedAccessTokensOptions = {}) => {
   const classic = useAccessTokensQuery()
   const scoped = useScopedAccessTokensQuery({ enabled: scopedTokensEnabled })
@@ -44,10 +43,9 @@ export const useMergedAccessTokens = ({
     }))
     return {
       tokens: [...classicTokens, ...scopedTokens],
-      // Classic drives the primary states; a scoped fetch that is still loading shouldn't block the list.
       isLoading: classic.isPending || (scopedTokensEnabled && scoped.isPending),
-      isError: classic.isError,
-      error: classic.error,
+      isError: classic.isError || (Boolean(scopedTokensEnabled) && scoped.isError),
+      error: classic.error ?? (scopedTokensEnabled ? scoped.error : null),
       isSuccess: classic.isSuccess,
     }
   }, [
@@ -58,6 +56,8 @@ export const useMergedAccessTokens = ({
     classic.isSuccess,
     scoped.data,
     scoped.isPending,
+    scoped.isError,
+    scoped.error,
     scopedTokensEnabled,
   ])
 }

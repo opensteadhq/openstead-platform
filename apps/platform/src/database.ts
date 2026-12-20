@@ -56,8 +56,15 @@ export async function migrate() {
       name text not null, token_hash text not null unique,
       expires_at timestamptz not null, created_at timestamptz not null default now()
     )`
+    await tx`alter table openstead.access_tokens alter column expires_at drop not null`
     await tx`alter table openstead.access_tokens add column if not exists display_id bigint generated always as identity`
     await tx`alter table openstead.access_tokens add column if not exists last_used_at timestamptz`
+    await tx`create table if not exists openstead.scoped_access_tokens (
+      id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
+      name text not null, token_hash text not null unique, token_alias text not null,
+      permissions text[] not null, organization_ids bigint[], project_refs text[],
+      expires_at timestamptz, created_at timestamptz not null default now(), last_used_at timestamptz
+    )`
     await tx`create table if not exists openstead.cli_sessions (
       id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
       token_id uuid not null references openstead.access_tokens(id) on delete cascade,

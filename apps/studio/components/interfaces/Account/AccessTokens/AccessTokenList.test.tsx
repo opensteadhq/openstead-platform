@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { platformComponents as components } from 'api-types'
+import { HttpResponse } from 'msw'
 import { describe, expect, test, vi } from 'vitest'
 
 import { AccessTokenList } from './AccessTokenList'
 import { customRender } from '@/tests/lib/custom-render'
-import { addAPIMock } from '@/tests/lib/msw'
+import { addAPIMock, type APIErrorBody } from '@/tests/lib/msw'
 
 type AccessToken = components['schemas']['AccessToken_Output']
 
@@ -20,6 +21,19 @@ const makeToken = (id: number, name: string): AccessToken => ({
 const TOKENS = [makeToken(1, 'CI token'), makeToken(2, 'Local token')]
 
 describe('AccessTokenList', () => {
+  test('shows enabled scoped-token failures instead of claiming the token list is complete', async () => {
+    addAPIMock({ method: 'get', path: '/platform/profile/access-tokens', response: [] })
+    addAPIMock({
+      method: 'get',
+      path: '/platform/profile/scoped-access-tokens',
+      response: () =>
+        HttpResponse.json<APIErrorBody>({ message: 'Token service unavailable' }, { status: 400 }),
+    })
+    customRender(<AccessTokenList scopedTokensEnabled onDeleteSuccess={() => {}} />)
+    expect(await screen.findByText('Failed to retrieve access tokens')).toBeVisible()
+    expect(screen.queryByText('No access tokens found')).not.toBeInTheDocument()
+  })
+
   test('removes a deleted token even when the list endpoint still returns it', async () => {
     // The list keeps returning both tokens, as it can right after a delete
     addAPIMock({

@@ -26,6 +26,8 @@ interface ExperimentalTokenDropdownProps {
 export const ExperimentalTokenDropdown = ({ onCreateToken }: ExperimentalTokenDropdownProps) => {
   const [visible, setVisible] = useState(false)
 
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SCOPED_TOKENS_ENABLED === 'true') return null
+
   return (
     <>
       <DropdownMenu>
