@@ -94,6 +94,7 @@ export const InviteMemberButton = () => {
     requireSso: 'auto' as const,
   }
 
+  const showSsoSettings = useIsFeatureEnabled('organization:show_sso_settings')
   const { hasAccess: hasAccessToSso } = useCheckEntitlements('auth.platform.sso')
   const hasAccessToProjectLevelPermissions = useHasAccessToProjectLevelPermissions(slug as string)
 
@@ -302,7 +303,7 @@ export const InviteMemberButton = () => {
           actions={
             <>
               <DocsButton href={`${DOCS_URL}/guides/platform/sso`} />
-              {!hasAccessToSso && (
+              {showSsoSettings && !hasAccessToSso && (
                 <UpgradePlanButton
                   plan="Team"
                   source="inviteMemberSSO"

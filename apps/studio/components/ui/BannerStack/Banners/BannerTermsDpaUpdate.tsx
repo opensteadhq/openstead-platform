@@ -218,7 +218,7 @@ export const TermsDpaUpdateBannerRegistration = () => {
 
     if (
       shouldShowTermsDpaUpdateBanner({
-        isPlatform: IS_PLATFORM,
+        isPlatform: IS_PLATFORM && process.env.NEXT_PUBLIC_ENABLE_UPSTREAM_LEGAL_NOTICE === 'true',
         isDismissalLoaded,
         isDismissed,
         now,

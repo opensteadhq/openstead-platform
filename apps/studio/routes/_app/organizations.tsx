@@ -54,7 +54,7 @@ function OrganizationsPage() {
   const [search, setSearch] = useState('')
   const pageTitle = buildStudioPageTitle({
     section: 'Organizations',
-    brand: appTitle || 'Supabase',
+    brand: appTitle || 'Openstead',
   })
 
   const {
@@ -88,7 +88,7 @@ function OrganizationsPage() {
   return (
     <>
       <title>{pageTitle}</title>
-      <meta name="description" content="Supabase Studio" />
+      <meta name="description" content="Openstead" />
       <PageContainer>
         <PageSection className="gap-y-4 last:pb-6">
           {organizations.length > 0 && (

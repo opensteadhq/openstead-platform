@@ -1,0 +1,161 @@
+import type { platformComponents } from 'api-types'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { randomBytes } from 'node:crypto'
+import { sql } from './database.ts'
+import { authenticate, membership, roles, type Env } from './security.ts'
+
+export const organizations = new Hono<Env>()
+organizations.use('*', authenticate)
+export const orgResponse = (o: {
+  id: number
+  slug: string
+  name: string
+  billing_email: string
+  role: string
+}) =>
+  ({
+    id: Number(o.id),
+    slug: o.slug,
+    name: o.name,
+    billing_email: o.billing_email,
+    is_owner: o.role === 'owner',
+    billing_partner: null,
+    integration_source: null,
+    stripe_customer_id: null,
+    subscription_id: null,
+    opt_in_tags: [],
+    restriction_data: {},
+    restriction_status: null,
+    usage_billing_enabled: false,
+    organization_requires_mfa: false,
+    requires_indirect_tax_declaration: false,
+    organization_missing_address: true,
+    organization_missing_tax_id: true,
+    plan: { id: 'free', name: 'Free' },
+  }) satisfies platformComponents['schemas']['OrganizationResponse_Output']
+organizations.get('/', async (c) => {
+  const rows =
+    await sql`select o.*,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
+  return c.json(
+    rows.map((o) =>
+      orgResponse({
+        id: Number(o.id),
+        slug: o.slug,
+        name: o.name,
+        billing_email: o.billing_email,
+        role: o.role,
+      })
+    )
+  )
+})
+organizations.post('/', async (c) => {
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(80),
+      tier: z.literal('tier_free'),
+      kind: z.string().optional(),
+      size: z.string().optional(),
+    })
+    .parse(await c.req.json())
+  const user = c.get('account')
+  const prefix =
+    body.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 45) || 'organization'
+  const slug = `${prefix}-${randomBytes(5).toString('hex')}`
+  const created = await sql.begin(async (tx) => {
+    const [org] =
+      await tx`insert into openstead.organizations(slug,name,billing_email) values(${slug},${body.name},${user.email}) returning *`
+    await tx`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${user.id},'owner')`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${user.id},${org.id},'organization.created')`
+    return org
+  })
+  return c.json(
+    orgResponse({
+      id: Number(created.id),
+      slug,
+      name: body.name,
+      billing_email: user.email,
+      role: 'owner',
+    }),
+    201
+  )
+})
+organizations.post('/onboarding-survey', async (c) => {
+  const body = z
+    .object({
+      slug: z.string().min(1).max(80),
+      kind: z.string().max(80).optional(),
+      size: z.string().max(80).optional(),
+      building: z.string().max(250).optional(),
+      can_code: z.string().max(80).optional(),
+    })
+    .parse(await c.req.json())
+  const org = await membership(c.get('account').id, body.slug)
+  await sql`insert into openstead.onboarding_surveys(user_id,organization_id,answers) values(${c.get('account').id},${org.id},${JSON.stringify(body)}::jsonb) on conflict do nothing`
+  return c.json({ success: true })
+})
+organizations.get('/:slug', async (c) =>
+  c.json(orgResponse(await membership(c.get('account').id, c.req.param('slug'))))
+)
+organizations.patch('/:slug', async (c) => {
+  const org = await membership(c.get('account').id, c.req.param('slug'), ['owner'])
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(80).optional(),
+      billing_email: z.string().email().max(254).optional(),
+    })
+    .strict()
+    .parse(await c.req.json())
+  if (Object.keys(body).length)
+    await sql`update openstead.organizations set ${sql(body)} where id=${org.id}`
+  return c.json(orgResponse(await membership(c.get('account').id, org.slug)))
+})
+organizations.delete('/:slug', async (c) => {
+  const org = await membership(c.get('account').id, c.req.param('slug'), ['owner'])
+  await sql`delete from openstead.organizations where id=${org.id}`
+  return c.json({ success: true })
+})
+organizations.get('/:slug/roles', async (c) => {
+  await membership(c.get('account').id, c.req.param('slug'))
+  return c.json({
+    org_scoped_roles: roles.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: null,
+      projects: [],
+      base_role_id: null,
+    })),
+    project_scoped_roles: [],
+  })
+})
+organizations.get('/:slug/members', async (c) => {
+  const org = await membership(c.get('account').id, c.req.param('slug'))
+  const users =
+    await sql`select u.id,u.email,m.role,u.raw_user_meta_data,exists(select 1 from auth.mfa_factors f where f.user_id=u.id and f.status='verified') as mfa_enabled from openstead.memberships m join auth.users u on u.id=m.user_id where m.organization_id=${org.id}`
+  return c.json(
+    users.map((u) => ({
+      gotrue_id: u.id,
+      primary_email: u.email,
+      username: u.email.split('@')[0],
+      role_ids: [roles.find((r) => r.key === u.role)!.id],
+      mfa_enabled: u.mfa_enabled,
+      is_sso_user: false,
+      metadata: {},
+      avatar_url: u.raw_user_meta_data?.avatar_url ?? null,
+    }))
+  )
+})
+organizations.get('/:slug/projects', async (c) => {
+  await membership(c.get('account').id, c.req.param('slug'))
+  return c.json({ projects: [], pagination: { count: 0, limit: 100, offset: 0 } })
+})
+organizations.get('/:slug/audit-logs', async (c) => {
+  const org = await membership(c.get('account').id, c.req.param('slug'), ['owner'])
+  return c.json(
+    await sql`select id,action,created_at from openstead.audit_events where organization_id=${org.id} order by id desc limit 100`
+  )
+})

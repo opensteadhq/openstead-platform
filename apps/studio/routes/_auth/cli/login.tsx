@@ -13,7 +13,7 @@ function CliLogin() {
   return <CliLoginPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Authorize CLI', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Authorize CLI', brand: 'Openstead' })
 
 function CliLoginPage() {
   const navigate = useNavigate()

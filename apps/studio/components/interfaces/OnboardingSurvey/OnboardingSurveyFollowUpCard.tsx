@@ -88,7 +88,7 @@ export function OnboardingSurveyFollowUpCard() {
         <BannerCard onDismiss={() => skipFollowUp('follow_up_skip')}>
           <div className="flex flex-col gap-y-4">
             <div className="flex flex-col gap-y-1 mb-2">
-              <p className="text-sm font-medium">Help improve Supabase</p>
+              <p className="text-sm font-medium">Help improve Openstead</p>
               <p className="text-xs text-foreground-lighter text-balance">
                 Answer a few optional questions about your new organization.
               </p>

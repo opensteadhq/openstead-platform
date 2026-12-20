@@ -8,7 +8,7 @@ import { buildStudioPageTitle } from '@/lib/page-title'
 
 const PAGE_TITLE = buildStudioPageTitle({
   section: 'Sign in with SSO',
-  brand: 'Supabase Dashboard',
+  brand: 'Openstead',
 })
 
 export const Route = createFileRoute('/_auth/sign-in-sso')({

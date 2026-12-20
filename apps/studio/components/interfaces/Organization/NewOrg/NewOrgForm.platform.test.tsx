@@ -111,7 +111,7 @@ const fillNameAndSubmit = async (router: ReturnType<typeof renderForm>['router']
   await user.click(screen.getByPlaceholderText('Organization name'))
   await user.paste('Acme')
   fireEvent.click(screen.getByRole('button', { name: 'Create organization' }))
-  await waitFor(() => expect(router.state.location.href).toContain(`/new/${NEW_ORG_SLUG}`))
+  await waitFor(() => expect(router.state.location.href).toContain(`/org/${NEW_ORG_SLUG}`))
 }
 
 describe('NewOrgForm onboarding survey', () => {

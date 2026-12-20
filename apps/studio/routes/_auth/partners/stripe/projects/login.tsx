@@ -32,7 +32,10 @@ function StripeProjectsLogin() {
   return <StripeProjectsLoginPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Authorize Stripe Projects', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({
+  section: 'Authorize Stripe Projects',
+  brand: 'Openstead',
+})
 
 function StripeProjectsLoginPage() {
   const navigate = useNavigate()

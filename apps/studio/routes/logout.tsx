@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { LogoLoader } from 'ui'
 
@@ -12,8 +12,11 @@ export const Route = createFileRoute('/logout')({
 function LogoutPage() {
   const navigate = useNavigate()
   const signOut = useSignOut()
+  const hasStarted = useRef(false)
 
   useEffect(() => {
+    if (hasStarted.current) return
+    hasStarted.current = true
     const logout = async () => {
       try {
         await signOut()

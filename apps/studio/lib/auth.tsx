@@ -60,6 +60,7 @@ export function useSignOut() {
     const { data, error } = await gotrueClient.getSession()
     const wasSignedIn = data.session !== null || error !== null
     const result = await gotrueClient.signOut()
+    if (result.error) throw result.error
     // withAuth also calls this for visitors with no session, whose anonymous id cookie must
     // survive until sign-in links it to their account
     if (wasSignedIn) await resetServerTelemetryCookies()

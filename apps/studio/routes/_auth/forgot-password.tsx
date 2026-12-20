@@ -5,7 +5,7 @@ import { ForgotPasswordLayout } from '@/components/layouts/SignInLayout/ForgotPa
 import { useHydratedQuery } from '@/hooks/misc/useHydratedQuery'
 import { buildStudioPageTitle } from '@/lib/page-title'
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Forgot password', brand: 'Supabase Dashboard' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Forgot password', brand: 'Openstead' })
 
 export const Route = createFileRoute('/_auth/forgot-password')({
   head: () => ({ meta: [{ title: PAGE_TITLE }] }),

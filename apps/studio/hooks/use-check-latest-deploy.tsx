@@ -55,9 +55,7 @@ export function useCheckLatestDeploy() {
         commit.commitTime === 'unknown'
           ? 'unknown time'
           : dayjs(commit.commitTime).format('YYYY-MM-DD HH:mm:ss Z')
-      console.log(
-        `Supabase Studio is running commit ${commit.commitSha} deployed at ${commitTime}.`
-      )
+      console.log(`Openstead is running commit ${commit.commitSha} deployed at ${commitTime}.`)
       commitLoggedRef.current = true
     }
   }, [commit])

@@ -17,9 +17,9 @@ import { IS_PLATFORM } from '@/lib/constants'
 import { getSignUpReturnTo } from '@/lib/gotrue'
 import { buildStudioPageTitle } from '@/lib/page-title'
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Sign in', brand: 'Supabase Dashboard' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Sign in', brand: 'Openstead' })
 const PAGE_DESCRIPTION =
-  'Sign into the Supabase dashboard. Build production-grade applications with a Postgres database, Authentication, instant APIs, Realtime, Functions, Storage and Vector embeddings.'
+  'Sign into Openstead. Build production-grade applications with a Postgres database, Authentication, instant APIs, Realtime, Functions, Storage and Vector embeddings.'
 
 export const Route = createFileRoute('/_auth/sign-in')({
   head: () => ({

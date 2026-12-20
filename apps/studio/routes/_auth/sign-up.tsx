@@ -14,9 +14,9 @@ import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { getSignInQuery } from '@/lib/gotrue'
 import { buildStudioPageTitle } from '@/lib/page-title'
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Sign up', brand: 'Supabase Dashboard' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Sign up', brand: 'Openstead' })
 const PAGE_DESCRIPTION =
-  'Sign up for Supabase. Start for free. Build production-grade applications with a Postgres database, Authentication, instant APIs, Realtime, Functions, Storage and Vector embeddings.'
+  'Sign up for Openstead. Start for free. Build production-grade applications with a Postgres database, Authentication, instant APIs, Realtime, Functions, Storage and Vector embeddings.'
 
 export const Route = createFileRoute('/_auth/sign-up')({
   head: () => ({

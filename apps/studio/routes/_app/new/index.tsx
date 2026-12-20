@@ -36,7 +36,7 @@ function Wizard() {
   const { appTitle } = useCustomContent(['app:title'])
   const pageTitle = buildStudioPageTitle({
     section: 'New Organization',
-    brand: appTitle || 'Supabase',
+    brand: appTitle || 'Openstead',
   })
 
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
@@ -102,19 +102,21 @@ function Wizard() {
     <>
       {/* Wizard layouts set the visual header but not the browser tab title. */}
       <title>{pageTitle}</title>
-      <meta name="description" content="Supabase Studio" />
-      <HCaptcha
-        ref={captchaRefCallback}
-        sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
-        size="invisible"
-        onVerify={(token) => {
-          setCaptchaToken(token)
-        }}
-        onClose={onLocalCancel}
-        onExpire={() => {
-          setCaptchaToken(null)
-        }}
-      />
+      <meta name="description" content="Openstead" />
+      {process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && (
+        <HCaptcha
+          ref={captchaRefCallback}
+          sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
+          size="invisible"
+          onVerify={(token) => {
+            setCaptchaToken(token)
+          }}
+          onClose={onLocalCancel}
+          onExpire={() => {
+            setCaptchaToken(null)
+          }}
+        />
+      )}
 
       <NewOrgForm
         setupIntent={intent}

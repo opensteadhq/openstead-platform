@@ -40,7 +40,6 @@ import {
   ThemeProvider,
   useThemeSandbox,
 } from 'common'
-import { genFaviconLinks } from 'common/MetaFavicons/icons'
 import dayjs from 'dayjs'
 import customParseFormat from 'dayjs/plugin/customParseFormat'
 import duration from 'dayjs/plugin/duration'
@@ -237,21 +236,22 @@ if (process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_ENVIRONMEN
   FAVICON_ROUTE = '/favicon/local'
 }
 const THEME_COLOR = '1E1E1E'
-const APPLICATION_NAME = 'Supabase Studio'
+const APPLICATION_NAME = 'Openstead'
 
 function buildRootHead(faviconRoute = FAVICON_ROUTE) {
   const meta: Array<Record<string, string>> = [
     { charSet: 'utf-8' },
     { name: 'viewport', content: 'initial-scale=1.0, width=device-width' },
-    { property: 'og:image', content: `${BASE_PATH}/img/supabase-og.png` },
+    { property: 'og:image', content: `${BASE_PATH}/img/openstead/apple-icon.png` },
     { name: 'googlebot', content: 'notranslate' },
     { name: 'application-name', content: APPLICATION_NAME },
     { name: 'theme-color', content: `#${THEME_COLOR}` },
-    { title: 'Supabase' },
+    { title: 'Openstead' },
   ]
 
   const links: Array<Record<string, string>> = [
-    ...genFaviconLinks(BASE_PATH, faviconRoute),
+    { rel: 'icon', type: 'image/svg+xml', href: `${BASE_PATH}/img/openstead/favicon.svg` },
+    { rel: 'apple-touch-icon', href: `${BASE_PATH}/img/openstead/apple-icon.png` },
     { rel: 'manifest', href: `${BASE_PATH}${faviconRoute}/manifest.json` },
   ]
 

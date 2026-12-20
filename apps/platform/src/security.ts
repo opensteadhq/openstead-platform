@@ -1,0 +1,71 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { jwtVerify } from 'jose'
+import { createMiddleware } from 'hono/factory'
+import { HTTPException } from 'hono/http-exception'
+import { config } from './config.ts'
+import { sql } from './database.ts'
+
+export type Account = { id: string; email: string }
+export type Env = { Variables: { account: Account } }
+export const roles = [
+  { id: 1, key: 'owner', name: 'Owner' },
+  { id: 2, key: 'administrator', name: 'Administrator' },
+  { id: 3, key: 'developer', name: 'Developer' },
+  { id: 4, key: 'readonly', name: 'Read-only' },
+] as const
+export type Role = (typeof roles)[number]['key']
+export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
+export const randomToken = () => randomBytes(32).toString('base64url')
+
+export const authenticate = createMiddleware<Env>(async (c, next) => {
+  const header = c.req.header('authorization')
+  if (!header?.startsWith('Bearer '))
+    throw new HTTPException(401, { message: 'Sign in to continue.' })
+  let claims: { sub: string; sessionId: string; aal: unknown }
+  try {
+    const { payload } = await jwtVerify(
+      header.slice(7),
+      new TextEncoder().encode(config.AUTH_JWT_SECRET),
+      {
+        algorithms: ['HS256'],
+        audience: 'authenticated',
+        issuer: config.AUTH_ISSUER,
+      }
+    )
+    if (!payload.sub || typeof payload.session_id !== 'string') throw new Error('Missing session')
+    claims = { sub: payload.sub, sessionId: payload.session_id, aal: payload.aal }
+  } catch {
+    throw new HTTPException(401, { message: 'Your session has expired. Please sign in again.' })
+  }
+  const [user] = await sql<{ id: string; email: string; requires_mfa: boolean }[]>`
+    select u.id,u.email,exists(select 1 from auth.mfa_factors f where f.user_id=u.id and f.status='verified') as requires_mfa from auth.users u join auth.sessions s on s.user_id=u.id
+    where u.id=${claims.sub} and s.id=${claims.sessionId}
+    and u.email_confirmed_at is not null and u.deleted_at is null
+    and (u.banned_until is null or u.banned_until < now())`
+  if (!user)
+    throw new HTTPException(401, { message: 'Your session has expired. Please sign in again.' })
+  if (user.requires_mfa && claims.aal !== 'aal2')
+    throw new HTTPException(403, { message: 'Complete multi-factor authentication to continue.' })
+  c.set('account', { id: user.id, email: user.email })
+  await next()
+})
+
+export async function membership(userId: string, slug: string, allowed?: readonly Role[]) {
+  const [row] = await sql<
+    { id: number; slug: string; name: string; role: Role; billing_email: string }[]
+  >`
+    select o.id,o.slug,o.name,o.billing_email,m.role from openstead.organizations o
+    join openstead.memberships m on m.organization_id=o.id
+    where o.slug=${slug} and m.user_id=${userId}`
+  if (!row) throw new HTTPException(404, { message: 'Organization not found.' })
+  if (allowed && !allowed.includes(row.role))
+    throw new HTTPException(403, { message: 'You do not have permission to perform this action.' })
+  return row
+}
+
+export const adminRoles = ['owner', 'administrator'] as const
+export function roleFromId(id: number): Role {
+  const role = roles.find((r) => r.id === id)
+  if (!role) throw new HTTPException(400, { message: 'Choose a valid organization role.' })
+  return role.key
+}

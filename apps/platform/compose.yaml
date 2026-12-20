@@ -1,0 +1,62 @@
+name: openstead-accounts
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    ports: ['127.0.0.1:55432:5432']
+    environment:
+      POSTGRES_DB: openstead_accounts
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Run pnpm run configure first}
+      AUTH_DATABASE_PASSWORD: ${AUTH_DATABASE_PASSWORD:?Run pnpm run configure first}
+    volumes:
+      - account-db:/var/lib/postgresql/data
+      - ./scripts/init-database.sh:/docker-entrypoint-initdb.d/00-openstead.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d openstead_accounts']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  mail:
+    image: axllent/mailpit:v1.27.8
+    ports: ['127.0.0.1:8025:8025', '127.0.0.1:1025:1025']
+    restart: unless-stopped
+  auth:
+    image: supabase/gotrue:v2.199.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      mail: { condition: service_started }
+    ports: ['127.0.0.1:9999:9999']
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://localhost:9999
+      GOTRUE_SITE_URL: http://localhost:8082
+      GOTRUE_URI_ALLOW_LIST: http://localhost:8082/**
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://openstead_auth:${AUTH_DATABASE_PASSWORD}@db:5432/openstead_accounts?sslmode=disable
+      GOTRUE_DB_NAMESPACE: auth
+      GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET}
+      GOTRUE_JWT_ISSUER: ${AUTH_ISSUER}
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_EXP: 300
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true'
+      GOTRUE_DISABLE_SIGNUP: 'false'
+      GOTRUE_MAILER_OTP_EXP: 600
+      GOTRUE_MAILER_AUTOCONFIRM: 'false'
+      GOTRUE_PASSWORD_MIN_LENGTH: 8
+      GOTRUE_PASSWORD_REQUIRED_CHARACTERS: 'abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789:!@#$%^&*()_+-=[]{};.,<>/?'
+      GOTRUE_SMTP_HOST: mail
+      GOTRUE_SMTP_PORT: 1025
+      GOTRUE_SMTP_ADMIN_EMAIL: accounts@openstead.local
+      GOTRUE_SMTP_SENDER_NAME: Openstead
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 100
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /verify
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://host.docker.internal:8083/auth-templates/recovery
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /verify
+volumes:
+  account-db:

@@ -1,0 +1,91 @@
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { bodyLimit } from 'hono/body-limit'
+import { HTTPException } from 'hono/http-exception'
+import { ZodError } from 'zod'
+import { config } from './config.ts'
+import { accounts } from './accounts.ts'
+import { templates } from './templates.ts'
+import { organizations } from './organizations.ts'
+import { members } from './members.ts'
+import { permissionRoutes } from './permissions.ts'
+import { authenticate, membership, type Env } from './security.ts'
+import { sql } from './database.ts'
+
+export const app = new Hono<Env>()
+app.use(
+  '*',
+  bodyLimit({
+    maxSize: 64 * 1024,
+    onError: (c) => c.json({ message: 'Request is too large.' }, 413),
+  })
+)
+app.use(
+  '*',
+  cors({
+    origin: config.SITE_URL,
+    allowHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Version',
+      'X-Request-Id',
+      'X-Client-Info',
+      'X-Supabase-Client-Platform',
+      'X-Supabase-Client-Platform-Version',
+    ],
+    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    credentials: true,
+  })
+)
+app.use('*', async (c, next) => {
+  const origin = c.req.header('origin')
+  if (origin && origin !== config.SITE_URL)
+    throw new HTTPException(403, { message: 'This origin is not permitted.' })
+  const length = Number(c.req.header('content-length') ?? 0)
+  if (length > 64 * 1024) throw new HTTPException(413, { message: 'Request is too large.' })
+  await next()
+  c.header('Cache-Control', 'no-store')
+  c.header('X-Content-Type-Options', 'nosniff')
+})
+app.route('/auth-templates', templates)
+app.get('/health', async (c) => {
+  await sql`select 1`
+  return c.json({ status: 'healthy', service: 'openstead-accounts' })
+})
+app.get('/platform/telemetry/feature-flags', (c) => c.json({}))
+app.post('/platform/telemetry/feature-flags/track', (c) => c.json({ accepted: false }))
+app.post('/platform/telemetry/identify', (c) => c.json({ accepted: false }))
+app.post('/platform/telemetry/reset', (c) => {
+  c.header('Set-Cookie', 'openstead.telemetry=; Max-Age=0; Path=/; SameSite=Lax')
+  return c.json({ accepted: true })
+})
+app.post('/platform/telemetry/event', (c) => c.json({ accepted: false }))
+app.route('/platform', accounts)
+app.route('/platform/profile/permissions', permissionRoutes)
+app.route('/platform/organizations', members)
+app.route('/platform/organizations', organizations)
+app.get('/platform/projects', authenticate, (c) =>
+  c.json(
+    c.req.header('Version') === '2'
+      ? { projects: [], pagination: { count: 0, limit: 100, offset: 0 } }
+      : []
+  )
+)
+app.get('/platform/projects-resource-warnings', authenticate, (c) => c.json([]))
+app.get('/platform/notifications', authenticate, (c) => c.json([]))
+app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) => {
+  await membership(c.get('account').id, c.req.param('slug'))
+  return c.json({ entitlements: [] })
+})
+app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
+app.onError((error, c) => {
+  if (error instanceof SyntaxError) return c.json({ message: 'Send a valid JSON request.' }, 400)
+  if (error instanceof ZodError)
+    return c.json(
+      { message: 'Check the supplied fields.', errors: error.flatten().fieldErrors },
+      400
+    )
+  if (error instanceof HTTPException) return c.json({ message: error.message }, error.status)
+  console.error('Account operation failed', error instanceof Error ? error.name : 'UnknownError')
+  return c.json({ message: 'Openstead could not complete this operation. Please try again.' }, 500)
+})

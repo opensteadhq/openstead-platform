@@ -1,0 +1,28 @@
+{
+  "name": "@openstead/platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "configure": "node scripts/setup.ts",
+    "services:up": "docker compose --env-file .env -f compose.yaml up -d --wait",
+    "dev": "node --env-file=.env --watch src/server.ts",
+    "start": "node --env-file=.env src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file=.env --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "1.19.13",
+    "hono": "4.12.27",
+    "jose": "6.2.2",
+    "nodemailer": "8.0.7",
+    "postgres": "4.3.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/nodemailer": "7.0.12",
+    "api-types": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

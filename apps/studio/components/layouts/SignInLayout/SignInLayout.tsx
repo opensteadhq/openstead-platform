@@ -1,8 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { getAccessToken } from 'common'
-import { PropsWithChildren, useEffect, useState } from 'react'
-import { tweets } from 'shared-data'
+import { PropsWithChildren, useEffect } from 'react'
 import { cn } from 'ui'
 
 import { useStatusBanner } from '@/components/layouts/AppLayout/useStatusBanner'
@@ -26,13 +25,6 @@ import { getProviderDisplay } from '@/lib/external-identity-providers'
 import { auth, buildPathWithParams, getReturnToPath } from '@/lib/gotrue'
 import { navigateToUrl } from '@/lib/navigation'
 
-type Quote = {
-  text: string
-  url: string
-  handle: string
-  img_url: string
-}
-
 type SignInLayoutProps = {
   heading: string
   subheading: string
@@ -54,9 +46,9 @@ type SignInLayoutProps = {
 
 const TermsText = () => (
   <>
-    By continuing, you agree to Supabase’s{' '}
-    <InlineLink href="https://supabase.com/terms">Terms of Service</InlineLink> and{' '}
-    <InlineLink href="https://supabase.com/privacy">Privacy Policy</InlineLink>, and to receive
+    By continuing, you agree to Openstead’s{' '}
+    <InlineLink href="https://openstead.tech/terms">Terms of Service</InlineLink> and{' '}
+    <InlineLink href="https://openstead.tech/privacy">Privacy Policy</InlineLink>, and to receive
     periodic emails with updates.
   </>
 )
@@ -78,18 +70,11 @@ export const SignInLayout = ({
 
   const { destination, focusProvider } = useInboundBranding(inboundFlow)
   const { dashboardAuthLogoLinkUrl } = useCustomContent(['dashboard_auth:logo_link_url'])
-  const marketingSiteUrl = dashboardAuthLogoLinkUrl ?? 'https://supabase.com'
-
-  const [quote, setQuote] = useState<Quote | null>(null)
+  const marketingSiteUrl = dashboardAuthLogoLinkUrl ?? 'https://openstead.tech'
 
   const verb = inboundFlow === 'sign-up' ? 'Sign up' : 'Sign in'
 
-  const {
-    dashboardAuthShowTestimonial: showTestimonial,
-    brandingLargeLogo: largeLogo,
-    dashboardAuthShowTos: showTos,
-  } = useIsFeatureEnabled([
-    'dashboard_auth:show_testimonial',
+  const { brandingLargeLogo: largeLogo, dashboardAuthShowTos: showTos } = useIsFeatureEnabled([
     'branding:large_logo',
     'dashboard_auth:show_tos',
   ])
@@ -143,27 +128,6 @@ export const SignInLayout = ({
     }
   }, [])
 
-  useEffect(() => {
-    // Weighted random selection
-    // Calculate total weight (default weight is fallbackWeight for tweets without weight specified)
-    const fallbackWeight = 1
-    const totalWeight = tweets.reduce((sum, tweet) => sum + (tweet.weight ?? fallbackWeight), 0)
-
-    // Generate random number between 0 and totalWeight
-    const random = Math.random() * totalWeight
-
-    // Find the selected tweet based on cumulative weights
-    let accumulatedWeight = 0
-    for (const tweet of tweets) {
-      const weight = tweet.weight ?? fallbackWeight
-      accumulatedWeight += weight
-      if (random <= accumulatedWeight) {
-        setQuote(tweet)
-        break
-      }
-    }
-  }, [])
-
   // Focused provider: render a dedicated single-provider interstitial (same card layout as the
   // external-identity flows). When we also know the destination the inbound link is returning the
   // user to, frame the screen around it.
@@ -188,10 +152,10 @@ export const SignInLayout = ({
             right={<SupabaseLogo />}
           />
         }
-        title={destination ? `Continue to ${destination.displayName}` : `${verb} to Supabase`}
+        title={destination ? `Continue to ${destination.displayName}` : `${verb} to Openstead`}
         description={
           destination
-            ? `${verb} to Supabase using your ${focusProvider.displayName} account`
+            ? `${verb} to Openstead using your ${focusProvider.displayName} account`
             : `Use your ${focusProvider.displayName} account to continue`
         }
         footer={
@@ -220,7 +184,7 @@ export const SignInLayout = ({
       <div className="relative flex flex-col bg-alternative min-h-screen">
         <div
           className={cn(
-            'absolute top-0 w-full px-8 mx-auto sm:px-6 lg:px-8',
+            'absolute top-0 z-10 w-full px-8 mx-auto sm:px-6 lg:px-8',
             showIncidentBanner ? 'mt-14' : 'mt-6'
           )}
         >
@@ -230,20 +194,24 @@ export const SignInLayout = ({
                 <DynamicLink href={logoLinkToMarketingSite ? marketingSiteUrl : '/organizations'}>
                   <img
                     src={`${BASE_PATH}/img/supabase-light.svg`}
-                    alt="Supabase Logo"
+                    alt="Openstead Logo"
                     className={cn('dark:hidden', largeLogo ? 'h-[48px]' : 'h-[24px]')}
                   />
                   <img
                     src={`${BASE_PATH}/img/supabase-dark.svg`}
-                    alt="Supabase Logo"
+                    alt="Openstead Logo"
                     className={cn('hidden dark:block', largeLogo ? 'h-[48px]' : 'h-[24px]')}
                   />
                 </DynamicLink>
               </div>
             </div>
 
-            <div className="items-center hidden space-x-3 md:ml-10 md:flex md:pr-4">
-              <DocsButton abbrev={false} href={`${DOCS_URL}`} />
+            <div className="flex items-center gap-3 md:ml-10 md:pr-4">
+              <DocsButton
+                abbrev={false}
+                href={`${DOCS_URL}`}
+                className="border-strong bg-background text-foreground"
+              />
             </div>
           </nav>
         </div>
@@ -283,35 +251,12 @@ export const SignInLayout = ({
             )}
           </main>
 
-          <aside className="flex-col items-center justify-center flex-1 shrink hidden basis-1/4 xl:flex">
-            {quote !== null && showTestimonial && (
-              <div className="relative flex flex-col gap-6">
-                <div className="absolute select-none -top-12 -left-11">
-                  <span className="text-[160px] leading-none text-foreground-muted/30">{'“'}</span>
-                </div>
-
-                <blockquote className="z-10 max-w-lg text-3xl">{quote.text}</blockquote>
-
-                <a
-                  href={quote.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4"
-                >
-                  <img
-                    src={`https://supabase.com${quote.img_url}`}
-                    alt={quote.handle}
-                    className="w-12 h-12 rounded-full"
-                  />
-
-                  <div className="flex flex-col">
-                    <cite className="not-italic font-medium text-foreground-light whitespace-nowrap">
-                      @{quote.handle}
-                    </cite>
-                  </div>
-                </a>
-              </div>
-            )}
+          <aside className="relative hidden flex-1 overflow-hidden xl:flex" aria-hidden="true">
+            <img
+              src={`${BASE_PATH}/img/openstead/auth-halftone.webp`}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
           </aside>
         </div>
       </div>

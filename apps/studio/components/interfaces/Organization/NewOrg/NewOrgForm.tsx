@@ -402,10 +402,6 @@ export const NewOrgForm = ({
 
     await Promise.race([submitOrganizationSurvey(org.slug), timeout(SURVEY_SUBMIT_MAX_WAIT_MS)])
 
-    const prefilledProjectName = user.profile?.username
-      ? user.profile.username + `'s Project`
-      : 'My Project'
-
     if (searchParams.returnTo) {
       const url = new URL(validateReturnTo(searchParams.returnTo, '/'), window.location.origin)
       if (searchParams.auth_id) {
@@ -418,9 +414,8 @@ export const NewOrgForm = ({
       navigateToUrl(navigate, `${url.pathname}${url.search}${url.hash}`)
     } else {
       navigate({
-        to: '/new/$slug',
+        to: '/org/$slug',
         params: { slug: org.slug },
-        search: { projectName: prefilledProjectName },
       })
     }
   }
@@ -494,9 +489,13 @@ export const NewOrgForm = ({
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit, (errors) =>
+        onSubmit={form.handleSubmit(onSubmit, (errors) => {
+          const message = Object.values(errors).find((error) => error?.message)?.message
+          toast.error(
+            typeof message === 'string' ? message : 'Check the organization fields and try again.'
+          )
           trackFunnelError('org_creation', classifyValidationError('org_creation', errors), 'form')
-        )}
+        })}
         id={FORM_ID}
       >
         <Panel
@@ -581,7 +580,7 @@ export const NewOrgForm = ({
                       description={
                         <>
                           Which plan fits your organization's needs best?{' '}
-                          <InlineLink href="https://supabase.com/pricing">Learn more</InlineLink>.
+                          <InlineLink href="https://openstead.tech/pricing">Learn more</InlineLink>.
                         </>
                       }
                     >
@@ -702,8 +701,8 @@ export const NewOrgForm = ({
 
             <Panel.Content>
               <CollapsibleCardSection
-                title="Help improve Supabase"
-                description="Optional questions to help improve the Supabase experience"
+                title="Help improve Openstead"
+                description="Optional questions to help improve the Openstead experience"
                 defaultOpen
               >
                 <OnboardingSurveyFields control={form.control} />

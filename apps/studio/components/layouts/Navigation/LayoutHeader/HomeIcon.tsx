@@ -36,7 +36,7 @@ export const HomeIcon = ({ className }: { className?: string }) => {
           tabIndex={0}
         >
           <img
-            alt="Supabase"
+            alt="Openstead"
             src={`${BASE_PATH}/img/supabase-logo.svg`}
             className={largeLogo ? 'h-[20px]' : 'h-[18px]'}
           />

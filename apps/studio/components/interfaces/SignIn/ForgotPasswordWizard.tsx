@@ -172,17 +172,19 @@ const ForgotPasswordForm = ({ onSuccess }: { onSuccess: (email: string) => void 
         />
 
         <div className="self-center">
-          <HCaptcha
-            ref={captchaRef}
-            sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
-            size="invisible"
-            onVerify={(token) => {
-              setCaptchaToken(token)
-            }}
-            onExpire={() => {
-              setCaptchaToken(null)
-            }}
-          />
+          {process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && (
+            <HCaptcha
+              ref={captchaRef}
+              sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
+              size="invisible"
+              onVerify={(token) => {
+                setCaptchaToken(token)
+              }}
+              onExpire={() => {
+                setCaptchaToken(null)
+              }}
+            />
+          )}
         </div>
 
         <div className="border-t border-overlay-border" />
