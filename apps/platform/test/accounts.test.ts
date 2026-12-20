@@ -269,3 +269,55 @@ test('password recovery delivers the code expected by the original wizard and ch
   })
   assert.equal(replay.status, 403, 'recovery codes cannot be replayed')
 })
+
+test('CLI exchange interoperates with upstream encryption and enforces one-use codes and revocation', async () => {
+  const { createECDH, createDecipheriv, randomUUID } = await import('node:crypto')
+  const owner = await createAccount('cli')
+  const ecdh = createECDH('prime256v1')
+  ecdh.generateKeys()
+  const id = randomUUID()
+  const body = {
+    session_id: id,
+    public_key: ecdh.getPublicKey('hex', 'uncompressed'),
+    token_name: 'Integration CLI',
+  }
+  assert.equal((await request('/cli/login', undefined, 'POST', body)).status, 401)
+  assert.equal(
+    (
+      await request('/cli/login', owner.access_token, 'POST', {
+        ...body,
+        public_key: '04' + '0'.repeat(128),
+      })
+    ).status,
+    400
+  )
+  const approved = await request('/cli/login', owner.access_token, 'POST', body)
+  assert.equal(approved.status, 201)
+  const { nonce } = await approved.json()
+  assert.equal((await request('/cli/login', owner.access_token, 'POST', body)).status, 409)
+  assert.equal((await request(`/cli/login/${id}?device_code=00000000`)).status, 403)
+  const exchanged = await request(`/cli/login/${id}?device_code=${nonce.slice(0, 8)}`)
+  assert.equal(exchanged.status, 200)
+  const payload = await exchanged.json()
+  const decipher = createDecipheriv(
+    'aes-256-gcm',
+    ecdh.computeSecret(Buffer.from(payload.public_key, 'hex')),
+    Buffer.from(payload.nonce, 'hex')
+  )
+  decipher.setAuthTag(Buffer.from(payload.access_token.slice(-32), 'hex'))
+  const token = Buffer.concat([
+    decipher.update(Buffer.from(payload.access_token.slice(0, -32), 'hex')),
+    decipher.final(),
+  ]).toString('utf8')
+  assert.ok(token.startsWith('openstead_cli_'))
+  assert.equal((await request('/profile', token)).status, 200)
+  assert.equal((await request(`/cli/login/${id}?device_code=${nonce.slice(0, 8)}`)).status, 403)
+  const tokens = await (await request('/profile/access-tokens', owner.access_token)).json()
+  assert.equal(tokens.length, 1)
+  assert.equal(tokens[0].name, 'Integration CLI')
+  assert.equal(
+    (await request('/profile/access-tokens/' + tokens[0].id, owner.access_token, 'DELETE')).status,
+    200
+  )
+  assert.equal((await request('/profile', token)).status, 401)
+})

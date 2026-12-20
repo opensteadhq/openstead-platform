@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
 import { config } from './config.ts'
+import { cli } from './cli.ts'
 import { accounts } from './accounts.ts'
 import { templates } from './templates.ts'
 import { organizations } from './organizations.ts'
@@ -60,6 +61,16 @@ app.post('/platform/telemetry/reset', (c) => {
   return c.json({ accepted: true })
 })
 app.post('/platform/telemetry/event', (c) => c.json({ accepted: false }))
+app.all('/platform/stripe/projects/provisioning/account_requests/*', authenticate, (c) =>
+  c.json(
+    {
+      message:
+        'Stripe Projects partner onboarding is not configured for Openstead. Use the normal Openstead sign-in page.',
+    },
+    501
+  )
+)
+app.route('/platform/cli', cli)
 app.route('/platform', accounts)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', members)

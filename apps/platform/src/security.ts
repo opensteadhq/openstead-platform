@@ -21,6 +21,18 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   const header = c.req.header('authorization')
   if (!header?.startsWith('Bearer '))
     throw new HTTPException(401, { message: 'Sign in to continue.' })
+  if (header.startsWith('Bearer openstead_cli_')) {
+    const [user] = await sql<{ id: string; email: string }[]>`
+      select u.id,u.email from openstead.access_tokens t join auth.users u on u.id=t.user_id
+      where t.token_hash=${tokenHash(header.slice(7))} and t.expires_at>now()
+      and u.email_confirmed_at is not null and u.deleted_at is null
+      and (u.banned_until is null or u.banned_until<now())`
+    if (!user)
+      throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
+    await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
+    c.set('account', user)
+    return next()
+  }
   let claims: { sub: string; sessionId: string; aal: unknown }
   try {
     const { payload } = await jwtVerify(

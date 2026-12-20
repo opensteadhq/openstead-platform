@@ -3,7 +3,8 @@ import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
 import { config } from './config.ts'
-import { authenticate, type Env } from './security.ts'
+import { randomUUID } from 'node:crypto'
+import { randomToken, tokenHash, authenticate, type Env } from './security.ts'
 
 export const accounts = new Hono<Env>()
 const emailSchema = z
@@ -153,4 +154,36 @@ accounts.get('/profile/audit-logs', async (c) => {
   const events =
     await sql`select id,action,created_at from openstead.audit_events where user_id=${c.get('account').id} order by id desc limit 100`
   return c.json(events)
+})
+
+accounts.get('/profile/access-tokens', async (c) => {
+  const rows =
+    await sql`select display_id as id,name,created_at,expires_at,last_used_at from openstead.access_tokens where user_id=${c.get('account').id} order by created_at desc`
+  return c.json(
+    rows.map((r) => ({ ...r, id: Number(r.id), scope: 'V0', token_alias: 'openstead_cli_…' }))
+  )
+})
+accounts.post('/profile/access-tokens', async (c) => {
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      scope: z.literal('V0').optional(),
+      expires_at: z.string().datetime().optional(),
+    })
+    .parse(await c.req.json())
+  const expires = body.expires_at ? new Date(body.expires_at) : new Date(Date.now() + 30 * 86400000)
+  if (expires.getTime() <= Date.now() || expires.getTime() > Date.now() + 365 * 86400000)
+    throw new HTTPException(400, { message: 'Choose an expiration within the next year.' })
+  const token = 'openstead_cli_' + randomToken()
+  const [row] =
+    await sql`insert into openstead.access_tokens(id,user_id,name,token_hash,expires_at) values(${randomUUID()},${c.get('account').id},${body.name},${tokenHash(token)},${expires}) returning display_id as id,name,created_at,expires_at,last_used_at`
+  return c.json(
+    { ...row, id: Number(row.id), scope: 'V0', token_alias: 'openstead_cli_…', token },
+    201
+  )
+})
+accounts.delete('/profile/access-tokens/:id', async (c) => {
+  const id = z.coerce.number().int().positive().parse(c.req.param('id'))
+  await sql`delete from openstead.access_tokens where display_id=${id} and user_id=${c.get('account').id}`
+  return c.json({ success: true })
 })

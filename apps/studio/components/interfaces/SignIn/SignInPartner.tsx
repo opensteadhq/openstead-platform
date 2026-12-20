@@ -23,11 +23,19 @@ export const SignInPartner = () => {
 
       const partner = params.get('partner')
       const token = params.get('id_token')
+      const nonce = params.get('nonce') ?? undefined
 
       const { data } = await auth.getSession()
       if (!isMounted) return
+      if (token)
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
 
       if (!data.session && partner && token) {
+        if (partner !== 'google') {
+          toast.error('This partner is not configured. Use GitHub, Google or email sign-in.')
+          navigate({ to: '/sign-in', replace: true })
+          return
+        }
         // partner comes from the URL hash unauthenticated; only registry-known values may
         // enter the method vocabulary, anything else would let a crafted link poison it
         const knownPartner = getIdentityProviderConfig(partner)
@@ -37,7 +45,11 @@ export const SignInPartner = () => {
           method,
         })
         try {
-          const { error } = await auth.signInWithIdToken({ provider: partner, token })
+          const { error } = await auth.signInWithIdToken({
+            provider: partner,
+            token,
+            ...(nonce ? { nonce } : {}),
+          })
           if (error) throw error
           if (isMounted) navigate({ to: '/sign-in-mfa', search: { method }, replace: true })
         } catch (error: unknown) {

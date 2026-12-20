@@ -38,6 +38,20 @@ export async function migrate() {
       answers jsonb not null, created_at timestamptz not null default now(),
       primary key(user_id,organization_id)
     )`
+    await tx`create table if not exists openstead.access_tokens (
+      id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
+      name text not null, token_hash text not null unique,
+      expires_at timestamptz not null, created_at timestamptz not null default now()
+    )`
+    await tx`alter table openstead.access_tokens add column if not exists display_id bigint generated always as identity`
+    await tx`alter table openstead.access_tokens add column if not exists last_used_at timestamptz`
+    await tx`create table if not exists openstead.cli_sessions (
+      id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
+      token_id uuid not null references openstead.access_tokens(id) on delete cascade,
+      ciphertext text not null, public_key text not null, nonce text not null,
+      code_hash text not null, attempts integer not null default 0,
+      expires_at timestamptz not null, consumed_at timestamptz
+    )`
     await tx`create table if not exists openstead.audit_events (
       id bigint generated always as identity primary key,
       user_id uuid references auth.users(id) on delete set null,
