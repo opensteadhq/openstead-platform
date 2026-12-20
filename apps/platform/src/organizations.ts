@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception'
 import type { platformComponents } from 'api-types'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -114,13 +115,30 @@ organizations.patch('/:slug', async (c) => {
     })
     .strict()
     .parse(await c.req.json())
-  if (Object.keys(body).length)
-    await sql`update openstead.organizations set ${sql(body)} where id=${org.id}`
+  await sql.begin(async (tx) => {
+    await tx`select id from openstead.organizations where id=${org.id} for update`
+    const [owner] =
+      await tx`select 1 from openstead.memberships where organization_id=${org.id} and user_id=${c.get('account').id} and role='owner'`
+    if (!owner)
+      throw new HTTPException(403, { message: 'Only an owner can update this organization.' })
+    if (Object.keys(body).length) {
+      await tx`update openstead.organizations set ${sql(body)} where id=${org.id}`
+      await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.updated')`
+    }
+  })
   return c.json(orgResponse(await membership(c.get('account').id, org.slug)))
 })
 organizations.delete('/:slug', async (c) => {
   const org = await membership(c.get('account').id, c.req.param('slug'), ['owner'])
-  await sql`delete from openstead.organizations where id=${org.id}`
+  await sql.begin(async (tx) => {
+    await tx`select id from openstead.organizations where id=${org.id} for update`
+    const [owner] =
+      await tx`select 1 from openstead.memberships where organization_id=${org.id} and user_id=${c.get('account').id} and role='owner'`
+    if (!owner)
+      throw new HTTPException(403, { message: 'Only an owner can delete this organization.' })
+    await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.deleted')`
+    await tx`delete from openstead.organizations where id=${org.id}`
+  })
   return c.json({ success: true })
 })
 organizations.get('/:slug/roles', async (c) => {

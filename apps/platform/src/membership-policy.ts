@@ -26,6 +26,7 @@ export async function changeMemberRole(change: Change & { role: Role }) {
     if (target.role === 'owner' && change.role !== 'owner' && owners.length === 1)
       throw new HTTPException(409, { message: 'The organization must retain at least one owner.' })
     await tx`update openstead.memberships set role=${change.role} where organization_id=${change.organizationId} and user_id=${change.targetId}`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${change.actorId},${change.organizationId},${change.role === 'owner' ? 'organization.owner_promoted' : 'organization.member_role_updated'})`
   })
 }
 

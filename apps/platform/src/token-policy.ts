@@ -41,6 +41,11 @@ export const tokenEndpoints = [
     permission: 'members_write',
   },
   {
+    method: 'PUT',
+    path: '/platform/organizations/{slug}/members/{userId}/roles/{roleId}',
+    permission: 'members_write',
+  },
+  {
     method: 'PATCH',
     path: '/platform/organizations/{slug}/members/{userId}',
     permission: 'members_write',

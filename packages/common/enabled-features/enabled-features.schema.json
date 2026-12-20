@@ -306,6 +306,10 @@
       "type": "boolean",
       "description": "Show the SSO settings tab in the organization settings page"
     },
+    "organization:show_data_privacy": {
+      "type": "boolean",
+      "description": "Show configured organization AI data privacy controls"
+    },
     "organization:show_security_settings": {
       "type": "boolean",
       "description": "Show the security settings tab in the organization settings page"
@@ -528,6 +532,7 @@
     "logs:show_metadata_ip_template",
     "organization:show_sso_settings",
     "organization:show_security_settings",
+    "organization:show_data_privacy",
     "organization:show_legal_documents",
     "project_creation:show_advanced_config",
     "project_homepage:show_instance_size",

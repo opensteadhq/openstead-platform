@@ -979,3 +979,106 @@ test('F005 scoped tokens enforce resources, permissions, current roles, expiry, 
   await request('/profile/access-tokens/' + classic.id, owner.access_token, 'DELETE')
   assert.equal((await request('/organizations', classic.token)).status, 401)
 })
+
+test('F006 organization lifecycle and ownership handoff preserve isolation and a remaining owner', async () => {
+  const owner = await createAccount('lifecycle-owner')
+  const next = await createAccount('lifecycle-next')
+  const stranger = await createAccount('lifecycle-stranger')
+  const create = () =>
+    request('/organizations', owner.access_token, 'POST', {
+      name: prefix + ' lifecycle',
+      tier: 'tier_free',
+    })
+  const org = await (await create()).json()
+  const second = await (await create()).json()
+  assert.notEqual(org.slug, second.slug, 'duplicate names have distinct organization identities')
+  const [record] = await sql`select id from openstead.organizations where slug=${org.slug}`
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${record.id},${next.user.id},'developer')`
+  assert.equal(
+    (
+      await request('/organizations/' + org.slug, owner.access_token, 'PATCH', {
+        name: '  ' + prefix + ' renamed  ',
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await (await request('/organizations/' + org.slug, owner.access_token)).json()).name,
+    prefix + ' renamed'
+  )
+  assert.equal((await request('/organizations/' + org.slug, stranger.access_token)).status, 404)
+  assert.equal(
+    (await request('/organizations/' + org.slug, next.access_token, 'DELETE')).status,
+    403
+  )
+  assert.equal(
+    (await request('/organizations/' + org.slug, owner.access_token, 'PATCH', { name: '   ' }))
+      .status,
+    400
+  )
+  const rolePath = '/organizations/' + org.slug + '/members/' + next.user.id + '/roles/3'
+  assert.equal(
+    (
+      await request(rolePath, owner.access_token, 'PUT', {
+        name: 'Owner',
+        role_scoped_projects: [],
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await request(
+        '/organizations/' + org.slug + '/members/' + owner.user.id + '/roles/1',
+        owner.access_token,
+        'PUT',
+        { name: 'Developer', role_scoped_projects: [] }
+      )
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await request('/organizations/' + org.slug, owner.access_token, 'PATCH', {
+        name: 'forbidden',
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (
+      await request(
+        '/organizations/' + org.slug + '/members/' + next.user.id + '/roles/1',
+        next.access_token,
+        'PUT',
+        { name: 'Developer', role_scoped_projects: [] }
+      )
+    ).status,
+    409
+  )
+  assert.equal(
+    (
+      await request('/organizations/' + org.slug, next.access_token, 'PATCH', {
+        name: prefix + ' transferred',
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await request('/organizations/' + org.slug, next.access_token, 'DELETE')).status,
+    200
+  )
+  assert.equal((await request('/organizations/' + org.slug, next.access_token)).status, 404)
+  assert.equal((await request('/organizations/' + second.slug, owner.access_token)).status, 200)
+  assert.ok(
+    !(await (await request('/organizations', owner.access_token)).json()).some(
+      (o: { slug: string }) => o.slug === org.slug
+    )
+  )
+  const [members] =
+    await sql`select count(*)::int as count from openstead.memberships where organization_id=${record.id}`
+  assert.equal(members.count, 0)
+  const [audit] =
+    await sql`select count(*)::int as count from openstead.audit_events where user_id=${next.user.id} and action='organization.deleted'`
+  assert.equal(audit.count, 1)
+})

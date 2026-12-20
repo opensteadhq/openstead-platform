@@ -113,6 +113,7 @@ async function getProfile(user: { id: string; email: string }) {
       'profile:show_analytics_and_marketing',
       'profile:show_connections',
       'organization:show_sso_settings',
+      'organization:show_data_privacy',
       'organization:show_legal_documents',
       'dashboard_auth:show_testimonial',
       'integrations:vercel',

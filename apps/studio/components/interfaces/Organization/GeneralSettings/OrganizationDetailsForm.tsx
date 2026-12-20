@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'common'
-import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Card, CardContent, CardFooter, Form, FormControl, FormField, Input } from 'ui'
@@ -17,7 +16,7 @@ import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganizati
 import type { StudioError } from '@/lib/errors/studio-errors'
 
 const OrgDetailsSchema = z.object({
-  name: z.string().min(1, 'Organization name is required'),
+  name: z.string().trim().min(1, 'Organization name is required').max(80),
 })
 
 export const OrganizationDetailsForm = () => {
@@ -34,7 +33,8 @@ export const OrganizationDetailsForm = () => {
 
   const orgDetailsForm = useForm<z.infer<typeof OrgDetailsSchema>>({
     resolver: zodResolver(OrgDetailsSchema),
-    defaultValues: { name: selectedOrganization?.name ?? '' },
+    defaultValues: { name: '' },
+    values: { name: selectedOrganization?.name ?? '' },
   })
 
   const onUpdateOrganizationDetails = async (values: z.infer<typeof OrgDetailsSchema>) => {
@@ -46,7 +46,8 @@ export const OrganizationDetailsForm = () => {
     updateOrganization(
       { slug, name: values.name },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
+          orgDetailsForm.reset({ name: data.name })
           invalidateOrganizationsQuery(queryClient)
           toast.success('Successfully updated organization name')
         },
@@ -61,11 +62,7 @@ export const OrganizationDetailsForm = () => {
     ? "You need additional permissions to manage this organization's settings"
     : undefined
 
-  useEffect(() => {
-    if (selectedOrganization && !isUpdatingDetails) {
-      orgDetailsForm.reset({ name: selectedOrganization.name ?? '' })
-    }
-  }, [selectedOrganization, orgDetailsForm, isUpdatingDetails])
+  const { isDirty } = orgDetailsForm.formState
 
   return (
     <Form {...orgDetailsForm}>
@@ -96,7 +93,7 @@ export const OrganizationDetailsForm = () => {
             <FormActions
               form="org-details-form"
               isSubmitting={isUpdatingDetails}
-              hasChanges={orgDetailsForm.formState.isDirty}
+              hasChanges={isDirty}
               handleReset={() => orgDetailsForm.reset()}
               helper={permissionsHelperText}
               disabled={!canUpdateOrganization}

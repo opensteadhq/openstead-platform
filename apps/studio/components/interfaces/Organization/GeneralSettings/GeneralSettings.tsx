@@ -14,6 +14,7 @@ import { NoProjectsOnPaidOrgInfo } from '@/components/interfaces/Billing/NoProje
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 
 export const GeneralSettings = () => {
+  const showDataPrivacy = useIsFeatureEnabled('organization:show_data_privacy')
   const organizationDeletionEnabled = useIsFeatureEnabled('organizations:delete')
 
   return (
@@ -30,16 +31,18 @@ export const GeneralSettings = () => {
         </PageSectionContent>
       </PageSection>
 
-      <PageSection id="data-privacy">
-        <PageSectionMeta>
-          <PageSectionSummary>
-            <PageSectionTitle>Data privacy</PageSectionTitle>
-          </PageSectionSummary>
-        </PageSectionMeta>
-        <PageSectionContent>
-          <DataPrivacyForm />
-        </PageSectionContent>
-      </PageSection>
+      {showDataPrivacy && (
+        <PageSection id="data-privacy">
+          <PageSectionMeta>
+            <PageSectionSummary>
+              <PageSectionTitle>Data privacy</PageSectionTitle>
+            </PageSectionSummary>
+          </PageSectionMeta>
+          <PageSectionContent>
+            <DataPrivacyForm />
+          </PageSectionContent>
+        </PageSection>
+      )}
 
       {organizationDeletionEnabled && (
         <PageSection>
