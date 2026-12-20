@@ -323,6 +323,10 @@
       "type": "boolean",
       "description": "Shows the user's profile information (first name, last name) in account preferences"
     },
+    "profile:show_connections": {
+      "type": "boolean",
+      "description": "Show configured repository connections in account preferences"
+    },
     "profile:show_analytics_and_marketing": {
       "type": "boolean",
       "description": "Shows the analytics and marketing section in account preferences"
@@ -515,6 +519,7 @@
     "profile:show_email",
     "profile:show_information",
     "profile:show_analytics_and_marketing",
+    "profile:show_connections",
     "profile:show_account_deletion",
     "logs:all",
     "logs:templates",

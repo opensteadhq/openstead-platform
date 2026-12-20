@@ -1,3 +1,4 @@
+import type { platformComponents } from 'api-types'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -91,12 +92,11 @@ accounts.post('/reset-password', async (c) => {
 })
 accounts.use('/profile', authenticate)
 accounts.use('/profile/*', authenticate)
-accounts.get('/profile', async (c) => {
-  const user = c.get('account')
+async function getProfile(user: { id: string; email: string }) {
   const [profile] =
     await sql`insert into openstead.profiles(user_id,username) values(${user.id},${user.email.split('@')[0]})
     on conflict(user_id) do update set user_id=excluded.user_id returning *`
-  return c.json({
+  return {
     id: Number(profile.id),
     auth0_id: user.id,
     gotrue_id: user.id,
@@ -110,15 +110,19 @@ accounts.get('/profile', async (c) => {
     free_project_limit: 0,
     disabled_features: [
       'billing:all',
+      'profile:show_analytics_and_marketing',
+      'profile:show_connections',
       'organization:show_sso_settings',
       'organization:show_legal_documents',
       'dashboard_auth:show_testimonial',
       'integrations:vercel',
       'integrations:github',
     ],
-  })
-})
+  } satisfies platformComponents['schemas']['ProfileResponse_Output']
+}
+accounts.get('/profile', async (c) => c.json(await getProfile(c.get('account'))))
 accounts.patch('/profile', async (c) => {
+  await getProfile(c.get('account'))
   const body = z
     .object({
       username: z.string().trim().min(1).max(80).optional(),
@@ -130,21 +134,38 @@ accounts.patch('/profile', async (c) => {
     .parse(await c.req.json())
   const { primary_email, ...profileFields } = body
   if (primary_email && primary_email !== c.get('account').email.toLowerCase()) {
-    const response = await fetch(new URL('/user', config.AUTH_URL), {
-      method: 'PUT',
-      headers: {
-        Authorization: c.req.header('authorization')!,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ email: primary_email }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!response.ok)
-      throw new HTTPException(400, { message: 'Unable to update your email. Please try again.' })
+    await requestEmailChange(c.req.header('authorization')!, primary_email)
   }
   if (Object.keys(profileFields).length)
     await sql`update openstead.profiles set ${sql(profileFields)} where user_id=${c.get('account').id}`
-  return c.json({ message: 'Profile updated.' })
+  await sql`insert into openstead.audit_events(user_id,action) values(${c.get('account').id},'account.profile_updated')`
+  return c.json(await getProfile(c.get('account')))
+})
+async function requestEmailChange(authorization: string, email: string, captcha?: string | null) {
+  if (authorization.startsWith('Bearer openstead_cli_'))
+    throw new HTTPException(403, { message: 'Sign in through your browser to change your email.' })
+  const response = await fetch(new URL('/user', config.AUTH_URL), {
+    method: 'PUT',
+    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      ...(captcha ? { gotrue_meta_security: { captcha_token: captcha } } : {}),
+    }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok)
+    throw new HTTPException(response.status === 429 ? 429 : 400, {
+      message: 'Unable to change your email. Check the address or try again shortly.',
+    })
+}
+accounts.put('/update-email', authenticate, async (c) => {
+  const body = z
+    .object({ newEmail: emailSchema, hcaptchaToken: z.string().nullable().optional() })
+    .strict()
+    .parse(await c.req.json())
+  await requestEmailChange(c.req.header('authorization')!, body.newEmail, body.hcaptchaToken)
+  await sql`insert into openstead.audit_events(user_id,action) values(${c.get('account').id},'account.email_change_requested')`
+  return c.json({ message: 'Check your email to confirm the change.' })
 })
 accounts.post('/profile/audit-login', async (c) => {
   await sql`insert into openstead.audit_events(user_id,action) values(${c.get('account').id},'account.login')`

@@ -20,3 +20,7 @@ export async function sendInvitation(email: string, name: string, slug: string, 
     text: `You have been invited to join ${name} on Openstead.\n\n${link}\n\nThis invitation expires in seven days. Sign in with ${email} to accept it.`,
   })
 }
+
+export async function sendAccountMail(email: string, subject: string, text: string) {
+  await transport.sendMail({ from: config.MAIL_FROM, to: email, subject, text })
+}

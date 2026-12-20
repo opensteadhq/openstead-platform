@@ -1,5 +1,4 @@
 import { SupportCategories } from '@supabase/shared-types/out/constants'
-import { LOCAL_STORAGE_KEYS, safeLocalStorage } from 'common'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -19,27 +18,6 @@ import { TextConfirmModal } from '@/components/ui/TextConfirmModalWrapper'
 import { useSendSupportTicketMutation } from '@/data/feedback/support-ticket-send'
 import { useOrganizationsQuery } from '@/data/organizations/organizations-query'
 import { useProfile } from '@/lib/profile'
-
-const setDeletionRequestFlag = () => {
-  const expiryDate = new Date()
-  expiryDate.setDate(expiryDate.getDate() + 30)
-  safeLocalStorage.setItem(LOCAL_STORAGE_KEYS.ACCOUNT_DELETION_REQUEST, expiryDate.toString())
-}
-
-const hasActiveDeletionRequest = () => {
-  const expiryDateStr = safeLocalStorage.getItem(LOCAL_STORAGE_KEYS.ACCOUNT_DELETION_REQUEST)
-  if (!expiryDateStr) return false
-
-  const expiryDate = new Date(expiryDateStr)
-  const now = new Date()
-
-  if (now > expiryDate) {
-    safeLocalStorage.removeItem(LOCAL_STORAGE_KEYS.ACCOUNT_DELETION_REQUEST)
-    return false
-  }
-
-  return true
-}
 
 export const DeleteAccountButton = () => {
   const { profile } = useProfile()
@@ -64,7 +42,6 @@ export const DeleteAccountButton = () => {
   const { mutate: submitSupportTicket, isPending } = useSendSupportTicketMutation({
     onSuccess: () => {
       setIsOpen(false)
-      setDeletionRequestFlag()
       toast.success(
         'Successfully submitted account deletion request - we will reach out to you via email once the request is completed!',
         { duration: 8000 }
@@ -77,10 +54,6 @@ export const DeleteAccountButton = () => {
 
   const handleSubmitDeletionRequest = () => {
     if (!canRequestDeletion || !accountEmail || isPending) return
-
-    if (hasActiveDeletionRequest()) {
-      return toast.error('You have already submitted a deletion request within the last 30 days.')
-    }
 
     const payload = {
       subject: 'Account Deletion Request',

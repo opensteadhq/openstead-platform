@@ -54,6 +54,7 @@ const PreferencesPageHeader = ({ description }: { description: string }) => (
 )
 
 const PlatformPreferences = () => {
+  const isGitHubIntegrationEnabled = useIsFeatureEnabled('profile:show_connections')
   const { profileShowInformation, profileShowAnalyticsAndMarketing, profileShowAccountDeletion } =
     useIsFeatureEnabled([
       'profile:show_information',
@@ -80,7 +81,7 @@ const PlatformPreferences = () => {
 
             {profileShowInformation && !isLoading && <ProfileInformation />}
 
-            <AccountConnections />
+            {!isLoading && isGitHubIntegrationEnabled && <AccountConnections />}
 
             <ThemeSettings />
 

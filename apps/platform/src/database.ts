@@ -52,6 +52,16 @@ export async function migrate() {
       code_hash text not null, attempts integer not null default 0,
       expires_at timestamptz not null, consumed_at timestamptz
     )`
+    await tx`create table if not exists openstead.account_deletion_requests (
+      user_id uuid primary key references auth.users(id) on delete cascade,
+      requested_at timestamptz not null default now(),
+      execute_after timestamptz not null default now() + interval '30 days'
+    )`
+    await tx`create table if not exists openstead.account_mail (
+      id bigint generated always as identity primary key,
+      recipient text not null, subject text not null, body text not null,
+      created_at timestamptz not null default now(), sent_at timestamptz
+    )`
     await tx`create table if not exists openstead.audit_events (
       id bigint generated always as identity primary key,
       user_id uuid references auth.users(id) on delete set null,

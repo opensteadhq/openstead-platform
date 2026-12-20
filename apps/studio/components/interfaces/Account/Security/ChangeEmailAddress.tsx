@@ -9,6 +9,7 @@ import * as z from 'zod'
 
 import { InlineLink } from '@/components/ui/InlineLink'
 import { useEmailUpdateMutation } from '@/data/profile/profile-update-email-mutation'
+import { getErrorMessage } from '@/lib/get-error-message'
 
 export const GitHubChangeEmailAddress = () => {
   return (
@@ -17,7 +18,7 @@ export const GitHubChangeEmailAddress = () => {
         Email addresses for GitHub identities should be updated through GitHub
       </p>
       <ol className="flex flex-col gap-y-0.5 text-sm ml-4 pl-2 list-decimal text-foreground-light">
-        <li>Sign out of Supabase</li>
+        <li>Sign out of Openstead</li>
         <li>
           Change your Primary Email in{' '}
           <InlineLink href="https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/changing-your-primary-email-address">
@@ -27,7 +28,7 @@ export const GitHubChangeEmailAddress = () => {
         </li>
         <li>Sign out of GitHub</li>
         <li>Sign back into GitHub (with the new, desired email set as primary)</li>
-        <li>Sign back into Supabase</li>
+        <li>Sign back into Openstead</li>
       </ol>
     </DialogSection>
   )
@@ -50,13 +51,15 @@ export const ChangeEmailAddressForm = ({ onClose }: { onClose: () => void }) => 
   const captchaRef = useRef<HCaptcha>(null)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
 
-  const FormSchema = z.object({ email: z.string().email() })
+  const FormSchema = z.object({ email: z.string().trim().email() })
   const form = useForm<z.infer<typeof FormSchema>>({
     mode: 'onBlur',
     reValidateMode: 'onBlur',
     resolver: zodResolver(FormSchema),
     defaultValues: { email: '' },
   })
+
+  const { isSubmitting } = form.formState
 
   const { mutate: updateEmail, isPending } = useEmailUpdateMutation({
     onSuccess: (_, vars) => {
@@ -72,28 +75,37 @@ export const ChangeEmailAddressForm = ({ onClose }: { onClose: () => void }) => 
     },
   })
 
-  const onSubmit: SubmitHandler<z.infer<typeof FormSchema>> = async (values) => {
-    let token = captchaToken
-    if (!token) {
-      const captchaResponse = await captchaRef.current?.execute({ async: true })
-      token = captchaResponse?.response ?? null
-    }
+  const isSaving = isPending || isSubmitting
 
-    updateEmail({ email: values.email, hcaptchaToken: token ?? null })
+  const onSubmit: SubmitHandler<z.infer<typeof FormSchema>> = async (values) => {
+    try {
+      let token = captchaToken
+      if (!token && process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY) {
+        const captchaResponse = await captchaRef.current?.execute({ async: true })
+        token = captchaResponse?.response ?? null
+      }
+      updateEmail({ email: values.email, hcaptchaToken: token ?? null })
+    } catch (error) {
+      toast.error(`Unable to verify this request: ${getErrorMessage(error)}`)
+      setCaptchaToken(null)
+      captchaRef.current?.resetCaptcha()
+    }
   }
 
   return (
     <Form {...form}>
       <form id="update-email-form" onSubmit={form.handleSubmit(onSubmit)}>
-        <div className="self-center">
-          <HCaptcha
-            ref={captchaRef}
-            sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
-            size="invisible"
-            onVerify={(token) => setCaptchaToken(token)}
-            onExpire={() => setCaptchaToken(null)}
-          />
-        </div>
+        {process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && (
+          <div className="self-center">
+            <HCaptcha
+              ref={captchaRef}
+              sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
+              size="invisible"
+              onVerify={(token) => setCaptchaToken(token)}
+              onExpire={() => setCaptchaToken(null)}
+            />
+          </div>
+        )}
 
         <DialogSection>
           <FormField
@@ -105,7 +117,7 @@ export const ChangeEmailAddressForm = ({ onClose }: { onClose: () => void }) => 
                 description="A confirmation email will be sent to the provided email address"
               >
                 <FormControl>
-                  <Input {...field} placeholder="example@email.com" />
+                  <Input {...field} disabled={isSaving} placeholder="example@email.com" />
                 </FormControl>
               </FormItemLayout>
             )}
@@ -113,10 +125,10 @@ export const ChangeEmailAddressForm = ({ onClose }: { onClose: () => void }) => 
         </DialogSection>
 
         <DialogFooter>
-          <Button disabled={isPending} onClick={onClose}>
+          <Button disabled={isSaving} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" loading={isPending} disabled={isPending}>
+          <Button variant="primary" type="submit" loading={isSaving} disabled={isSaving}>
             Confirm
           </Button>
         </DialogFooter>

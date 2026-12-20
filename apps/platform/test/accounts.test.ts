@@ -461,3 +461,221 @@ test('expired JWTs, expired server sessions and revoked refresh tokens cannot re
   assert.equal(restored.status, 400)
   assert.equal((await request('/profile', fresh.access_token)).status, 401)
 })
+
+test('F004 profile saves persist, email changes require confirmation, and audit history is account-scoped', async () => {
+  const account = await createAccount('profile')
+  const other = await createAccount('profile-other')
+  const patch = await request('/profile', account.access_token, 'PATCH', {
+    first_name: '  Ada ',
+    last_name: ' Lovelace ',
+    username: '  ada-dev ',
+    primary_email: account.email,
+  })
+  assert.equal(patch.status, 200)
+  const saved = await patch.json()
+  assert.equal(saved.first_name, 'Ada')
+  assert.equal(saved.last_name, 'Lovelace')
+  assert.equal(saved.username, 'ada-dev')
+  assert.equal(saved.primary_email, account.email)
+  assert.equal((await (await request('/profile', account.access_token)).json()).username, 'ada-dev')
+  assert.notEqual(
+    (await (await request('/profile', other.access_token)).json()).username,
+    'ada-dev'
+  )
+  assert.equal(
+    (await request('/profile', account.access_token, 'PATCH', { username: '  ' })).status,
+    400
+  )
+  const dates = new URLSearchParams({
+    iso_timestamp_start: new Date(Date.now() - 3600_000).toISOString(),
+    iso_timestamp_end: new Date(Date.now() + 60_000).toISOString(),
+  })
+  const logs = await (await request('/profile/audit?' + dates, account.access_token)).json()
+  assert.ok(
+    logs.result.some(
+      (e: { action: { name: string } }) => e.action.name === 'account.profile_updated'
+    )
+  )
+  assert.ok(logs.result.some((e: { action: { name: string } }) => e.action.name === 'login'))
+  assert.ok(
+    logs.result.every(
+      (e: { actor: { user_id: string }; timestamp: number }) =>
+        e.actor.user_id === account.user.id && e.timestamp > Date.now() * 900
+    )
+  )
+  assert.ok(!JSON.stringify(logs).includes(password))
+  const otherLogs = await (await request('/profile/audit?' + dates, other.access_token)).json()
+  assert.ok(
+    !otherLogs.result.some(
+      (e: { actor: { user_id: string } }) => e.actor.user_id === account.user.id
+    )
+  )
+  assert.equal((await request('/profile/audit?' + dates)).status, 401)
+  assert.equal(
+    (
+      await request(
+        '/profile/audit?iso_timestamp_start=bad&iso_timestamp_end=bad',
+        account.access_token
+      )
+    ).status,
+    400
+  )
+  const future = new URLSearchParams({
+    iso_timestamp_start: new Date(Date.now() + 600_000).toISOString(),
+    iso_timestamp_end: new Date(Date.now() + 660_000).toISOString(),
+  })
+  assert.deepEqual(
+    (await (await request('/profile/audit?' + future, account.access_token)).json()).result,
+    []
+  )
+  const changedEmail = prefix + '-changed@example.test'
+  created.push(changedEmail)
+  assert.equal(
+    (
+      await request('/update-email', account.access_token, 'PUT', {
+        newEmail: changedEmail,
+        hcaptchaToken: null,
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await (await request('/profile', account.access_token)).json()).primary_email,
+    account.email,
+    'unconfirmed email is never made primary'
+  )
+  for (const address of [account.email, changedEmail]) {
+    const mail = await messageFor(address, 'Confirm your new email address')
+    const link = mail.Text.match(/http:\/\/localhost:9999\/verify[^\s<>]+/)?.[0]
+    assert.ok(link)
+    assert.equal((await fetch(link.replaceAll('&amp;', '&'), { redirect: 'manual' })).status, 303)
+    if (address === account.email)
+      assert.equal(
+        (await (await request('/profile', account.access_token)).json()).primary_email,
+        account.email,
+        'the original address stays primary until both confirmations complete'
+      )
+  }
+  const changedSession = await login(changedEmail, password)
+  assert.equal(
+    (await (await request('/profile', changedSession.access_token)).json()).primary_email,
+    changedEmail
+  )
+})
+
+test('F004 deletion requests are durable and idempotent, protect organizations, and revoke deleted accounts', async () => {
+  const { runAccountMaintenance } = await import('../src/account-deletion.ts')
+  const account = await createAccount('delete')
+  const survivor = await createAccount('delete-survivor')
+  const payload = {
+    category: 'Account_deletion',
+    subject: 'Account Deletion Request',
+    message: 'I want to delete my account.',
+  }
+  assert.equal((await request('/feedback/send', undefined, 'POST', payload)).status, 401)
+  const organization = await (
+    await request('/organizations', account.access_token, 'POST', {
+      name: prefix + '-delete',
+      tier: 'tier_free',
+    })
+  ).json()
+  assert.equal((await request('/feedback/send', account.access_token, 'POST', payload)).status, 409)
+  assert.equal(
+    (await request('/organizations/' + organization.slug, account.access_token, 'DELETE')).status,
+    200
+  )
+  const token = await (
+    await request('/profile/access-tokens', account.access_token, 'POST', { name: 'deletion-test' })
+  ).json()
+  assert.equal((await request('/feedback/send', token.token, 'POST', payload)).status, 403)
+  const responses = await Promise.all([
+    request('/feedback/send', account.access_token, 'POST', payload),
+    request('/feedback/send', account.access_token, 'POST', payload),
+  ])
+  assert.ok(responses.every((r) => r.status === 200))
+  const [pending] =
+    await sql`select count(*)::int as count from openstead.account_deletion_requests where user_id=${account.user.id}`
+  assert.equal(pending.count, 1)
+  await runAccountMaintenance()
+  assert.equal(
+    (await request('/profile', account.access_token)).status,
+    200,
+    'request does not delete before its due date'
+  )
+  await messageFor(account.email, 'account deletion requested')
+  await sql`insert into auth.flow_state(id,user_id,provider_type,authentication_method) values(gen_random_uuid(),${account.user.id},'github','oauth')`
+  await sql`update openstead.account_deletion_requests set execute_after=now() where user_id=${account.user.id}`
+  await runAccountMaintenance()
+  assert.equal((await request('/profile', account.access_token)).status, 401)
+  assert.equal((await request('/profile', token.token)).status, 401)
+  const refresh = await fetch(auth + '/token?grant_type=refresh_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: account.refresh_token }),
+  })
+  assert.equal(refresh.status, 400)
+  assert.equal((await request('/profile', survivor.access_token)).status, 200)
+  await messageFor(account.email, 'account deleted')
+  assert.equal((await sql`select id from auth.users where id=${account.user.id}`).length, 0)
+  assert.equal(
+    (await sql`select id from auth.flow_state where user_id=${account.user.id}`).length,
+    0
+  )
+  assert.equal(
+    (await sql`select id from auth.refresh_tokens where user_id=${account.user.id}`).length,
+    0
+  )
+  assert.equal(
+    (await sql`select id from openstead.access_tokens where user_id=${account.user.id}`).length,
+    0
+  )
+  assert.equal(
+    (await sql`select id from auth.audit_log_entries where payload->>'actor_id'=${account.user.id}`)
+      .length,
+    0
+  )
+
+  assert.equal(
+    (await request('/feedback/send', survivor.access_token, 'POST', payload)).status,
+    200
+  )
+  await request('/organizations', survivor.access_token, 'POST', {
+    name: prefix + '-survives',
+    tier: 'tier_free',
+  })
+  await sql`update openstead.account_deletion_requests set execute_after=now() where user_id=${survivor.user.id}`
+  await runAccountMaintenance()
+  assert.equal(
+    (await request('/profile', survivor.access_token)).status,
+    200,
+    'joining an organization cancels pending deletion'
+  )
+  assert.equal(
+    (
+      await sql`select user_id from openstead.account_deletion_requests where user_id=${survivor.user.id}`
+    ).length,
+    0
+  )
+  await messageFor(survivor.email, 'deletion cancelled')
+})
+
+test('F004 changing a configured password requires its current value', async () => {
+  const account = await createAccount('current-password')
+  const change = (current?: string) =>
+    fetch(auth + '/user', {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + account.access_token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        password: 'Openstead-Changed-43!',
+        ...(current ? { current_password: current } : {}),
+      }),
+    })
+  assert.equal((await change()).ok, false, 'a session alone cannot change an existing password')
+  assert.equal((await change('Wrong-Password-42!')).ok, false)
+  assert.equal((await change(password)).status, 200)
+  const updated = await login(account.email, 'Openstead-Changed-43!')
+  assert.equal((await request('/profile', updated.access_token)).status, 200)
+})

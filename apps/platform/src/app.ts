@@ -5,6 +5,8 @@ import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
 import { config } from './config.ts'
 import { cli } from './cli.ts'
+import { accountAudit } from './account-audit.ts'
+import { accountDeletion } from './account-deletion.ts'
 import { accounts } from './accounts.ts'
 import { templates } from './templates.ts'
 import { organizations } from './organizations.ts'
@@ -72,6 +74,8 @@ app.all('/platform/stripe/projects/provisioning/account_requests/*', authenticat
 )
 app.route('/platform/cli', cli)
 app.route('/platform', accounts)
+app.route('/platform', accountAudit)
+app.route('/platform', accountDeletion)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', members)
 app.route('/platform/organizations', organizations)

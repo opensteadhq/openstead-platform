@@ -328,11 +328,16 @@ const isObjectEmpty = (obj: Object) => {
 
 export function useFlag<T = boolean>(name: string) {
   const flagStore = useFeatureFlags()
+  const accountFlags: FeatureFlagContextType['configcat'] =
+    name === 'enableAccountPassword' &&
+    process.env.NEXT_PUBLIC_AUTH_ACCOUNT_PASSWORD_ENABLED === 'true'
+      ? { ...flagStore.configcat, enableAccountPassword: true }
+      : flagStore.configcat
   const store: FeatureFlagContextType['configcat'] =
     name === 'enableAuthRecoveryCodes' &&
     process.env.NEXT_PUBLIC_AUTH_RECOVERY_CODES_ENABLED === 'true'
-      ? { ...flagStore.configcat, enableAuthRecoveryCodes: true }
-      : flagStore.configcat
+      ? { ...accountFlags, enableAuthRecoveryCodes: true }
+      : accountFlags
 
   // Flag store is empty means config cat is not loaded yet, return false
   if (isObjectEmpty(store)) {

@@ -154,7 +154,7 @@ describe('SignInMethods', () => {
 
     renderSignInMethods()
 
-    expect(await screen.findByText('google')).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: 'Google' })).toBeInTheDocument()
     expect(screen.getByText('GitHub')).toBeInTheDocument()
     expect(screen.queryByText('Email address')).not.toBeInTheDocument()
     expect(screen.getByText(`Add a password to sign in with ${EMAIL}`)).toBeInTheDocument()

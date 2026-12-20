@@ -1,3 +1,4 @@
+import { runAccountMaintenance } from './account-deletion.ts'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { config } from './config.ts'
@@ -7,7 +8,23 @@ await migrate()
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.PORT }, () =>
   console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
 )
+let maintenanceRunning = false
+const maintenance = async () => {
+  if (maintenanceRunning) return
+  maintenanceRunning = true
+  try {
+    await runAccountMaintenance()
+  } catch {
+    console.error('Account maintenance failed; queued work will be retried.')
+  } finally {
+    maintenanceRunning = false
+  }
+}
+void maintenance()
+const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
+maintenanceTimer.unref()
 async function shutdown() {
+  clearInterval(maintenanceTimer)
   server.close()
   await sql.end()
   process.exit(0)

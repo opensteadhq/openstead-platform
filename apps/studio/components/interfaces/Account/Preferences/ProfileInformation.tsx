@@ -27,15 +27,16 @@ import {
 } from 'ui-patterns/PageSection'
 import z from 'zod'
 
+import { AlertError } from '@/components/ui/AlertError'
 import { useProfileIdentitiesQuery } from '@/data/profile/profile-identities-query'
 import { useProfileUpdateMutation } from '@/data/profile/profile-update-mutation'
 import { useProfile } from '@/lib/profile'
 
 const FormSchema = z.object({
-  first_name: z.string().optional(),
-  last_name: z.string().optional(),
-  username: z.string().optional(),
-  primary_email: z.string().email().optional(),
+  first_name: z.string().trim().max(80),
+  last_name: z.string().trim().max(80),
+  username: z.string().trim().min(1, 'Enter a username').max(80),
+  primary_email: z.string().email(),
 })
 
 const formId = 'profile-information-form'
@@ -47,8 +48,12 @@ export const ProfileInformation = () => {
     data: identityData,
     isPending: isIdentitiesLoading,
     isSuccess: isIdentitiesSuccess,
+    isError: isIdentitiesError,
+    error: identitiesError,
   } = useProfileIdentitiesQuery()
-  const identities = (identityData?.identities ?? []).filter((x) => x.identity_data?.email !== null)
+  const identities = (identityData?.identities ?? []).filter(
+    (x) => typeof x.identity_data?.email === 'string'
+  )
   const dedupedIdentityEmails = Object.keys(groupBy(identities, 'identity_data.email'))
 
   const defaultValues = {
@@ -62,18 +67,24 @@ export const ProfileInformation = () => {
     resolver: zodResolver(FormSchema),
     defaultValues,
     values: defaultValues,
+    resetOptions: { keepDirtyValues: true },
   })
+
+  const { isDirty, isSubmitting } = form.formState
 
   const { mutate: updateProfile, isPending: isUpdatingProfile } = useProfileUpdateMutation({
     onSuccess: (data) => {
       toast.success('Successfully saved profile')
       const { first_name, last_name, username, primary_email } = data
-      form.reset({
-        first_name: first_name ?? '',
-        last_name: last_name ?? '',
-        username,
-        primary_email: primary_email ?? '',
-      })
+      form.reset(
+        {
+          first_name: first_name ?? '',
+          last_name: last_name ?? '',
+          username,
+          primary_email: primary_email ?? '',
+        },
+        { keepDirtyValues: false }
+      )
     },
     onError: (error) => toast.error(`Failed to update profile: ${error.message}`),
   })
@@ -95,6 +106,9 @@ export const ProfileInformation = () => {
         </PageSectionSummary>
       </PageSectionMeta>
       <PageSectionContent>
+        {isIdentitiesError && (
+          <AlertError error={identitiesError} subject="Failed to retrieve sign-in methods" />
+        )}
         <Form {...form}>
           <form id={formId} className="space-y-6 w-full" onSubmit={form.handleSubmit(onSubmit)}>
             <Card>
@@ -105,7 +119,12 @@ export const ProfileInformation = () => {
                   render={({ field }) => (
                     <FormItemLayout label="First name" layout="flex-row-reverse">
                       <FormControl className="col-span-8">
-                        <Input {...field} placeholder="First name" className="w-full" />
+                        <Input
+                          {...field}
+                          placeholder="First name"
+                          className="w-full"
+                          disabled={isUpdatingProfile}
+                        />
                       </FormControl>
                     </FormItemLayout>
                   )}
@@ -118,7 +137,12 @@ export const ProfileInformation = () => {
                   render={({ field }) => (
                     <FormItemLayout label="Last name" layout="flex-row-reverse">
                       <FormControl className="col-span-8">
-                        <Input {...field} placeholder="Last name" className="w-full" />
+                        <Input
+                          {...field}
+                          placeholder="Last name"
+                          className="w-full"
+                          disabled={isUpdatingProfile}
+                        />
                       </FormControl>
                     </FormItemLayout>
                   )}
@@ -138,27 +162,25 @@ export const ProfileInformation = () => {
                       }
                       layout="flex-row-reverse"
                     >
-                      <FormControl className="col-span-8">
-                        <div className="flex flex-col gap-1">
-                          <Select
-                            value={field.value}
-                            onValueChange={field.onChange}
-                            disabled={profile?.is_sso_user}
-                          >
-                            <SelectTrigger className="col-span-8 w-full">
-                              <SelectValue placeholder="Select primary email" />
-                            </SelectTrigger>
-                            <SelectContent className="col-span-8">
-                              {isIdentitiesSuccess &&
-                                dedupedIdentityEmails.map((email) => (
-                                  <SelectItem key={email} value={email}>
-                                    {email}
-                                  </SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </FormControl>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        disabled={profile?.is_sso_user || isUpdatingProfile}
+                      >
+                        <FormControl className="col-span-8">
+                          <SelectTrigger className="col-span-8 w-full">
+                            <SelectValue placeholder="Select primary email" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="col-span-8">
+                          {isIdentitiesSuccess &&
+                            dedupedIdentityEmails.map((email) => (
+                              <SelectItem key={email} value={email}>
+                                {email}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
                     </FormItemLayout>
                   )}
                 />
@@ -178,26 +200,37 @@ export const ProfileInformation = () => {
                       layout="flex-row-reverse"
                     >
                       <FormControl className="col-span-8">
-                        <div className="flex flex-col gap-1">
-                          <Input
-                            {...field}
-                            className="w-full"
-                            placeholder="Username"
-                            disabled={profile?.is_sso_user}
-                          />
-                        </div>
+                        <Input
+                          {...field}
+                          className="w-full"
+                          placeholder="Username"
+                          disabled={profile?.is_sso_user || isUpdatingProfile}
+                        />
                       </FormControl>
                     </FormItemLayout>
                   )}
                 />
               </CardContent>
               <CardFooter className="justify-end space-x-2">
-                {form.formState.isDirty && <Button onClick={() => form.reset()}>Cancel</Button>}
+                {isDirty && (
+                  <Button
+                    disabled={isUpdatingProfile}
+                    onClick={() => form.reset(undefined, { keepDirtyValues: false })}
+                  >
+                    Cancel
+                  </Button>
+                )}
                 <Button
                   variant="primary"
                   type="submit"
-                  loading={isUpdatingProfile || isIdentitiesLoading}
-                  disabled={!form.formState.isDirty}
+                  loading={isSubmitting || isUpdatingProfile || isIdentitiesLoading}
+                  disabled={
+                    !isDirty ||
+                    isSubmitting ||
+                    isUpdatingProfile ||
+                    isIdentitiesLoading ||
+                    isIdentitiesError
+                  }
                 >
                   Save
                 </Button>

@@ -17,7 +17,7 @@ export const AccountDeletion = () => {
         <PageSectionSummary>
           <PageSectionTitle>Delete account</PageSectionTitle>
           <PageSectionDescription>
-            Permanently remove your Supabase account and its data.
+            Permanently remove your Openstead account and its data.
           </PageSectionDescription>
         </PageSectionSummary>
       </PageSectionMeta>

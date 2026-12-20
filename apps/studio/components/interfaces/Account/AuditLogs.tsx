@@ -102,7 +102,7 @@ export const AuditLogs = () => {
     }
   )
 
-  const logs = useMemo(() => data?.result ?? [], [data?.result])
+  const logs = useMemo(() => [...(data?.result ?? [])], [data?.result])
   const filteredLogs = useMemo(() => filterByFilterGroup(logs, filterGroup), [logs, filterGroup])
 
   const hasDateFilter = !!findDateCondition(filterGroup)
