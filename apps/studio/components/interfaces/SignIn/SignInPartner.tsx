@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Loader2Icon } from 'lucide-react'
 import { useEffect } from 'react'
+import { toast } from 'sonner'
 
 import { InlineLink } from '@/components/ui/InlineLink'
 import { getIdentityProviderConfig } from '@/lib/external-identity-providers'
@@ -37,12 +38,13 @@ export const SignInPartner = () => {
         })
         try {
           const { error } = await auth.signInWithIdToken({ provider: partner, token })
-          if (error) {
-            trackFunnelError('signin', classifyApiError('signin', error), 'form')
-          }
-        } finally {
+          if (error) throw error
+          if (isMounted) navigate({ to: '/sign-in-mfa', search: { method }, replace: true })
+        } catch (error: unknown) {
+          trackFunnelError('signin', classifyApiError('signin', error), 'form')
+          toast.error('Partner sign-in failed. Sign in again to continue.')
           if (isMounted) {
-            navigate({ to: '/sign-in-mfa', search: { method }, replace: true })
+            navigate({ to: '/sign-in', replace: true })
           }
         }
       } else {
@@ -60,16 +62,16 @@ export const SignInPartner = () => {
       <Loader2Icon className="animate-spin" />
       <h2 className="text-lg text-center">Signing in to Openstead</h2>
       <p className="text-xs text-foreground-lighter text-center max-w-[220px] sm:max-w-full">
-        By continuing, you agree to Supabase’s{' '}
+        By continuing, you agree to Openstead’s{' '}
         <InlineLink
-          href="https://supabase.com/terms"
+          href="https://openstead.tech/terms"
           className="text-foreground-lighter hover:text-foreground"
         >
           Terms of Service
         </InlineLink>{' '}
         and{' '}
         <InlineLink
-          href="https://supabase.com/privacy"
+          href="https://openstead.tech/privacy"
           className="text-foreground-lighter hover:text-foreground"
         >
           Privacy Policy

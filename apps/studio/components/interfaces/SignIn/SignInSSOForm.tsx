@@ -44,7 +44,7 @@ export const SignInSSOForm = () => {
     const toastId = toast.loading('Signing in...')
 
     let token = captchaToken
-    if (!token) {
+    if (!token && process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY) {
       const captcha = await resolveCaptchaToken(captchaRef, trackFunnelError, toastId)
       if (!captcha.ok) {
         setCaptchaToken(null)
@@ -114,17 +114,19 @@ export const SignInSSOForm = () => {
         />
 
         <div className="self-center">
-          <HCaptcha
-            ref={captchaRef}
-            sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
-            size="invisible"
-            onVerify={(token) => {
-              setCaptchaToken(token)
-            }}
-            onExpire={() => {
-              setCaptchaToken(null)
-            }}
-          />
+          {process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && (
+            <HCaptcha
+              ref={captchaRef}
+              sitekey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY!}
+              size="invisible"
+              onVerify={(token) => {
+                setCaptchaToken(token)
+              }}
+              onExpire={() => {
+                setCaptchaToken(null)
+              }}
+            />
+          )}
         </div>
 
         <Button
