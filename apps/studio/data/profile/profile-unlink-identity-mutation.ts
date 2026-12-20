@@ -1,4 +1,4 @@
-import type { UserIdentity } from '@supabase/supabase-js'
+import type { AuthError, UserIdentity } from '@supabase/supabase-js'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
@@ -13,8 +13,8 @@ const unlinkIdentity = async (identity: UserIdentity) => {
   return data
 }
 
-type UnlinkIdentityResponse = any
-type UnlinkIdentityError = any
+type UnlinkIdentityResponse = Awaited<ReturnType<typeof unlinkIdentity>>
+type UnlinkIdentityError = AuthError
 
 export const useUnlinkIdentityMutation = ({
   onSuccess,
@@ -30,7 +30,7 @@ export const useUnlinkIdentityMutation = ({
     async onSuccess(data, variables, context) {
       await Promise.all([
         auth.refreshSession(),
-        queryClient.invalidateQueries({ queryKey: profileKeys.identities() }),
+        queryClient.invalidateQueries({ queryKey: profileKeys.profile() }),
       ])
       await onSuccess?.(data, variables, context)
     },

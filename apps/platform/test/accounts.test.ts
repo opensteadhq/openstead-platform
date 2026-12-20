@@ -679,3 +679,65 @@ test('F004 changing a configured password requires its current value', async () 
   const updated = await login(account.email, 'Openstead-Changed-43!')
   assert.equal((await request('/profile', updated.access_token)).status, 200)
 })
+
+test('OAuth password setup creates a verified email backup that survives provider unlink, including legacy accounts', async () => {
+  const { migrate } = await import('../src/database.ts')
+  const fixture = async (label: string, keepPassword: boolean) => {
+    const account = await createAccount(label)
+    await sql.begin(async (tx) => {
+      await tx`delete from auth.identities where user_id=${account.user.id}`
+      await tx`insert into auth.identities(id,user_id,provider_id,provider,identity_data,created_at,updated_at)
+        values(gen_random_uuid(),${account.user.id},${account.user.id},'google',${sql.json({ sub: account.user.id, email: account.email, email_verified: true })},now(),now())`
+      await tx`update auth.users set raw_app_meta_data='{"provider":"google","providers":["google"]}'::jsonb where id=${account.user.id}`
+      if (!keepPassword)
+        await tx`update auth.users set encrypted_password=null where id=${account.user.id}`
+    })
+    return account
+  }
+  const account = await fixture('oauth-password', false)
+  const update = await fetch(auth + '/user', {
+    method: 'PUT',
+    headers: {
+      Authorization: 'Bearer ' + account.access_token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ password }),
+  })
+  assert.equal(update.status, 200)
+  const user = await update.json()
+  assert.deepEqual(user.identities.map((i: { provider: string }) => i.provider).sort(), [
+    'email',
+    'google',
+  ])
+  const provider = user.identities.find((i: { provider: string }) => i.provider === 'google')
+  const unlinked = await fetch(auth + '/user/identities/' + provider.identity_id, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer ' + account.access_token },
+  })
+  assert.equal(unlinked.status, 200)
+  assert.equal(
+    (await request('/profile', (await login(account.email, password)).access_token)).status,
+    200
+  )
+
+  const legacy = await fixture('oauth-legacy-password', true)
+  const unverified = await fixture('oauth-unverified-password', true)
+  await sql`update auth.users set email_confirmed_at=null where id=${unverified.user.id}`
+  await migrate()
+  await migrate()
+  const identities =
+    await sql`select provider from auth.identities where user_id=${legacy.user.id} order by provider`
+  assert.deepEqual(
+    identities.map((i) => i.provider),
+    ['email', 'google']
+  )
+  assert.equal(
+    (
+      await sql`select id from auth.identities where user_id=${unverified.user.id} and provider='email'`
+    ).length,
+    0
+  )
+  const [metadata] =
+    await sql`select raw_app_meta_data->'providers' as providers from auth.users where id=${legacy.user.id}`
+  assert.deepEqual(metadata.providers, ['email', 'google'])
+})

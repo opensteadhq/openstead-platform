@@ -357,14 +357,20 @@ export const SignInMethods = ({
           size="small"
           loading={isUnlinking}
           visible={!!selectedProviderUnlink}
-          title={`Unlink ${getProviderName(selectedProviderUnlink)} identity`}
+          title={
+            selectedProviderUnlink
+              ? `Unlink ${getProviderName(selectedProviderUnlink)} identity`
+              : 'Unlink identity'
+          }
           onCancel={() => setSelectedProviderUnlink(undefined)}
           onConfirm={onConfirmUnlinkIdentity}
           confirmLabel="Unlink identity"
           confirmLabelLoading="Unlinking identity"
           alert={{
             base: { variant: 'warning' },
-            title: `Confirm to disconnect your ${getProviderName(selectedProviderUnlink)} identity`,
+            title: selectedProviderUnlink
+              ? `Confirm to disconnect your ${getProviderName(selectedProviderUnlink)} identity`
+              : 'Disconnect sign-in method',
             description:
               'After disconnecting, you will only be able to sign in with your remaining identities.',
           }}

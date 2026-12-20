@@ -6,6 +6,19 @@ export const sql = postgres(config.DATABASE_URL, { max: 10, connect_timeout: 5, 
 export async function migrate() {
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(713842901)`
+    // Match Auth's email-identity feature for verified passwords set before it was enabled.
+    const repaired = await tx<{ user_id: string }[]>`
+      insert into auth.identities(id,user_id,provider_id,provider,identity_data,created_at,updated_at)
+      select gen_random_uuid(),u.id,u.id::text,'email',
+        jsonb_build_object('sub',u.id::text,'email',u.email,'email_verified',true,'phone_verified',false),now(),now()
+      from auth.users u where coalesce(u.encrypted_password,'')<>''
+        and u.email_confirmed_at is not null and u.deleted_at is null
+        and not coalesce(u.is_sso_user,false) and not coalesce(u.is_anonymous,false)
+        and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='email')
+      on conflict(provider_id,provider) do nothing returning user_id`
+    for (const user of repaired)
+      await tx`update auth.users set raw_app_meta_data=jsonb_set(coalesce(raw_app_meta_data,'{}'::jsonb),'{providers}',
+        (select jsonb_agg(distinct provider order by provider) from auth.identities where user_id=${user.user_id})) where id=${user.user_id}`
     await tx`create schema if not exists openstead`
     await tx`create table if not exists openstead.profiles (
       id bigint generated always as identity primary key,
