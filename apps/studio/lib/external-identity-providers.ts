@@ -1,7 +1,7 @@
 import { BASE_PATH } from './constants'
 
 export type ExternalIdentityProviderConfig = {
-  id: 'github' | 'chatgpt' | 'claude'
+  id: 'github' | 'google' | 'chatgpt' | 'claude'
   authProvider: string
   displayName: string
   /** Only if icon is not available in packages/icons */
@@ -48,6 +48,17 @@ export const GITHUB_IDENTITY_PROVIDER: ExternalIdentityProviderConfig = {
   showInAccountPreferences: true,
 }
 
+export const GOOGLE_IDENTITY_PROVIDER: ExternalIdentityProviderConfig = {
+  id: 'google',
+  authProvider: 'google',
+  displayName: 'Google',
+  iconPath: '/img/icons/google-icon.svg',
+  scopes: 'openid email profile',
+  showOnSignIn: true,
+  showOnSignUp: true,
+  showInAccountPreferences: true,
+}
+
 export const CHATGPT_IDENTITY_PROVIDER: ExternalIdentityProviderConfig = {
   id: 'chatgpt',
   authProvider: 'custom:openai',
@@ -70,6 +81,7 @@ export const CLAUDE_IDENTITY_PROVIDER: ExternalIdentityProviderConfig = {
 // display lookups (e.g. resolving the provider that a mid-flow interstitial was reached with).
 const IDENTITY_PROVIDERS: ExternalIdentityProviderConfig[] = [
   GITHUB_IDENTITY_PROVIDER,
+  GOOGLE_IDENTITY_PROVIDER,
   CHATGPT_IDENTITY_PROVIDER,
   CLAUDE_IDENTITY_PROVIDER,
 ]

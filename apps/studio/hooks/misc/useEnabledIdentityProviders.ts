@@ -5,6 +5,7 @@ import {
   CHATGPT_IDENTITY_PROVIDER,
   CLAUDE_IDENTITY_PROVIDER,
   GITHUB_IDENTITY_PROVIDER,
+  GOOGLE_IDENTITY_PROVIDER,
   type ExternalIdentityProviderConfig,
 } from '@/lib/external-identity-providers'
 
@@ -27,7 +28,10 @@ export function useEnabledIdentityProviders(): ExternalIdentityProviderConfig[] 
   return useMemo(
     () =>
       [
-        githubEnabled && GITHUB_IDENTITY_PROVIDER,
+        githubEnabled &&
+          process.env.NEXT_PUBLIC_GITHUB_AUTH_ENABLED === 'true' &&
+          GITHUB_IDENTITY_PROVIDER,
+        process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true' && GOOGLE_IDENTITY_PROVIDER,
         chatgptEnabled && CHATGPT_IDENTITY_PROVIDER,
         claudeFeatureEnabled && CLAUDE_IDENTITY_PROVIDER,
       ].filter((p): p is ExternalIdentityProviderConfig => Boolean(p)),
