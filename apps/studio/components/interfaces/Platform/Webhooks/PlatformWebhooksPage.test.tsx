@@ -163,7 +163,9 @@ describe('PlatformWebhooksPage (project scope)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Create endpoint' }))
 
-    const urlInput = await screen.findByPlaceholderText('https://api.example.com/webhooks/supabase')
+    const urlInput = await screen.findByPlaceholderText(
+      'https://api.example.com/webhooks/openstead'
+    )
     await userEvent.click(urlInput)
     await userEvent.paste('https://hooks.example.com/project')
     await userEvent.click(screen.getByRole('checkbox', { name: /subscribe to all events/i }))

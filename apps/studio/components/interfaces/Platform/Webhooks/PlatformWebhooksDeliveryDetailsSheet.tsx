@@ -132,11 +132,14 @@ export const PlatformWebhooksDeliveryDetailsSheet = ({
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-foreground-light">Event ID</p>
-                    <code>{selectedDelivery.id}</code>
+                    <code>{selectedDelivery.eventId}</code>
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm text-foreground-light">Event timestamp</p>
-                    <TimestampInfo className="text-sm" utcTimestamp={selectedDelivery.attemptAt} />
+                    <TimestampInfo
+                      className="text-sm"
+                      utcTimestamp={selectedDelivery.eventTimestamp ?? selectedDelivery.attemptAt}
+                    />
                   </div>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">

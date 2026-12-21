@@ -179,7 +179,7 @@ export async function deliverAuditBatch(
     await new Promise<void>((resolve, reject) => {
       const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
         url,
-        { method: 'POST', headers, lookup: pinnedLookup, timeout: 5000 },
+        { method: 'POST', headers, lookup: pinnedLookup, family: 4, timeout: 5000 },
         (res) => {
           const ok = !!res.statusCode && res.statusCode >= 200 && res.statusCode < 300
           res.destroy()

@@ -24,6 +24,7 @@ export interface WebhookEndpoint {
 export interface WebhookDelivery {
   id: string
   endpointId: string
+  eventTimestamp?: string
   eventId: string
   eventType: string
   eventPayload: Record<string, unknown>

@@ -57,6 +57,18 @@ describe('PlatformWebhooksDeliveryDetailsSheet', () => {
       </TooltipProvider>
     )
 
+  it('shows the stable event identity separately from the delivery attempt', () => {
+    renderComponent({
+      selectedDelivery: createDelivery({
+        eventId: 'event-original',
+        id: 'delivery-attempt',
+        eventTimestamp: '2026-02-26T00:00:00.000Z',
+      }),
+    })
+    expect(screen.getByText('event-original')).toBeInTheDocument()
+    expect(screen.getByText('delivery-attempt')).toBeInTheDocument()
+  })
+
   it('shows a Test badge in the header for a test delivery', () => {
     renderComponent({
       selectedDelivery: createDelivery({ eventPayload: { is_test: true } }),

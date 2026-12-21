@@ -36,6 +36,7 @@ import { Admonition } from 'ui-patterns/Admonition'
 import { Input } from 'ui-patterns/DataInputs/Input'
 import { PageContainer } from 'ui-patterns/PageContainer'
 import { PageSection, PageSectionContent } from 'ui-patterns/PageSection'
+import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 
 import { DELIVERIES_PAGE_SIZE, PLATFORM_WEBHOOK_EVENT_TYPES } from './PlatformWebhooks.constants'
 import type { WebhookEndpoint, WebhookScope } from './PlatformWebhooks.types'
@@ -74,6 +75,7 @@ import {
   useFeaturePreviewContext,
   useIsPlatformWebhooksEnabled,
 } from '@/components/interfaces/App/FeaturePreview/FeaturePreviewContext'
+import { AlertError } from '@/components/ui/AlertError'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { Shortcut } from '@/components/ui/Shortcut'
 import { useWebhookDeliveriesQuery } from '@/data/platform-webhooks/platform-webhook-deliveries-query'
@@ -114,10 +116,12 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
       : { scope: 'project', projectRef: ref ?? '' }
   const queryEnabled = platformWebhooksEnabled && isScopeReady
 
-  const { data: endpoints = [], isSuccess: isEndpointsLoaded } = useWebhookEndpointsQuery(
-    { scope: apiScope },
-    { enabled: queryEnabled }
-  )
+  const {
+    data: endpoints = [],
+    isSuccess: isEndpointsLoaded,
+    isPending: isEndpointsPending,
+    error: endpointsError,
+  } = useWebhookEndpointsQuery({ scope: apiScope }, { enabled: queryEnabled })
   const createEndpointMutation = useWebhookEndpointCreateMutation()
   const updateEndpointMutation = useWebhookEndpointUpdateMutation()
   const deleteEndpointMutation = useWebhookEndpointDeleteMutation()
@@ -292,7 +296,12 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
   }, [fallbackHref, shouldRedirect, navigate])
 
   useEffect(() => {
-    if (!isEndpointsLoaded) return
+    if (
+      !isEndpointsLoaded ||
+      deleteEndpointMutation.isPending ||
+      endpointIdPendingDelete === endpointId
+    )
+      return
 
     if (
       shouldHandleEndpointNotFound({
@@ -307,6 +316,8 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
   }, [
     endpointId,
     isEndpointsLoaded,
+    deleteEndpointMutation.isPending,
+    endpointIdPendingDelete,
     pendingCreatedEndpointId,
     selectedEndpoint,
     navigate,
@@ -340,7 +351,7 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
       {
         id: selectedDelivery.eventId,
         type: selectedDelivery.eventType,
-        timestamp: selectedDelivery.attemptAt,
+        timestamp: selectedDelivery.eventTimestamp ?? selectedDelivery.attemptAt,
         payload: selectedDelivery.eventPayload,
       },
       null,
@@ -532,6 +543,10 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
     return null
   }
 
+  if (endpointsError)
+    return <AlertError error={endpointsError} subject="Failed to retrieve webhook endpoints" />
+  if (isEndpointsPending) return <GenericSkeletonLoader />
+
   return (
     <>
       <PlatformWebhooksHeader
@@ -565,7 +580,11 @@ export const PlatformWebhooksPage = ({ scope, endpointId }: PlatformWebhooksPage
               </Shortcut>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button icon={<EllipsisVerticalIcon />} className="w-7" />
+                  <Button
+                    aria-label="Webhook endpoint actions"
+                    icon={<EllipsisVerticalIcon />}
+                    className="w-7"
+                  />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" side="bottom" className="w-48">
                   <DropdownMenuItem className="gap-x-2" onClick={handleSendTestEventClick}>

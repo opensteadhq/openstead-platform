@@ -101,6 +101,51 @@ export const tokenEndpoints = [
     path: '/platform/organizations/{slug}/analytics/audit-log-drains/{token}/test',
     permission: 'organization_config_write',
   },
+  {
+    method: 'GET',
+    path: '/v2/organizations/{slug}/webhooks/endpoints',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'POST',
+    path: '/v2/organizations/{slug}/webhooks/endpoints',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'GET',
+    path: '/v2/organizations/{slug}/webhooks/endpoints/{id}',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'PATCH',
+    path: '/v2/organizations/{slug}/webhooks/endpoints/{id}',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/v2/organizations/{slug}/webhooks/endpoints/{id}',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'GET',
+    path: '/v2/organizations/{slug}/webhooks/endpoints/{id}/deliveries',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'GET',
+    path: '/v2/organizations/{slug}/webhooks/deliveries/{id}',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'POST',
+    path: '/v2/organizations/{slug}/webhooks/endpoints/{id}/test',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'POST',
+    path: '/v2/organizations/{slug}/webhooks/deliveries/{id}/retry',
+    permission: 'organization_config_write',
+  },
   { method: 'GET', path: '/platform/projects', permission: 'projects_read' },
 ] as const
 export const roleScopes = {
@@ -150,7 +195,7 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
     throw new HTTPException(403, {
       message: 'This operation requires organization or account access.',
     })
-  const match = path.match(/^\/platform\/organizations\/([^/]+)/)
+  const match = path.match(/^\/(?:platform|v2)\/organizations\/([^/]+)/)
   if (match) {
     const [org] = await sql<
       { id: string; role: keyof typeof roleScopes }[]

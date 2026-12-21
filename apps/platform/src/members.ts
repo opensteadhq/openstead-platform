@@ -66,7 +66,7 @@ members.post('/:slug/members/invitations', async (c) => {
           throw new HTTPException(409, { message: 'This user is already an organization member.' })
         await tx`insert into openstead.invitations(organization_id,email,role,token_hash,created_by,expires_at) values(${org.id},${email},${role},${tokenHash(token)},${c.get('account').id},now()+interval '7 days') on conflict(organization_id,email) do update set token_hash=excluded.token_hash,role=excluded.role,created_at=now(),expires_at=excluded.expires_at,created_by=excluded.created_by`
         await sendInvitation(email, org.name, org.slug, token)
-        await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.invitation.sent')`
+        await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${org.id},'organization.invitation.sent',${tx.json({ email, role })})`
       })
       succeeded.push(email)
     } catch (error) {
@@ -111,7 +111,7 @@ members.post('/:slug/members/invitations/:token', async (c) => {
       })
     await tx`insert into openstead.memberships(organization_id,user_id,role) values(${invite.organization_id},${c.get('account').id},${invite.role}) on conflict do nothing`
     await tx`delete from openstead.invitations where id=${invite.id}`
-    await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${invite.organization_id},'organization.invitation.accepted')`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${invite.organization_id},'organization.invitation.accepted',${tx.json({ user_id: c.get('account').id, role: invite.role })})`
   })
   return c.json({ success: true })
 })
@@ -129,7 +129,7 @@ members.delete('/:slug/members/invitations/:id', async (c) => {
     const removed =
       await tx`delete from openstead.invitations where id=${id} and organization_id=${org.id} returning id`
     if (removed.length)
-      await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.invitation.cancelled')`
+      await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${org.id},'organization.invitation.cancelled',${tx.json({ invitation_id: id })})`
   })
   return c.json({ success: true })
 })

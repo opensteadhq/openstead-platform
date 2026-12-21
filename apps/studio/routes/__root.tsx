@@ -131,8 +131,11 @@ const FeatureFlagProviderWithOrgContext = ({
       const createdAtUnixSeconds = toUnixSecondsString(organizationCreatedAt)
       if (createdAtUnixSeconds) customAttributes.organization_created_at = createdAtUnixSeconds
       return getFlags(userEmail, customAttributes).then((flags) => [
-        ...flags.filter((flag) => flag.settingKey !== 'auditLogsLogDrain'),
+        ...flags.filter(
+          (flag) => !['auditLogsLogDrain', 'platformWebhooks'].includes(flag.settingKey)
+        ),
         { settingKey: 'auditLogsLogDrain', settingValue: true },
+        { settingKey: 'platformWebhooks', settingValue: true },
       ])
     },
     [

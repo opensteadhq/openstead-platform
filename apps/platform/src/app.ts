@@ -1,3 +1,4 @@
+import { webhooks } from './webhooks.ts'
 import { tokens } from './tokens.ts'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -87,6 +88,7 @@ app.route('/platform', accountAudit)
 app.route('/platform', accountDeletion)
 app.route('/platform', oauthConsent)
 app.route('/v1/oauth', oauthProtocol)
+app.route('/v2', webhooks)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', organizationAudit)
 app.route('/platform/organizations', auditDrains)

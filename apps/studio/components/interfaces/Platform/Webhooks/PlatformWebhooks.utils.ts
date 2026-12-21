@@ -1,23 +1,11 @@
 import type { WebhookDelivery, WebhookEndpoint } from './PlatformWebhooks.types'
 
-const secureRandomHex = (length: number) => {
-  if (length <= 0) return ''
-
+export const generateSigningSecret = () => {
   const cryptoApi = globalThis.crypto
-  if (!cryptoApi?.getRandomValues) {
-    throw new Error('Web Crypto API is not available')
-  }
-
-  const byteCount = Math.ceil(length / 2)
-  const bytes = new Uint8Array(byteCount)
-  cryptoApi.getRandomValues(bytes)
-
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, length)
+  if (!cryptoApi?.getRandomValues) throw new Error('Web Crypto API is not available')
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(32))
+  return `whsec_${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))}`
 }
-
-export const generateSigningSecret = () => `whsec_${secureRandomHex(16)}`
 
 export const getWebhookEndpointDisplayName = (
   endpoint: Pick<WebhookEndpoint, 'url' | 'eventTypes'>

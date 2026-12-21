@@ -54,7 +54,7 @@ const fillInput = async (
   await user.paste(value)
 }
 
-const getUrlInput = () => screen.getByPlaceholderText('https://api.example.com/webhooks/supabase')
+const getUrlInput = () => screen.getByPlaceholderText('https://api.example.com/webhooks/openstead')
 
 const findEventTypeCheckbox = (eventType: string) =>
   screen.findByRole('checkbox', {

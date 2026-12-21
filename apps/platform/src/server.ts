@@ -1,3 +1,4 @@
+import { runPlatformWebhooks } from './webhook-events.ts'
 import { runAuditDrainDelivery } from './audit-drains.ts'
 import { purgeExpiredAuditEvents } from './audit.ts'
 import { runAccountMaintenance } from './account-deletion.ts'
@@ -32,6 +33,7 @@ const drainTimer = setInterval(async () => {
   drainsRunning = true
   try {
     await runAuditDrainDelivery()
+    await runPlatformWebhooks()
   } catch {
     console.error('Audit delivery worker failed; pending events will be retried.')
   } finally {

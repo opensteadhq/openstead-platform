@@ -19,7 +19,7 @@ import {
 
 import { DocsButton } from '@/components/ui/DocsButton'
 import { DynamicLink } from '@/components/ui/DynamicLink'
-import { FeaturePreviewBadge } from '@/components/ui/FeaturePreviewBadge'
+import { DOCS_URL } from '@/lib/constants'
 
 interface PlatformWebhooksHeaderProps {
   hasSelectedEndpoint: boolean
@@ -40,7 +40,6 @@ export const PlatformWebhooksHeader = ({
   endpointActions,
   webhooksHref,
   scopeLabel,
-  featureKey,
 }: PlatformWebhooksHeaderProps) => {
   return (
     <PageHeader size="default" className="pb-6">
@@ -72,13 +71,12 @@ export const PlatformWebhooksHeader = ({
                   {endpointStatus === 'enabled' ? 'Enabled' : 'Disabled'}
                 </Badge>
               )}
-              {!hasSelectedEndpoint && <FeaturePreviewBadge featureKey={featureKey} />}
             </span>
           </PageHeaderTitle>
           <PageHeaderDescription>{headerDescription}</PageHeaderDescription>
         </PageHeaderSummary>
         <PageHeaderAside>
-          {hasSelectedEndpoint ? endpointActions : <DocsButton href="https://supabase.com/docs" />}
+          {hasSelectedEndpoint ? endpointActions : <DocsButton href={DOCS_URL} />}
         </PageHeaderAside>
       </PageHeaderMeta>
     </PageHeader>

@@ -1903,3 +1903,255 @@ test('F012 audit drains encrypt credentials, isolate owners, retry delivery and 
     await new Promise<void>((resolve) => h2.close(() => resolve()))
   }
 })
+
+test('F013 signed webhooks enforce scope, rotation, filters, replay and real lifecycle events', async () => {
+  const { createServer } = await import('node:http'),
+    { createHmac } = await import('node:crypto')
+  const { runPlatformWebhooks, publishProjectWebhook } = await import('../src/webhook-events.ts')
+  const captured: {
+    id: string
+    signature: string
+    timestamp: string
+    body: string
+    auth: string
+  }[] = []
+  let status = 503
+  const receiver = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk.toString()
+    captured.push({
+      id: String(req.headers['webhook-id']),
+      signature: String(req.headers['webhook-signature']),
+      timestamp: String(req.headers['webhook-timestamp']),
+      auth: String(req.headers.authorization),
+      body,
+    })
+    res.writeHead(status, { 'Content-Type': 'text/plain' }).end(status === 204 ? '' : 'retry later')
+  })
+  await new Promise<void>((resolve) => receiver.listen(8094, '127.0.0.1', resolve))
+  try {
+    const owner = await createAccount('webhook-owner'),
+      reader = await createAccount('webhook-reader'),
+      stranger = await createAccount('webhook-stranger')
+    const org = await (
+      await request('/organizations', owner.access_token, 'POST', {
+        name: prefix + '-webhooks',
+        tier: 'tier_free',
+      })
+    ).json()
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    const prefixPath = `/v2/organizations/${org.slug}/webhooks`,
+      base = prefixPath + '/endpoints'
+    const call = (path: string, token?: string, method = 'GET', body?: object) =>
+      fetch('http://localhost:8083' + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    const secret = 'whsec_' + randomBytes(32).toString('base64'),
+      payload = {
+        data: {
+          type: 'endpoint',
+          attributes: {
+            url: 'http://127.0.0.1:8094/hooks',
+            description: 'Disposable webhook',
+            enabled: true,
+            event_types: [{ type: '*' }],
+            signing_secret: secret,
+            custom_headers: { Authorization: 'Bearer f013-test' },
+          },
+        },
+      }
+    assert.equal((await call(base)).status, 401)
+    assert.equal((await call(base, reader.access_token)).status, 403)
+    assert.equal((await call(base, stranger.access_token)).status, 404)
+    assert.equal(
+      (
+        await call(base, owner.access_token, 'POST', {
+          data: {
+            ...payload.data,
+            attributes: { ...payload.data.attributes, url: 'http://169.254.169.254/' },
+          },
+        })
+      ).status,
+      400
+    )
+    assert.equal(
+      (
+        await call(base, owner.access_token, 'POST', {
+          data: {
+            ...payload.data,
+            attributes: {
+              ...payload.data.attributes,
+              custom_headers: { 'Webhook-Signature': 'override' },
+            },
+          },
+        })
+      ).status,
+      400
+    )
+    const created = await call(base, owner.access_token, 'POST', payload)
+    assert.equal(created.status, 201, await created.clone().text())
+    const endpoint = (await created.json()).data,
+      id = endpoint.id
+    assert.equal(endpoint.attributes.custom_headers.Authorization, '********')
+    assert.equal(endpoint.attributes.signing_secret, undefined)
+    const [stored] =
+      await sql`select secrets_encrypted from openstead.webhook_endpoints where id=${id}`
+    assert.ok(!stored.secrets_encrypted.includes(secret))
+    assert.equal(
+      (await call(base + '/' + id + '/test', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await runPlatformWebhooks()
+    let list = (await (await call(base + '/' + id + '/deliveries', owner.access_token)).json()).data
+    assert.equal(list.length, 1)
+    assert.equal(list[0].attributes.status, 'failure')
+    assert.equal(list[0].attributes.response_code, 503)
+    const first = captured[0]
+    assert.equal(
+      first.signature,
+      'v1,' +
+        createHmac('sha256', Buffer.from(secret.slice(6), 'base64'))
+          .update(`${first.id}.${first.timestamp}.${first.body}`)
+          .digest('base64')
+    )
+    assert.equal(first.auth, 'Bearer f013-test')
+    assert.equal(
+      (await call(prefixPath + '/deliveries/' + list[0].id, stranger.access_token)).status,
+      404
+    )
+    const details = await (
+      await call(prefixPath + '/deliveries/' + list[0].id, owner.access_token)
+    ).json()
+    assert.equal(details.data.attributes.response_body, 'retry later')
+    status = 204
+    await sql`update openstead.webhook_deliveries set next_attempt_at=now() where endpoint_id=${id}`
+    await runPlatformWebhooks()
+    const [recovered] =
+      await sql`select status,attempts from openstead.webhook_deliveries where endpoint_id=${id}`
+    assert.equal(recovered.status, 'success')
+    assert.ok(recovered.attempts >= 2, 'automatic retry acknowledges the recovered receiver')
+    assert.equal(
+      (await call(prefixPath + '/deliveries/' + list[0].id + '/retry', owner.access_token, 'POST'))
+        .status,
+      202
+    )
+    await runPlatformWebhooks()
+    list = (await (await call(base + '/' + id + '/deliveries', owner.access_token)).json()).data
+    assert.equal(list[0].attributes.status, 'success')
+    assert.equal(captured.at(-1)?.id, first.id)
+    const rotated = 'whsec_' + randomBytes(32).toString('base64')
+    assert.equal(
+      (
+        await call(base + '/' + id, owner.access_token, 'PATCH', {
+          data: { type: 'endpoint', attributes: { signing_secret: rotated } },
+        })
+      ).status,
+      200
+    )
+    await call(base + '/' + id + '/test', owner.access_token, 'POST', {})
+    await runPlatformWebhooks()
+    const latest = captured.at(-1)!
+    assert.equal(
+      latest.signature,
+      'v1,' +
+        createHmac('sha256', Buffer.from(rotated.slice(6), 'base64'))
+          .update(`${latest.id}.${latest.timestamp}.${latest.body}`)
+          .digest('base64')
+    )
+    assert.equal(
+      (
+        await call(base + '/' + id, owner.access_token, 'PATCH', {
+          data: { type: 'endpoint', attributes: { enabled: false } },
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (await call(base + '/' + id + '/test', owner.access_token, 'POST', {})).status,
+      409
+    )
+    await call(base + '/' + id, owner.access_token, 'PATCH', {
+      data: {
+        type: 'endpoint',
+        attributes: { enabled: true, custom_headers: { Authorization: '********' } },
+      },
+    })
+    const invite = await request(
+      `/organizations/${org.slug}/members/invitations`,
+      owner.access_token,
+      'POST',
+      { emails: [prefix + '-webhook-invite@example.test'], role_id: 3 }
+    )
+    assert.equal(invite.status, 201, await invite.clone().text())
+    await runPlatformWebhooks()
+    assert.ok(
+      captured.some(
+        (c) =>
+          JSON.parse(c.body).type === 'v1.organization.member.invitation.created' &&
+          !JSON.parse(c.body).payload.is_test
+      )
+    )
+    const filter = new URLSearchParams({
+      'filter[status]': 'eq(success)',
+      'filter[response_code]': 'and(gte(200),lt(300))',
+      'page[size]': '1',
+    })
+    const filtered = (
+      await (await call(base + '/' + id + '/deliveries?' + filter, owner.access_token)).json()
+    ).data
+    assert.equal(filtered.length, 1)
+    assert.equal(filtered[0].attributes.status, 'success')
+    const next = (
+      await (
+        await call(
+          base + '/' + id + '/deliveries?page[after]=' + filtered[0].id,
+          owner.access_token
+        )
+      ).json()
+    ).data
+    assert.ok(next.every((row: { id: string }) => row.id !== filtered[0].id))
+    const ref = 'f013-' + randomBytes(6).toString('hex')
+    await sql`insert into openstead.projects(ref,organization_id,name) values(${ref},${org.id},'Disposable registered project')`
+    const projectBase = `/v2/projects/${ref}/webhooks/endpoints`
+    const projectCreated = await call(projectBase, owner.access_token, 'POST', {
+      data: {
+        ...payload.data,
+        attributes: { ...payload.data.attributes, event_types: [{ type: 'v1.project.created' }] },
+      },
+    })
+    assert.equal(projectCreated.status, 201, await projectCreated.clone().text())
+    const projectId = (await projectCreated.json()).data.id
+    assert.equal((await call(projectBase + '/' + projectId, stranger.access_token)).status, 404)
+    assert.equal((await call(base + '/' + projectId, owner.access_token)).status, 404)
+    await publishProjectWebhook(
+      ref,
+      'v1.project.created',
+      { project_ref: ref },
+      'f013-project:' + ref
+    )
+    await runPlatformWebhooks()
+    assert.ok(
+      captured.some(
+        (c) =>
+          JSON.parse(c.body).type === 'v1.project.created' &&
+          JSON.parse(c.body).payload.project_ref === ref
+      )
+    )
+    assert.equal((await call(base + '/' + id, owner.access_token, 'DELETE')).status, 200)
+    assert.equal((await call(base + '/' + id, owner.access_token)).status, 404)
+    assert.equal(
+      (await sql`select id from openstead.webhook_deliveries where endpoint_id=${id}`).length,
+      0
+    )
+    const before = captured.length
+    await runPlatformWebhooks()
+    assert.equal(captured.length, before)
+  } finally {
+    await new Promise<void>((resolve) => receiver.close(() => resolve()))
+  }
+})

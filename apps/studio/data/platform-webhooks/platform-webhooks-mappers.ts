@@ -65,6 +65,7 @@ export const toWebhookDelivery = (
   id: resource.id,
   endpointId,
   eventId: resource.attributes.event_id,
+  eventTimestamp: resource.attributes.event?.timestamp,
   eventType: resource.attributes.event?.type ?? '',
   eventPayload: resource.attributes.event?.payload ?? {},
   status: resource.attributes.status,
