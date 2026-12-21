@@ -201,7 +201,7 @@ const AuthorizationPreview = ({
                 Authorize {appName}
               </p>
               <p className="text-sm text-foreground-lighter">
-                This application wants to access your Supabase Account
+                This application wants to access your Openstead account
               </p>
             </div>
 

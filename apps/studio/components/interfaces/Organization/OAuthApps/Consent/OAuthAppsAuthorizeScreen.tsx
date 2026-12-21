@@ -370,7 +370,7 @@ export const OAuthAppsAuthorizeScreen = ({
     return (
       <InterstitialLayout
         title="Application authorization"
-        description="An application wants to access your Supabase account."
+        description="An application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <AlertError subject="An error occurred while loading your data" error={requestError} />
@@ -394,7 +394,7 @@ export const OAuthAppsAuthorizeScreen = ({
       <InterstitialLayout
         logo={logo}
         title={`Authorize ${request.name}`}
-        description="This application wants to access your Supabase account."
+        description="This application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <AlertError subject="An error occurred while loading your data" error={identityError} />
@@ -408,7 +408,7 @@ export const OAuthAppsAuthorizeScreen = ({
       <InterstitialLayout
         logo={logo}
         title={`Authorize ${request.name}`}
-        description="This application wants to access your Supabase account."
+        description="This application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <AlertError subject="An error occurred while loading your data" error={preflightError} />
@@ -422,7 +422,7 @@ export const OAuthAppsAuthorizeScreen = ({
       <InterstitialLayout
         logo={logo}
         title={`Authorize ${request.name}`}
-        description="This application wants to access your Supabase account."
+        description="This application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <Admonition
@@ -447,7 +447,7 @@ export const OAuthAppsAuthorizeScreen = ({
       <InterstitialLayout
         logo={logo}
         title={`Authorize ${request.name}`}
-        description="This application wants to access your Supabase account."
+        description="This application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <AlertError
@@ -464,7 +464,7 @@ export const OAuthAppsAuthorizeScreen = ({
       <InterstitialLayout
         logo={logo}
         title={`Authorize ${request.name}`}
-        description="This application wants to access your Supabase account."
+        description="This application wants to access your Openstead account."
       >
         <div className="flex flex-col gap-6 px-6 pb-6">
           <AlertError
@@ -561,7 +561,7 @@ export const OAuthAppsAuthorizeScreen = ({
             It’s now requesting different permissions.
           </>
         ) : (
-          'This application wants to access your Supabase account.'
+          'This application wants to access your Openstead account.'
         )
       }
     >

@@ -13,7 +13,6 @@ import {
 } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 
-import { InlineLink } from '@/components/ui/InlineLink'
 import { useAuthorizedAppRevokeMutation } from '@/data/oauth/authorized-app-revoke-mutation'
 import type { AuthorizedApp } from '@/data/oauth/authorized-apps-query'
 
@@ -71,17 +70,11 @@ export const RevokeAppModal = ({
                         This will remove the application for all members in your organization.
                       </li>
                       <li className="list-disc ml-4">
-                        Restoring access will require an organization administrator to re-authorize
-                        the application.
+                        Restoring access will require an organization owner to re-authorize the
+                        application.
                       </li>
                       <li className="list-disc ml-4">
-                        The application may also have a <strong>Secret API key</strong> with access.
-                        Navigate to{' '}
-                        <InlineLink href={`/dashboard/project/_/integrations`}>
-                          Integrations
-                        </InlineLink>{' '}
-                        on the project this app was installed, and remove any listed Secret API key
-                        in the "Settings" tab of the integration to fully revoke its access.
+                        Existing access and refresh tokens for this authorization will stop working.
                       </li>
                     </ul>
                   </div>

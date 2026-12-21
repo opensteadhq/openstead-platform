@@ -1330,3 +1330,309 @@ test('organization MFA policy persists and blocks unverified members and machine
     ['organization.mfa_enforced', 'organization.mfa_unenforced']
   )
 })
+
+test('F010 application registration, PKCE consent, refresh, secret rotation and revocation enforce real boundaries', async () => {
+  const { createHash } = await import('node:crypto')
+  const owner = await createAccount('oauth-owner')
+  const outsider = await createAccount('oauth-outsider')
+  const reader = await createAccount('oauth-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-oauth',
+      tier: 'tier_free',
+    })
+  ).json()
+  const other = await (
+    await request('/organizations', outsider.access_token, 'POST', {
+      name: prefix + '-oauth-other',
+      tier: 'tier_free',
+    })
+  ).json()
+  const path = `/organizations/${org.slug}/oauth/apps`
+  const body = {
+    name: 'Openstead OAuth Test',
+    website: 'https://example.test',
+    redirect_uris: ['http://localhost:8084/callback'],
+    scopes: ['organizations:read'],
+  }
+  assert.equal((await request(path, outsider.access_token, 'POST', body)).status, 404)
+  assert.equal(
+    (
+      await request(path, owner.access_token, 'POST', {
+        ...body,
+        redirect_uris: ['javascript:alert(1)'],
+      })
+    ).status,
+    400
+  )
+  assert.equal(
+    (await request(path, owner.access_token, 'POST', { ...body, scopes: ['owner:*'] })).status,
+    400
+  )
+  const createdApp = await request(path, owner.access_token, 'POST', body)
+  assert.equal(createdApp.status, 201, await createdApp.clone().text())
+  const app = await createdApp.json()
+  assert.ok(app.client_secret.startsWith('openstead_secret_'))
+  const list = await (await request(path + '?type=published', owner.access_token)).json()
+  assert.equal(list.length, 1)
+  assert.ok(!JSON.stringify(list).includes(app.client_secret))
+  const appPath = path + '/' + app.id
+  assert.equal(
+    (
+      await request(
+        `/organizations/${other.slug}/oauth/apps/${app.id}`,
+        outsider.access_token,
+        'DELETE'
+      )
+    ).status,
+    404
+  )
+  const secretsPath = appPath + '/client-secrets'
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  assert.equal((await request(path + '?type=published', reader.access_token)).status, 200)
+  assert.equal((await request(path, reader.access_token, 'POST', body)).status, 403)
+  assert.equal((await request(appPath, reader.access_token, 'PUT', body)).status, 403)
+  assert.equal((await request(appPath, reader.access_token, 'DELETE')).status, 403)
+  assert.equal((await request(secretsPath, reader.access_token)).status, 403)
+
+  const secrets = await (await request(secretsPath, owner.access_token)).json()
+  assert.equal(secrets.client_secrets.length, 1)
+  assert.equal(
+    (await request(secretsPath + '/' + secrets.client_secrets[0].id, owner.access_token, 'DELETE'))
+      .status,
+    409,
+    'the last client secret requires a replacement first'
+  )
+  assert.ok(!JSON.stringify(secrets).includes(app.client_secret))
+  const [stored] =
+    await sql`select secret_hash from openstead.oauth_client_secrets where app_id=${app.id}`
+  assert.notEqual(stored.secret_hash, app.client_secret)
+
+  async function start(overrides: Record<string, string> = {}) {
+    const verifier = randomBytes(32).toString('base64url')
+    const url = new URL('http://localhost:8083/v1/oauth/authorize')
+    url.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: app.client_id,
+      redirect_uri: body.redirect_uris[0],
+      scope: 'organizations:read',
+      state: randomBytes(16).toString('hex'),
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      ...overrides,
+    }).toString()
+    const response = await fetch(url, { redirect: 'manual' })
+    return {
+      response,
+      verifier,
+      state: url.searchParams.get('state'),
+      id: response.headers.get('location')
+        ? new URL(response.headers.get('location')!).searchParams.get('auth_id')!
+        : '',
+    }
+  }
+  async function exchange(payload: Record<string, string>, secret = app.client_secret) {
+    return fetch('http://localhost:8083/v1/oauth/token', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from(app.client_id + ':' + secret).toString('base64'),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(payload),
+    })
+  }
+  async function approve() {
+    const s = await start()
+    assert.equal(s.response.status, 302)
+    assert.equal((await request('/oauth/authorizations/' + s.id, owner.access_token)).status, 200)
+    assert.equal(
+      (await request('/oauth/authorizations/' + s.id, outsider.access_token)).status,
+      404,
+      'consent binds to the account which opened it'
+    )
+    const approved = await request(
+      `/organizations/${org.slug}/oauth/authorizations/${s.id}`,
+      owner.access_token,
+      'POST',
+      {}
+    )
+    assert.equal(approved.status, 200, await approved.clone().text())
+    const redirect = new URL((await approved.json()).url)
+    assert.equal(redirect.searchParams.get('state'), s.state)
+    return { ...s, code: redirect.searchParams.get('code')! }
+  }
+  assert.equal(
+    (await start({ redirect_uri: 'https://attacker.test/callback' })).response.status,
+    400
+  )
+  assert.equal((await start({ code_challenge_method: 'plain' })).response.status, 400)
+  assert.equal((await start({ scope: 'organizations:write' })).response.status, 400)
+  const denied = await start()
+  await request('/oauth/authorizations/' + denied.id, owner.access_token)
+  assert.equal(
+    (
+      await request(
+        `/organizations/${org.slug}/oauth/authorizations/${denied.id}`,
+        owner.access_token,
+        'DELETE'
+      )
+    ).status,
+    200
+  )
+  assert.equal(
+    (
+      await request(
+        `/organizations/${org.slug}/oauth/authorizations/${denied.id}`,
+        owner.access_token,
+        'POST',
+        {}
+      )
+    ).status,
+    409
+  )
+  const expired = await start()
+  await sql`update openstead.oauth_requests set expires_at=now()-interval '1 second' where id=${expired.id}`
+  assert.equal(
+    (await request('/oauth/authorizations/' + expired.id, owner.access_token)).status,
+    404
+  )
+  const approved = await approve()
+  const codeBody = {
+    grant_type: 'authorization_code',
+    code: approved.code,
+    code_verifier: approved.verifier,
+    redirect_uri: body.redirect_uris[0],
+  }
+  assert.equal(
+    (await exchange({ ...codeBody, code_verifier: randomBytes(32).toString('base64url') })).status,
+    400
+  )
+  assert.equal((await exchange(codeBody, 'wrong-secret')).status, 401)
+  const exchanged = await exchange(codeBody)
+  assert.equal(exchanged.status, 200, await exchanged.clone().text())
+  const token = await exchanged.json()
+  assert.equal((await exchange(codeBody)).status, 400, 'authorization code is single-use')
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, token.access_token)).status,
+    200
+  )
+  assert.equal(
+    (await request(`/organizations/${other.slug}/members`, token.access_token)).status,
+    404
+  )
+  assert.equal(
+    (
+      await request(`/organizations/${org.slug}`, token.access_token, 'PATCH', {
+        name: 'not allowed',
+      })
+    ).status,
+    403
+  )
+  assert.equal(
+    (await request(path, token.access_token, 'POST', body)).status,
+    403,
+    'delegated token cannot register another application'
+  )
+  const rotatedResponse = await exchange({
+    grant_type: 'refresh_token',
+    refresh_token: token.refresh_token,
+  })
+  assert.equal(rotatedResponse.status, 200)
+  const rotated = await rotatedResponse.json()
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, token.access_token)).status,
+    401,
+    'rotation revokes old access token'
+  )
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, rotated.access_token)).status,
+    200
+  )
+  assert.equal(
+    (await exchange({ grant_type: 'refresh_token', refresh_token: token.refresh_token })).status,
+    400
+  )
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, rotated.access_token)).status,
+    401,
+    'refresh replay revokes entire token family'
+  )
+  const second = await approve()
+  const secondTokens = await (
+    await exchange({ ...codeBody, code: second.code, code_verifier: second.verifier })
+  ).json()
+  const authorized = await (await request(path + '?type=authorized', owner.access_token)).json()
+  assert.equal(authorized.length, 1)
+  assert.equal(
+    (await request(path + '/' + authorized[0].id + '/revoke', outsider.access_token, 'POST'))
+      .status,
+    404
+  )
+  assert.equal(
+    (await request(path + '/' + authorized[0].id + '/revoke', owner.access_token, 'POST')).status,
+    200
+  )
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, secondTokens.access_token)).status,
+    401
+  )
+  assert.equal(
+    (await exchange({ grant_type: 'refresh_token', refresh_token: secondTokens.refresh_token }))
+      .status,
+    400
+  )
+  const newSecretResponse = await request(secretsPath, owner.access_token, 'POST')
+  assert.equal(newSecretResponse.status, 201)
+  const newSecret = await newSecretResponse.json()
+  assert.equal(
+    (await request(secretsPath + '/' + secrets.client_secrets[0].id, owner.access_token, 'DELETE'))
+      .status,
+    204
+  )
+  const third = await approve()
+  const thirdCode = { ...codeBody, code: third.code, code_verifier: third.verifier }
+  assert.equal((await exchange(thirdCode)).status, 401, 'deleted secret cannot exchange codes')
+  const thirdToken = await (await exchange(thirdCode, newSecret.client_secret)).json()
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, thirdToken.access_token)).status,
+    200
+  )
+  assert.equal(
+    (
+      await request(appPath, owner.access_token, 'PUT', {
+        ...body,
+        name: 'Updated OAuth App',
+        scopes: ['organizations:read', 'organizations:write'],
+      })
+    ).status,
+    200
+  )
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, thirdToken.access_token)).status,
+    401,
+    'permission changes require new consent'
+  )
+  const fourth = await approve()
+  const fourthToken = await (
+    await exchange(
+      { ...codeBody, code: fourth.code, code_verifier: fourth.verifier },
+      newSecret.client_secret
+    )
+  ).json()
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, fourthToken.access_token)).status,
+    200
+  )
+  assert.equal((await request(appPath, owner.access_token, 'DELETE')).status, 200)
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, fourthToken.access_token)).status,
+    401,
+    'deleting an application revokes its active tokens'
+  )
+  assert.equal(
+    (await start()).response.status,
+    400,
+    'deleted applications cannot start authorization'
+  )
+  assert.deepEqual(await (await request(path + '?type=authorized', owner.access_token)).json(), [])
+})

@@ -1,8 +1,10 @@
 import { useParams } from 'common'
 import { useState } from 'react'
 import { Alert, AlertTitle, InfoIcon } from 'ui'
+import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 
 import { SecretRow } from './SecretRow'
+import { AlertError } from '@/components/ui/AlertError'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { useClientSecretCreateMutation } from '@/data/oauth-secrets/client-secret-create-mutation'
@@ -24,7 +26,10 @@ export const OAuthSecrets = ({ selectedApp }: Props) => {
 
   const { id: appId } = selectedApp ?? {}
 
-  const { data } = useClientSecretsQuery({ slug, appId })
+  const { data, isPending, error } = useClientSecretsQuery(
+    { slug, appId },
+    { enabled: canManageSecrets }
+  )
   const secrets = data?.client_secrets ?? []
 
   const { mutate: createSecret, isPending: isCreatingSecret } = useClientSecretCreateMutation({
@@ -55,7 +60,7 @@ export const OAuthSecrets = ({ selectedApp }: Props) => {
 
         {canManageSecrets && (
           <ButtonTooltip
-            disabled={!appId || secrets.length >= 5}
+            disabled={!appId || isPending || !!error || isCreatingSecret || secrets.length >= 5}
             onClick={handleCreateSecret}
             loading={isCreatingSecret}
             tooltip={{
@@ -79,6 +84,8 @@ export const OAuthSecrets = ({ selectedApp }: Props) => {
         </Alert>
       )}
 
+      {error && <AlertError error={error} subject="Failed to retrieve client secrets" />}
+      {isPending && canManageSecrets && <GenericSkeletonLoader />}
       <div className="-space-y-px">
         {[...secrets]
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())

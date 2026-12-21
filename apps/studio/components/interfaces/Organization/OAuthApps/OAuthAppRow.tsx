@@ -64,6 +64,7 @@ export const OAuthAppRow = ({ app, onSelectEdit, onSelectDelete }: OAuthAppRowPr
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ButtonTooltip
+              aria-label={`Manage ${app.name}`}
               icon={<MoreVerticalIcon />}
               className="px-1"
               tooltip={{ content: { side: 'bottom', text: 'More options' } }}

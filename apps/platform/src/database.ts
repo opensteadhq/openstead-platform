@@ -1,5 +1,6 @@
 import postgres from 'postgres'
 import { config } from './config.ts'
+import { migrateOAuth } from './oauth-schema.ts'
 
 export const sql = postgres(config.DATABASE_URL, { max: 10, connect_timeout: 5, idle_timeout: 20 })
 
@@ -89,5 +90,6 @@ export async function migrate() {
       organization_id bigint references openstead.organizations(id) on delete set null,
       action text not null, created_at timestamptz not null default now()
     )`
+    await migrateOAuth(tx)
   })
 }

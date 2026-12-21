@@ -48,7 +48,7 @@ export const AuthorizedApps = () => {
     isSuccess: isSuccessAuthorizedApps,
     isError: isErrorAuthorizedApps,
     error: authorizedAppsError,
-  } = useAuthorizedAppsQuery({ slug })
+  } = useAuthorizedAppsQuery({ slug }, { enabled: canReadOAuthApps })
 
   const sortedAuthorizedApps = useMemo(() => {
     const [sortColumn, sortOrder] = parseSort<AuthorizedAppsSortColumn>(authorizedAppsSort)
@@ -85,7 +85,7 @@ export const AuthorizedApps = () => {
         </PageSectionSummary>
       </PageSectionMeta>
       <PageSectionContent className="space-y-4">
-        {isLoadingAuthorizedApps || isLoadingPermissions ? (
+        {(canReadOAuthApps && isLoadingAuthorizedApps) || isLoadingPermissions ? (
           <div className="space-y-2">
             <ShimmeringLoader />
             <ShimmeringLoader className="w-3/4" />

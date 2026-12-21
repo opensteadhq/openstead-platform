@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useFlag, useParams } from 'common'
+import { useFlag } from 'common'
+import { z } from 'zod'
 
 import { ApiAuthorizationScreen } from '@/components/interfaces/ApiAuthorization/ApiAuthorization'
 import { OAuthAppsAuthorizeScreen } from '@/components/interfaces/Organization/OAuthApps/Consent'
@@ -8,17 +9,22 @@ import { buildStudioPageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/authorize')({
   component: Authorize,
+  validateSearch: z.object({
+    auth_id: z.string().uuid().optional(),
+    organization_slug: z.string().max(80).optional(),
+    project_ref: z.string().max(80).optional(),
+  }),
 })
 
 function Authorize() {
   return <APIAuthorizationPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Authorize API Access', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Authorize API Access', brand: 'Openstead' })
 
 function APIAuthorizationPage() {
   const navigate = useNavigate()
-  const { auth_id, organization_slug, project_ref } = useParams()
+  const { auth_id, organization_slug, project_ref } = Route.useSearch()
   const isScopedOAuthConsentEnabled = useFlag('enableScopedOAuthConsent')
 
   if (isScopedOAuthConsentEnabled) {

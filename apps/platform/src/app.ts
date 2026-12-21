@@ -13,6 +13,10 @@ import { templates } from './templates.ts'
 import { organizations } from './organizations.ts'
 import { members } from './members.ts'
 import { organizationSecurity } from './organization-security.ts'
+import { oauthApps } from './oauth-apps.ts'
+import { oauthSecrets } from './oauth-secrets.ts'
+import { oauthConsent } from './oauth-consent.ts'
+import { oauthProtocol } from './oauth-protocol.ts'
 import { permissionRoutes } from './permissions.ts'
 import { authenticate, membership, type Env } from './security.ts'
 import { sql } from './database.ts'
@@ -79,9 +83,13 @@ app.route('/platform', accounts)
 app.route('/platform', tokens)
 app.route('/platform', accountAudit)
 app.route('/platform', accountDeletion)
+app.route('/platform', oauthConsent)
+app.route('/v1/oauth', oauthProtocol)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', members)
 app.route('/platform/organizations', organizationSecurity)
+app.route('/platform/organizations', oauthApps)
+app.route('/platform/organizations', oauthSecrets)
 app.route('/platform/organizations', organizations)
 app.get('/platform/projects', authenticate, (c) =>
   c.json(

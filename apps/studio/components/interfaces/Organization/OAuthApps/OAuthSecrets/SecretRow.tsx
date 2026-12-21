@@ -90,6 +90,7 @@ export const SecretRow = ({ secret, appId }: SecretRowProps) => {
         <div className="flex items-center gap-2">
           <ButtonTooltip
             className="w-7"
+            aria-label={`Delete client secret ${secret.client_secret_alias}`}
             icon={<TrashIcon />}
             disabled={!appId || !canManageSecrets || isLast}
             onClick={() => setShowDeleteModal(true)}

@@ -92,7 +92,7 @@ export const PublishableApps = () => {
         <PageSectionSummary>
           <PageSectionTitle>Publishable apps</PageSectionTitle>
           <PageSectionDescription>
-            Build integrations that extend Supabase's functionality
+            Build integrations that extend Openstead's functionality
           </PageSectionDescription>
         </PageSectionSummary>
         <PageSectionAside>
@@ -123,7 +123,7 @@ export const PublishableApps = () => {
         </PageSectionAside>
       </PageSectionMeta>
       <PageSectionContent className="space-y-4">
-        {isLoadingPublishedApps || isLoadingPermissions ? (
+        {(canReadOAuthApps && isLoadingPublishedApps) || isLoadingPermissions ? (
           <div className="space-y-2">
             <ShimmeringLoader />
             <ShimmeringLoader className="w-3/4" />

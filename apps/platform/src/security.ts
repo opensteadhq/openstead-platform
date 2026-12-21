@@ -6,10 +6,16 @@ import type { Context, Next } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { config } from './config.ts'
 import { sql } from './database.ts'
+import { oauthPermissions } from './oauth-policy.ts'
 
 export type Account = { id: string; email: string }
 export type Env = {
-  Variables: { account: Account; tokenGrant?: TokenGrant; mfaVerified?: boolean }
+  Variables: {
+    account: Account
+    tokenGrant?: TokenGrant
+    mfaVerified?: boolean
+    authKind?: 'session' | 'token'
+  }
 }
 export const roles = [
   { id: 1, key: 'owner', name: 'Owner' },
@@ -43,6 +49,30 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   const header = c.req.header('authorization')
   if (!header?.startsWith('Bearer '))
     throw new HTTPException(401, { message: 'Sign in to continue.' })
+  if (header.startsWith('Bearer openstead_oauth_')) {
+    const [token] = await sql<
+      { user_id: string; email: string; organization_id: string; scopes: string[] }[]
+    >`
+      select g.user_id,u.email,g.organization_id::text,t.scopes from openstead.oauth_tokens t
+      join openstead.oauth_grants g on g.id=t.grant_id
+      join auth.users u on u.id=g.user_id
+      join openstead.memberships m on m.organization_id=g.organization_id and m.user_id=g.user_id
+      where t.access_hash=${tokenHash(header.slice(7))} and t.revoked_at is null
+        and t.access_expires_at>now() and m.role='owner' and u.deleted_at is null
+        and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<now())`
+    if (!token)
+      throw new HTTPException(401, { message: 'Application access expired or was revoked.' })
+    const grant = {
+      permissions: oauthPermissions(token.scopes),
+      organizationIds: [token.organization_id],
+      projectRefs: null,
+    }
+    c.set('account', { id: token.user_id, email: token.email })
+    c.set('authKind', 'token')
+    c.set('tokenGrant', grant)
+    await enforceToken(c, grant)
+    return continueWithOrganizationPolicy(c, next)
+  }
   if (header.startsWith('Bearer openstead_cli_')) {
     const [user] = await sql<{ id: string; email: string }[]>`
       select u.id,u.email from openstead.access_tokens t join auth.users u on u.id=t.user_id
@@ -53,6 +83,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
       throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
     await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
     c.set('account', user)
+    c.set('authKind', 'token')
     return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_pat_')) {
@@ -79,6 +110,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     }
     c.set('account', { id: token.user_id, email: token.email })
     c.set('tokenGrant', grant)
+    c.set('authKind', 'token')
     await enforceToken(c, grant)
     await sql`update openstead.scoped_access_tokens set last_used_at=now() where id=${token.id}`
     return continueWithOrganizationPolicy(c, next)
@@ -110,6 +142,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   if (user.requires_mfa && claims.aal !== 'aal2')
     throw new HTTPException(403, { message: 'Complete multi-factor authentication to continue.' })
   c.set('account', { id: user.id, email: user.email })
+  c.set('authKind', 'session')
   c.set('mfaVerified', user.requires_mfa && claims.aal === 'aal2')
   await continueWithOrganizationPolicy(c, next, user.requires_mfa && claims.aal === 'aal2')
 })

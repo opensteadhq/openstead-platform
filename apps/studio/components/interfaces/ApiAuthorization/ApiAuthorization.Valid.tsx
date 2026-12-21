@@ -220,7 +220,7 @@ export function ApiAuthorizationValidScreen({
   const effectiveOrganizationSlug = organization_slug
   const effectiveApprovalState = approvalState
   const pageTitle = effectiveRequester
-    ? buildStudioPageTitle({ entity: `Authorize ${effectiveRequester.name}`, brand: 'Supabase' })
+    ? buildStudioPageTitle({ entity: `Authorize ${effectiveRequester.name}`, brand: 'Openstead' })
     : undefined
 
   if (!effectiveRequester) {

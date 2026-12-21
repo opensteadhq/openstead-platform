@@ -63,7 +63,6 @@ import { useOrganizationQuery } from '@/data/organizations/organization-query'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import { DOCS_URL } from '@/lib/constants'
 import { uuidv4 } from '@/lib/helpers'
-import { uploadAttachment } from '@/lib/upload'
 import { SHORTCUT_IDS } from '@/state/shortcuts/registry'
 
 export interface PublishAppSidePanelProps {
@@ -169,7 +168,6 @@ export const PublishAppSidePanel = ({
   })
 
   const [showPreview, setShowPreview] = useState(false)
-  const [iconFile, setIconFile] = useState<File>()
   const [iconUrl, setIconUrl] = useState<string>()
   const [scopes, setScopes] = useState<OAuthScope[]>([])
   const hasScopeError = isDatabaseManagementReadRequired(scopes)
@@ -186,8 +184,6 @@ export const PublishAppSidePanel = ({
     setValuesPendingConfirmation(undefined)
 
     if (visible) {
-      setIconFile(undefined)
-
       if (selectedApp !== undefined) {
         setScopes(selectedApp.scopes ?? [])
         setIconUrl(selectedApp.icon === null ? undefined : selectedApp.icon)
@@ -202,36 +198,34 @@ export const PublishAppSidePanel = ({
     event.persist()
     const file = event.target.files?.[0]
     if (!file) return
-    setIconFile(file)
-    setIconUrl(URL.createObjectURL(file))
+    if (file.size > 32 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a PNG, JPEG, or WebP icon up to 32 KB.')
+      event.target.value = ''
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setIconUrl(reader.result)
+      }
+    }
+    reader.onerror = () => toast.error('Unable to read the icon. Choose the file again.')
+    reader.readAsDataURL(file)
     event.target.value = ''
   }
 
   const saveApp = async (values: FormSchema | FormSchemaWithOAuthAppScopedGrants) => {
+    if (scopes.length === 0) {
+      toast.error('Select at least one permission for your application.')
+      return
+    }
     if (hasScopeError) return
     if (!slug) return console.error('Slug is required')
     if (isSaving) return
 
     setIsSavingApp(true)
 
-    let uploadedIconUrl = iconUrl
-    if (iconFile !== undefined) {
-      try {
-        uploadedIconUrl = await uploadAttachment(
-          'oauth-app-icons',
-          `${slug}/${uuidv4()}.png`,
-          iconFile
-        )
-      } catch {
-        uploadedIconUrl = undefined
-      }
-    }
-
-    if (iconFile !== undefined && uploadedIconUrl === undefined) {
-      toast.error('Failed to upload OAuth application icon')
-      setIsSavingApp(false)
-      return
-    }
+    const uploadedIconUrl = iconUrl
 
     try {
       const { name, website, redirect_uris } = values
@@ -293,6 +287,10 @@ export const PublishAppSidePanel = ({
   const onSubmit: SubmitHandler<FormSchema | FormSchemaWithOAuthAppScopedGrants> = async (
     values
   ) => {
+    if (scopes.length === 0) {
+      toast.error('Select at least one permission for your application.')
+      return
+    }
     if (hasScopeError) return
     if (isFormValuesWithOAuthAppScopedGrants(values, areOAuthAppScopedGrantsEnabled)) {
       const changes = getAuthorizationChanges(savedAuthorizationValues, values)
@@ -412,7 +410,7 @@ export const PublishAppSidePanel = ({
                       isReactForm={false}
                       layout="vertical"
                       label="Client ID"
-                      description="Used to identify your app when it makes OAuth requests to Supabase."
+                      description="Used to identify your app when it makes OAuth requests to Openstead."
                     >
                       <OAuthAppId id={selectedApp.client_id ?? ''} shorten={false} />
                     </FormItemLayout>
@@ -420,7 +418,7 @@ export const PublishAppSidePanel = ({
                       isReactForm={false}
                       layout="vertical"
                       label="App ID"
-                      description="Used to manage your app on Supabase, such as updating or deleting it."
+                      description="Used to manage your app on Openstead, such as updating or deleting it."
                     >
                       <OAuthAppId id={selectedApp.id} shorten={false} />
                     </FormItemLayout>
@@ -475,7 +473,6 @@ export const PublishAppSidePanel = ({
                             key="remove"
                             className="gap-x-2"
                             onClick={() => {
-                              setIconFile(undefined)
                               setIconUrl(undefined)
                             }}
                           >

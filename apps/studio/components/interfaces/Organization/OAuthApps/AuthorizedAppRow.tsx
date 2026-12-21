@@ -4,6 +4,7 @@ import { TimestampInfo } from 'ui-patterns/TimestampInfo'
 
 import CopyButton from '@/components/ui/CopyButton'
 import type { AuthorizedApp } from '@/data/oauth/authorized-apps-query'
+import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 
 export interface AuthorizedAppRowProps {
   app: AuthorizedApp
@@ -11,6 +12,7 @@ export interface AuthorizedAppRowProps {
 }
 
 export const AuthorizedAppRow = ({ app, onSelectRevoke }: AuthorizedAppRowProps) => {
+  const { can: canRevoke } = useAsyncCheckPermissionsV2(FGA_PERMISSIONS.ORGANIZATION.CONFIG_WRITE)
   return (
     <TableRow>
       <TableCell className="w-[62px] min-w-[62px] max-w-[62px]">
@@ -43,7 +45,13 @@ export const AuthorizedAppRow = ({ app, onSelectRevoke }: AuthorizedAppRowProps)
         />
       </TableCell>
       <TableCell className="text-right">
-        <Button icon={<TrashIcon />} className="px-1" onClick={() => onSelectRevoke()} />
+        <Button
+          icon={<TrashIcon />}
+          aria-label={`Revoke access for ${app.name}`}
+          disabled={!canRevoke}
+          className="px-1"
+          onClick={() => onSelectRevoke()}
+        />
       </TableCell>
     </TableRow>
   )
