@@ -12,8 +12,10 @@ import { useComputeMetrics } from '@/hooks/analytics/useComputeMetrics'
  */
 export const ComputeMetricsFooter = ({
   isConnectionsAvailable = true,
+  isClusterMetrics = false,
 }: {
   isConnectionsAvailable?: boolean
+  isClusterMetrics?: boolean
 }) => {
   const { ref } = useParams()
 
@@ -38,6 +40,7 @@ export const ComputeMetricsFooter = ({
           params={{ ref: ref ?? '_' }}
           className="border-t px-3 py-2 hover:bg-surface-200 transition flex items-center gap-x-3 text-xs"
         >
+          {isClusterMetrics && <span>Cluster</span>}
           {/* Stable live region: announces loading/unavailability, never the polled values */}
           <span role="status" className="sr-only">
             {isMetricsLoading && <span>Loading metrics</span>}

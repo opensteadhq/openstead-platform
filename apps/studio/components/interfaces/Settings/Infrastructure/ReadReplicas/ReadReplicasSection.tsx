@@ -57,7 +57,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
   } = useReadReplicasQuery(
     { projectRef },
     {
-      enabled: infrastructureReadReplicas,
+      enabled: infrastructureReadReplicas && !isHighAvailability,
       refetchInterval: (query) =>
         query.state.error
           ? false
@@ -121,7 +121,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
             <AlertError error={databasesError} subject="Failed to retrieve read replicas" />
           )}
 
-          {isDatabasesLoading && <GenericSkeletonLoader />}
+          {!isHighAvailability && isDatabasesLoading && <GenericSkeletonLoader />}
 
           {isDatabasesSuccess && hasReplicas && (
             <Card>
@@ -150,7 +150,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
             </Card>
           )}
 
-          {isDatabasesSuccess && !hasReplicas && (
+          {!isHighAvailability && isDatabasesSuccess && !hasReplicas && (
             <EmptyStatePresentational
               icon={Database}
               title="No read replicas"

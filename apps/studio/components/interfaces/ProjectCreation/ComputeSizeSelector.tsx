@@ -32,7 +32,11 @@ export const ComputeSizeSelector = ({ form }: ComputeSizeSelectorProps) => {
   const sizeOptions = useMemo(
     () =>
       highAvailability
-        ? [HIGH_AVAILABILITY_INSTANCE_SIZE]
+        ? [
+            process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+              ? 'micro'
+              : HIGH_AVAILABILITY_INSTANCE_SIZE,
+          ]
         : sizes.filter((option) =>
             instanceSizeSpecs[option].cloud_providers.includes(cloudProvider)
           ),
@@ -93,7 +97,9 @@ export const ComputeSizeSelector = ({ form }: ComputeSizeSelectorProps) => {
                                   className="text-xs text-foreground-light"
                                   data-field="instance-details"
                                 >
-                                  Free during Alpha
+                                  {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+                                    ? 'Local test cluster: $0'
+                                    : 'Free during Alpha'}
                                 </p>
                               )}
                             </div>

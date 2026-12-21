@@ -217,7 +217,10 @@ export const ProjectCreationForm = ({
   const { dirtyFields } = useFormState(form)
   const isDbRegionDirty = dirtyFields.dbRegion
   const smartRegionEnabled = cloudProvider !== 'AWS_NIMBUS'
-  const highAvailabilityRegionCode = getHighAvailabilityRegionCode()
+  const highAvailabilityRegionCode =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? undefined
+      : getHighAvailabilityRegionCode()
 
   const { isPending: isPendingOrganizationCreatedAt } = useSelectedOrganizationCreatedAtQuery()
   const isResolvingFreeTierGeneralRegionExperiment =

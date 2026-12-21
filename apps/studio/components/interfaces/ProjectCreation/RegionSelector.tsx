@@ -131,7 +131,9 @@ export const RegionSelector = ({
     highAvailability && !isLocal && highAvailabilityRegionCode !== undefined
   const smartRegions = highAvailability ? [] : allSmartRegions
 
-  const hasAutoOption = !highAvailability && availableRegionsData?.all.auto !== undefined
+  const hasAutoOption =
+    (!highAvailability || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') &&
+    availableRegionsData?.all.auto !== undefined
   const isAutoRecommended =
     hasAutoOption && availableRegionsData?.recommendations.auto !== undefined
 

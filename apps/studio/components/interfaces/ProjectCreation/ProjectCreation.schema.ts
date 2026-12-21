@@ -74,11 +74,18 @@ export const FormSchema = z
           message: dbPassStrengthWarning || 'Password not secure enough',
         })
       }
-      if (highAvailability && cloudProvider !== 'AWS_K8S') {
+      if (
+        highAvailability &&
+        cloudProvider !==
+          (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? 'AWS' : 'AWS_K8S')
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['cloudProvider'],
-          message: 'High availability is only supported on AWS (Revamped)',
+          message:
+            process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+              ? 'Select the Openstead runtime for high availability.'
+              : 'High availability is only supported on AWS (Revamped)',
         })
       }
 

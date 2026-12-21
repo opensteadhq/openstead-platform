@@ -42,6 +42,7 @@ import {
 } from '@/components/interfaces/DiskManagement/useIsDiskConfigurationSupported'
 import type { RecommendedComputeForReadReplicas } from '@/components/interfaces/Settings/Infrastructure/ReadReplicas/recommendCompute'
 import { useMainScrollContainer } from '@/components/layouts/MainScrollContainerContext'
+import { HighAvailabilityDisabledSectionNotice } from '@/components/ui/HighAvailability/HighAvailabilityDisabledSectionNotice'
 import { UpgradeToPro } from '@/components/ui/UpgradeToPro'
 import {
   useDiskAttributesQuery,
@@ -70,6 +71,7 @@ import {
 import { GB, PROJECT_STATUS } from '@/lib/constants'
 
 export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManagementForm>[0] = {}) {
+  const isHighAvailability = useIsHighAvailability()
   if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true')
     return <ConfiguredDiskManagementForm {...props} />
   return (
@@ -83,8 +85,23 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
         </PageSectionContent>
       </PageSection>
       {props.beforeScaling}
-      <RuntimeComputeSection />
-      <RuntimeDiskSection />
+      {isHighAvailability && (
+        <HighAvailabilityDisabledSectionNotice
+          title="Local cluster"
+          description="Three database nodes run on this computer with a combined 3 GiB memory and 2 CPU limit. Automatic node failover is available for testing; host and availability-zone failures are not covered. Local runtime cost: $0."
+        />
+      )}
+      {isHighAvailability ? (
+        <HighAvailabilityDisabledSectionNotice
+          title="Cluster sizing is fixed"
+          description="Compute and disk resizing are unavailable for this three-node test cluster. Return to Infrastructure to view its nodes."
+        />
+      ) : (
+        <>
+          <RuntimeComputeSection />
+          <RuntimeDiskSection />
+        </>
+      )}
     </PageContainer>
   )
 }

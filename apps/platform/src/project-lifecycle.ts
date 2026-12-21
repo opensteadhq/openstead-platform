@@ -25,6 +25,11 @@ async function authorize(c: Parameters<typeof authenticate>[0], ownerOnly = fals
 }
 async function enqueue(c: Parameters<typeof authenticate>[0], action: Action) {
   const p = await authorize(c)
+  if (p.high_availability && ['pause', 'resume', 'restart'].includes(action))
+    throw new HTTPException(409, {
+      message:
+        'Cluster maintenance is unavailable. The high availability cluster manages node recovery automatically.',
+    })
   const rule = transitions[action]
   const job = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(714014)`

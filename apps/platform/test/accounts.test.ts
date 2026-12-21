@@ -2193,6 +2193,7 @@ test('F014 project creation provisions an isolated database and API, enforces li
       await request('/projects', owner.access_token, 'POST', {
         ...payload,
         high_availability: true,
+        desired_instance_size: 'large',
       })
     ).status,
     400
@@ -3684,5 +3685,187 @@ test('F021 physical read replicas stream writes, reject replica writes, enforce 
   } finally {
     await removeProjectRuntime(ref)
     await sql`delete from openstead.projects where ref=${ref}`
+  }
+})
+
+test('F022 Multigres HA preserves committed data through primary failure and fences cluster controls', async (t) => {
+  const { haEnabled, haEligibility } = await import('../src/project-ha.ts')
+  if (!haEnabled || !(await haEligibility()).available) {
+    t.skip('Multigres local adapter is not configured')
+    return
+  }
+  const { docker, removeProjectRuntime, openRuntimeSecrets } =
+    await import('../src/project-runtime.ts')
+  const postgres = (await import('postgres')).default
+  const { runtimeApiKey } = await import('../src/project-gateway.ts')
+  const owner = await createAccount('f022-owner'),
+    outsider = await createAccount('f022-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-ha',
+      tier: 'tier_free',
+    })
+  ).json()
+  const eligibility = await request(
+    '/organizations/' + org.slug + '/high-availability/eligibility',
+    owner.access_token
+  )
+  assert.equal(eligibility.status, 200)
+  assert.equal((await eligibility.json()).failure_domains, 1)
+  assert.equal(
+    (
+      await request(
+        '/organizations/' + org.slug + '/high-availability/eligibility',
+        outsider.access_token
+      )
+    ).status,
+    404
+  )
+  const creation = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F022 HA',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F022-Test-Database-42!',
+    high_availability: true,
+    db_sql:
+      'create table public.f022_durable(id int primary key); insert into public.f022_durable values(22);',
+  })
+  assert.equal(creation.status, 201, await creation.clone().text())
+  const { ref } = await creation.json()
+  let frozen: string | undefined
+  let db: ReturnType<typeof postgres> | undefined
+  const container = 'openstead-project-' + ref + '-db'
+  try {
+    let ready = false
+    for (let i = 0; i < 360; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        ready = true
+        break
+      }
+      assert.notEqual(p.status, 'INIT_FAILED', 'cluster bootstrap must succeed')
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(ready, 'cluster readiness deadline')
+    const topologyPath = '/projects/' + ref + '/ha-admin/v1/'
+    assert.equal((await request(topologyPath + 'poolers')).status, 401)
+    assert.equal((await request(topologyPath + 'poolers', outsider.access_token)).status, 404)
+    assert.equal(
+      (await request(topologyPath + 'poolers', owner.access_token, 'POST', {})).status,
+      404
+    )
+    const first = await (await request(topologyPath + 'poolers', owner.access_token)).json()
+    assert.equal(first.poolers.length, 3)
+    const primary = first.poolers.find((p: { type: string }) => p.type === 'PRIMARY')
+    assert.ok(primary)
+    assert.equal((await request(topologyPath + 'gateways', owner.access_token)).status, 200)
+    assert.equal(
+      (await request('/projects/' + ref + '/pause', owner.access_token, 'POST', {})).status,
+      409
+    )
+    assert.equal(
+      (
+        await request('/projects/' + ref + '/billing/addons', owner.access_token, 'POST', {
+          addon_type: 'compute_instance',
+          addon_variant: 'ci_nano',
+        })
+      ).status,
+      409
+    )
+    assert.equal((await request('/projects/' + ref + '/disk', owner.access_token)).status, 409)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const { createServer } = await import('node:http')
+    let forwarded = 0
+    const unrelated = createServer((_req, res) => {
+      forwarded++
+      res.end('{}')
+    })
+    await new Promise<void>((resolve) => unrelated.listen(0, '127.0.0.1', resolve))
+    const address = unrelated.address()
+    assert.ok(address && typeof address !== 'string')
+    try {
+      await sql`update openstead.projects set ha_admin_port=${address.port} where ref=${ref}`
+      assert.equal((await request(topologyPath + 'poolers', owner.access_token)).status, 503)
+      assert.equal(forwarded, 0, 'a stale port must never proxy another service')
+    } finally {
+      await sql`update openstead.projects set ha_admin_port=${p.ha_admin_port} where ref=${ref}`
+      await new Promise<void>((resolve, reject) =>
+        unrelated.close((error) => (error ? reject(error) : resolve()))
+      )
+    }
+    const secret = openRuntimeSecrets(p.runtime_secrets)
+    db = postgres({
+      host: '127.0.0.1',
+      port: p.db_port,
+      username: 'openstead_admin',
+      password: secret.adminPassword,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+      connection: { statement_timeout: 4000 },
+    })
+    assert.equal((await db`select count(*)::int as count from public.f022_durable`)[0].count, 1)
+    const httpPort = Number(primary.portMap.http)
+    assert.ok(Number.isInteger(httpPort) && httpPort >= 15200 && httpPort <= 15202)
+    frozen = await docker([
+      'exec',
+      container,
+      'pgrep',
+      '-f',
+      '^/usr/local/bin/multipooler --http-port ' + httpPort + ' ',
+    ])
+    assert.match(frozen, /^[0-9]+$/)
+    await docker(['exec', container, 'kill', '-STOP', frozen])
+    let changed = false
+    for (let i = 0; i < 45; i++) {
+      const current = await (await request(topologyPath + 'poolers', owner.access_token)).json()
+      changed = current.poolers.some(
+        (n: { id: { name: string }; type: string }) =>
+          n.type === 'PRIMARY' && n.id.name !== primary.id.name
+      )
+      if (changed) break
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    assert.ok(changed, 'a surviving node must become primary automatically')
+    let writable = false
+    for (let i = 0; i < 10; i++) {
+      try {
+        await db`insert into public.f022_durable values(23) on conflict do nothing`
+        writable = true
+        break
+      } catch {
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+    }
+    assert.ok(writable, 'the original gateway must accept writes after failover')
+    assert.equal((await db`select count(*)::int as count from public.f022_durable`)[0].count, 2)
+    const apiKey = await runtimeApiKey(ref, 'anon', secret.jwtSecret)
+    const dataApi = await fetch(
+      'http://localhost:8083/project/' + ref + '/rest/v1/f022_durable?order=id',
+      { headers: { apikey: apiKey } }
+    )
+    assert.equal(dataApi.status, 200, await dataApi.clone().text())
+    assert.deepEqual(await dataApi.json(), [{ id: 22 }, { id: 23 }])
+    await docker(['exec', container, 'kill', '-CONT', frozen])
+    frozen = undefined
+    let recovered = false
+    for (let i = 0; i < 60; i++) {
+      const topology = await (await request(topologyPath + 'poolers', owner.access_token)).json()
+      recovered =
+        topology.poolers.filter((n: { type: string }) => n.type === 'PRIMARY').length === 1 &&
+        topology.poolers.every((n: { servingStatus?: string }) => n.servingStatus !== 'DISABLED')
+      if (recovered) break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(recovered, 'the recovered node must rejoin without a second active primary')
+    assert.equal((await request('/projects/' + ref, owner.access_token)).status, 200)
+  } finally {
+    if (frozen) await docker(['exec', container, 'kill', '-CONT', frozen]).catch(() => {})
+    await db?.end({ timeout: 2 })
+    await removeProjectRuntime(ref)
+    const [removed] = await sql`select ha_admin_port from openstead.projects where ref=${ref}`
+    assert.equal(removed.ha_admin_port, null)
+    await sql`update openstead.projects set status='REMOVED',runtime_secrets=null where ref=${ref}`
   }
 })

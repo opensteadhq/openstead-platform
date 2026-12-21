@@ -50,24 +50,25 @@ export function computeAddons(size: string = 'nano') {
 export async function assertComputeCapacity(
   size: ComputeSize,
   ref: string,
-  db: typeof sql | TransactionSql = sql
+  db: typeof sql | TransactionSql = sql,
+  nodes = 1
 ) {
   const total = Number(await docker(['info', '--format', '{{.MemTotal}}']))
   const projects =
-    await db`select p.ref,p.compute_size,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size , (select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.ref<>${ref} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
+    await db`select p.ref,p.compute_size,p.high_availability,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size , (select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.ref<>${ref} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
   const reserved = projects.reduce(
     (sum, p) =>
       sum +
       (COMPUTE_SIZES[sizeSchema.parse(p.target_size ?? p.compute_size)].memory +
         128 * 1024 * 1024) *
-        (1 + p.replicas),
+        (p.high_availability ? 3 : 1 + p.replicas),
     0
   )
   const [children] =
     await db`select count(*)::int as count from openstead.project_replicas where project_ref=${ref} and status not in ('REMOVED','INIT_READ_REPLICA_FAILED')`
   if (
     !Number.isFinite(total) ||
-    (COMPUTE_SIZES[size].memory + 128 * 1024 * 1024) * (1 + children.count) + reserved >
+    (COMPUTE_SIZES[size].memory + 128 * 1024 * 1024) * (nodes + children.count) + reserved >
       total - 1024 ** 3
   )
     throw new HTTPException(409, {
@@ -91,6 +92,10 @@ projectCompute.post('/platform/projects/:ref/billing/addons', authenticate, asyn
   const p = await projectAccess(c.get('account').id, c.req.param('ref'), true)
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (p.high_availability)
+    throw new HTTPException(409, {
+      message: 'Compute resizing is unavailable for this fixed-size Multigres test cluster.',
+    })
   const target = sizeSchema.parse(body.addon_variant.slice(3))
   const result = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(714014)`

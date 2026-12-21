@@ -140,7 +140,11 @@ export const ProjectCreationFooter = ({
                     of that server, independent of your database usage.
                   </p>
                   {highAvailability && (
-                    <p>High availability projects are free during Alpha for up to 2 projects.</p>
+                    <p>
+                      {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+                        ? 'This local test cluster has no usage charge.'
+                        : 'High availability projects are free during Alpha for up to 2 projects.'}
+                    </p>
                   )}
                   {monthlyComputeCosts > 0 && (
                     <p>Compute costs are applied on top of your subscription plan costs.</p>

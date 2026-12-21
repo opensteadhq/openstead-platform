@@ -42,9 +42,10 @@ export const useHaPoolerCard = ({ cell, name }: { cell?: string; name?: string }
   return {
     status: pooler !== undefined ? getPoolerStatus(pooler) : undefined,
     availabilityZone: formatCellAsAvailabilityZone(cell),
-    computeSize: projectHomepageShowInstanceSize
-      ? getComputeSizeLabel(project?.infra_compute_size)
-      : undefined,
+    computeSize:
+      projectHomepageShowInstanceSize && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
+        ? getComputeSizeLabel(project?.infra_compute_size)
+        : undefined,
     primaryRegion: AVAILABLE_REPLICA_REGIONS.find((r) => primary?.region.includes(r.region)),
   }
 }

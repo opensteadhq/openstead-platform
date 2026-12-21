@@ -1,3 +1,4 @@
+import { haEnabled, HA_IMAGE, HA_MEMORY } from './project-ha.ts'
 import { removeProjectReplicas } from './project-replica-runtime.ts'
 import { allocateProjectDisk, BLOCK_IMAGE, deleteProjectDisk } from './project-block-storage.ts'
 import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
@@ -68,6 +69,8 @@ export type RuntimeProject = {
   rest_port: number | null
   initialization_error: string | null
   paused_at?: Date | null
+  high_availability?: boolean
+  ha_admin_port?: number | null
   compute_size?: string
   provisioning_step: string
 }
@@ -92,6 +95,7 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
+  await sql`update openstead.projects set ha_admin_port=null where ref=${ref}`
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
@@ -140,14 +144,54 @@ async function initialize(project: RuntimeProject) {
       ])
     if (!(await exists('volume', n.volume)))
       await docker(['volume', 'create', '--label', 'openstead.managed=project', n.volume])
-    const blockDisk = await allocateProjectDisk(project.ref)
+    const isHa = project.high_availability === true
+    const blockDisk = !isHa && (await allocateProjectDisk(project.ref))
     const dbEnv = join(temp, 'database.env')
     await writeFile(
       dbEnv,
       `POSTGRES_DB=postgres\nPOSTGRES_USER=openstead_admin\nPOSTGRES_PASSWORD=${secret.adminPassword}\n`,
       { mode: 0o600 }
     )
-    if (!(await exists('container', n.db)))
+    if (isHa && !haEnabled) throw Error('The Multigres adapter is disabled.')
+    if (isHa && !(await exists('container', n.db))) {
+      await docker([
+        'run',
+        '-d',
+        '--name',
+        n.db,
+        '--label',
+        `openstead.project=${project.ref}`,
+        '--network',
+        n.network,
+        '--memory',
+        String(HA_MEMORY),
+        '--cpus',
+        '2',
+        '--pids-limit',
+        '512',
+        '--init',
+        '--restart',
+        'unless-stopped',
+        '--env-file',
+        dbEnv,
+        '-e',
+        'MULTIGRES_NUM_CELLS=3',
+        '-e',
+        'MULTIGRES_GATEWAY_PG_PORT=5432',
+        '-e',
+        'MULTIGRES_PG_MAX_CONNECTIONS=40',
+        '-e',
+        'MULTIGRES_PG_EXTRA_CONF=shared_buffers = 64MB',
+        '-v',
+        `${n.volume}:/multigres/cluster`,
+        '-p',
+        '127.0.0.1::5432',
+        '-p',
+        '127.0.0.1::15000',
+        HA_IMAGE,
+      ])
+    }
+    if (!isHa && !(await exists('container', n.db)))
       await docker([
         'run',
         '-d',
@@ -180,7 +224,8 @@ async function initialize(project: RuntimeProject) {
       ])
     await docker(['start', n.db])
     const dbPort = await portFor(n.db, 5432)
-    await sql`update openstead.projects set db_port=${dbPort} where ref=${project.ref}`
+    const adminPort = isHa ? await portFor(n.db, 15000) : null
+    await sql`update openstead.projects set db_port=${dbPort},ha_admin_port=${adminPort} where ref=${project.ref}`
     const admin = postgres({
       host: '127.0.0.1',
       port: dbPort,
@@ -193,7 +238,8 @@ async function initialize(project: RuntimeProject) {
     })
     try {
       let ready = false
-      for (let i = 0; i < 30 && !ready; i++) {
+      const deadline = Date.now() + (isHa ? 180000 : 45000)
+      while (!ready && Date.now() < deadline) {
         try {
           await admin`select 1`
           ready = true

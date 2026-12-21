@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
   FormSchema,
@@ -70,5 +70,23 @@ describe('project creation OrioleDB validation', () => {
 
   test('accepts Postgres on AWS (Revamped)', () => {
     expect(FormSchema.safeParse({ ...validProject, cloudProvider: 'AWS_K8S' }).success).toBe(true)
+  })
+})
+
+describe('high availability provider validation', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  test.each([
+    ['true', 'AWS', 'AWS_K8S'],
+    ['false', 'AWS_K8S', 'AWS'],
+  ])('preserves the provider boundary when Openstead routing is %s', (routing, allowed, denied) => {
+    vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', routing)
+    expect(
+      FormSchema.safeParse({ ...validProject, highAvailability: true, cloudProvider: allowed })
+        .success
+    ).toBe(true)
+    expect(
+      FormSchema.safeParse({ ...validProject, highAvailability: true, cloudProvider: denied })
+        .success
+    ).toBe(false)
   })
 })

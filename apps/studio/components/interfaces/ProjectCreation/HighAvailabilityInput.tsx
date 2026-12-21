@@ -6,7 +6,9 @@ import { FormItemLayout } from 'ui-patterns/form/FormItemLayout/FormItemLayout'
 
 import { HIGH_AVAILABILITY_INSTANCE_SIZE } from './ProjectCreation.constants'
 import { CreateProjectForm } from './ProjectCreation.schema'
+import { AlertError } from '@/components/ui/AlertError'
 import Panel from '@/components/ui/Panel'
+import { useHaEligibilityQuery } from '@/data/ha-admin/ha-eligibility-query'
 import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 
@@ -22,6 +24,10 @@ export const HighAvailabilityInput = ({
   highAvailabilityRegionName,
 }: HighAvailabilityInputProps) => {
   const { getValues, setValue } = form
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const slug = useWatch({ control: form.control, name: 'organization' })
+  const eligibility = useHaEligibilityQuery(slug)
+  const instanceSize = isOpenstead ? 'micro' : HIGH_AVAILABILITY_INSTANCE_SIZE
   const { hasAccess } = useCheckEntitlements('instances.high_availability')
   const showHighAvailability = useIsFeatureEnabled('project_creation:show_high_availability')
   const highAvailability = useWatch({ control: form.control, name: 'highAvailability' })
@@ -42,9 +48,12 @@ export const HighAvailabilityInput = ({
   const handleHighAvailabilityChange = (checked: boolean) => {
     if (checked) {
       const currentCloudProvider = getValues('cloudProvider') as CloudProvider
-      if (currentCloudProvider !== 'AWS_K8S') {
+      if (currentCloudProvider !== (isOpenstead ? 'AWS' : 'AWS_K8S')) {
         beforeHighAvailability.current.cloudProvider = currentCloudProvider
-        setValue('cloudProvider', 'AWS_K8S')
+        setValue('cloudProvider', isOpenstead ? 'AWS' : 'AWS_K8S', {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
       }
 
       beforeHighAvailability.current.postgresVersionSelection = getValues(
@@ -62,9 +71,9 @@ export const HighAvailabilityInput = ({
       }
 
       const currentInstanceSize = getValues('instanceSize')
-      if (currentInstanceSize !== HIGH_AVAILABILITY_INSTANCE_SIZE) {
+      if (currentInstanceSize !== instanceSize) {
         beforeHighAvailability.current.instanceSize = currentInstanceSize ?? null
-        setValue('instanceSize', HIGH_AVAILABILITY_INSTANCE_SIZE)
+        setValue('instanceSize', instanceSize, { shouldDirty: true, shouldValidate: true })
       }
     } else {
       if (beforeHighAvailability.current.cloudProvider !== undefined) {
@@ -107,7 +116,16 @@ export const HighAvailabilityInput = ({
     setValue('dbRegion', highAvailabilityRegionName)
   }, [highAvailability, highAvailabilityRegionName, getValues, setValue])
 
-  if (!hasAccess || !showHighAvailability) return null
+  if (!isOpenstead && (!hasAccess || !showHighAvailability)) return null
+  if (isOpenstead && eligibility.isError)
+    return (
+      <Panel.Content>
+        <AlertError
+          error={eligibility.error}
+          subject="Failed to retrieve high availability eligibility"
+        />
+      </Panel.Content>
+    )
 
   return (
     <Panel.Content>
@@ -122,13 +140,23 @@ export const HighAvailabilityInput = ({
                 <Badge variant="warning">Alpha</Badge>
               </div>
             }
-            description="Horizontally scalable Postgres for highly available deployments. Free during Alpha for up to 2 projects."
+            description={
+              isOpenstead
+                ? (eligibility.data?.reason ?? 'Checking cluster availability…')
+                : 'Horizontally scalable Postgres for highly available deployments. Free during Alpha for up to 2 projects.'
+            }
             layout="horizontal"
           >
             <FormControl>
               <Switch
                 aria-label="Enable high availability"
                 checked={field.value}
+                disabled={
+                  isOpenstead &&
+                  (!eligibility.data?.available ||
+                    !eligibility.data.can_create ||
+                    eligibility.isPending)
+                }
                 onCheckedChange={(checked) => {
                   handleHighAvailabilityChange(checked)
                   field.onChange(checked)

@@ -20,6 +20,10 @@ async function access(c: import('hono').Context<Env>, write = false) {
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
   if (!blockStorageEnabled)
     throw new HTTPException(503, { message: 'Block disk management is not configured.' })
+  if (p.high_availability)
+    throw new HTTPException(409, {
+      message: 'Disk resizing is unavailable for this fixed-size cluster.',
+    })
   return p
 }
 projectDisk.get('/platform/projects/:ref/disk', async (c) => {

@@ -123,7 +123,10 @@ export const HaPrimaryNode = ({ data }: NodeProps<Node<HaPoolerNodeData>>) => {
         </div>
         {/* Whether connection metrics are meaningful through the multigateway
             is unconfirmed, so they're marked unavailable for HA projects. */}
-        <ComputeMetricsFooter isConnectionsAvailable={false} />
+        <ComputeMetricsFooter
+          isConnectionsAvailable={false}
+          isClusterMetrics={process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'}
+        />
       </div>
       <Handle type="source" position={Position.Bottom} style={{ background: 'transparent' }} />
     </>

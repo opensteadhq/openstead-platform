@@ -23,11 +23,12 @@ export async function assertReplicaCapacity(
 ) {
   const total = Number(await docker(['info', '--format', '{{.MemTotal}}']))
   const projects =
-    await db`select p.ref,p.compute_size,coalesce((select j.target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1),p.compute_size) as desired,(select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
+    await db`select p.ref,p.compute_size,p.high_availability,coalesce((select j.target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1),p.compute_size) as desired,(select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
   const allocated = projects.reduce(
     (sum, p) =>
       sum +
-      (COMPUTE_SIZES[sizeSchema.parse(p.desired)].memory + 128 * 1024 ** 2) * (1 + p.replicas),
+      (COMPUTE_SIZES[sizeSchema.parse(p.desired)].memory + 128 * 1024 ** 2) *
+        (p.high_availability ? 3 : 1 + p.replicas),
     0
   )
   if (
@@ -58,6 +59,10 @@ projectReplicas.get(
 )
 projectReplicas.post('/v1/projects/:ref/read-replicas/setup', authenticate, async (c) => {
   const p = await access(c, true)
+  if (p.high_availability)
+    throw new HTTPException(409, {
+      message: 'Additional read replicas are unavailable for high availability clusters.',
+    })
   z.object({ read_replica_region: z.literal('local') })
     .strict()
     .parse(await c.req.json())

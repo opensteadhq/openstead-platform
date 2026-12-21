@@ -1,3 +1,4 @@
+import { haEligibility } from './project-ha.ts'
 import { listReplicaRecords } from './project-replica-runtime.ts'
 import { assertComputeCapacity, computeAddons } from './project-compute.ts'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
@@ -34,7 +35,7 @@ const createSchema = z
     auth_site_url: z.string().url().optional(),
     db_pricing_tier_id: z.literal('tier_free').optional(),
     desired_instance_size: z.enum(['nano', 'micro']).optional(),
-    high_availability: z.literal(false).optional(),
+    high_availability: z.boolean().optional(),
     postgres_engine: z.literal('17').optional(),
     release_channel: z.literal('ga').optional(),
     data_api_exposed_schemas: z
@@ -66,7 +67,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   restUrl: `${config.SITE_URL.replace(':8082', ':8083')}/project/${p.ref}/rest/v1`,
   is_branch_enabled: false,
   is_physical_backups_enabled: false,
-  high_availability: false,
+  high_availability: p.high_availability ?? false,
   infra_compute_size: p.compute_size ?? 'nano',
   integration_source: null,
   is_hibernating: false,
@@ -127,6 +128,19 @@ projects.post('/', async (c) => {
     })
   if (!body.region_selection && !body.db_region)
     throw new HTTPException(400, { message: 'Select an available region.' })
+  if (body.high_availability && !(await haEligibility()).available)
+    throw new HTTPException(503, {
+      message:
+        'High availability requires the configured Multigres runtime. No project or charge was created.',
+    })
+  if (
+    body.high_availability &&
+    body.desired_instance_size &&
+    body.desired_instance_size !== 'micro'
+  )
+    throw new HTTPException(400, {
+      message: 'The local Multigres cluster has a fixed three-node Micro allocation.',
+    })
   await docker(['image', 'inspect', 'postgres:17-alpine'])
   await docker(['image', 'inspect', 'postgrest/postgrest:v13.0.7'])
   const secret = sealRuntimeSecrets({
@@ -164,10 +178,15 @@ projects.post('/', async (c) => {
       throw new HTTPException(409, {
         message: 'Your account has reached the two-project development limit.',
       })
-    await assertComputeCapacity(body.desired_instance_size ?? 'nano', 'new', tx)
+    await assertComputeCapacity(
+      body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano'),
+      'new',
+      tx,
+      body.high_availability ? 3 : 1
+    )
     const [p] = await tx<
       RuntimeProject[]
-    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.desired_instance_size ?? 'nano'}) returning *`
+    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false}) returning *`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
     return p
   })

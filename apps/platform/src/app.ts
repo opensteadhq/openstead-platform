@@ -1,3 +1,4 @@
+import { projectHa } from './project-ha.ts'
 import { projectReplicas } from './project-replicas.ts'
 import { projectDisk } from './project-disk.ts'
 import { projectCompute } from './project-compute.ts'
@@ -95,6 +96,7 @@ app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)
 app.route('/', projectDisk)
 app.route('/', projectReplicas)
+app.route('/', projectHa)
 app.route('/', projectApiConfig)
 app.route('/', projectOverview)
 app.route('/', projectGateway)

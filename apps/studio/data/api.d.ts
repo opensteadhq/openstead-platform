@@ -111,4 +111,17 @@ export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
       }
     }
   }
+} & {
+  '/platform/organizations/{slug}/high-availability/eligibility': LocalGet<
+    {
+      available: boolean
+      can_create: boolean
+      nodes: number
+      failure_domains: number
+      monthly_cost: number
+      reason: string
+      provider: string
+    },
+    { slug: string }
+  >
 }

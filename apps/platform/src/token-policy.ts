@@ -10,6 +10,16 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  {
+    method: 'GET',
+    path: '/platform/organizations/{slug}/high-availability/eligibility',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/ha-admin/v1/{resource}',
+    permission: 'project_config_read',
+  },
   { method: 'GET', path: '/platform/organizations', permission: 'organizations_read' },
   { method: 'POST', path: '/platform/organizations', permission: 'organizations_create' },
   { method: 'GET', path: '/platform/organizations/{slug}', permission: 'organization_admin_read' },
