@@ -48,7 +48,7 @@ export const TransferProjectButton = () => {
 
   const organizations = (allOrganizations || []).filter((it) => it.id !== projectOrgId)
 
-  const [selectedOrg, setSelectedOrg] = useState<string>()
+  const [selectedOrg, setSelectedOrg] = useState('')
 
   const {
     mutate: transferProject,
@@ -67,7 +67,7 @@ export const TransferProjectButton = () => {
     isPending: transferPreviewIsLoading,
   } = useProjectTransferPreviewQuery(
     { projectRef, targetOrganizationSlug: selectedOrg },
-    { enabled: !isTransferring && isOpen }
+    { enabled: !isTransferring && isOpen && !!selectedOrg }
   )
   const queryClient = useQueryClient()
 
@@ -89,7 +89,7 @@ export const TransferProjectButton = () => {
   useEffect(() => {
     if (isOpen) {
       // reset state
-      setSelectedOrg(undefined)
+      setSelectedOrg('')
     } else {
       // Invalidate cache
       queryClient.removeQueries({
@@ -106,7 +106,7 @@ export const TransferProjectButton = () => {
 
   async function handleTransferProject() {
     if (project === undefined) return
-    if (selectedOrg === undefined) return
+    if (!selectedOrg) return
     track('project_lifecycle_action_submitted', { action: 'transfer', source: 'settings_general' })
     transferProject({ projectRef, targetOrganizationSlug: selectedOrg })
   }
@@ -204,7 +204,7 @@ export const TransferProjectButton = () => {
                   isReactForm={false}
                   layout="vertical"
                   label="Select Target Organization"
-                  className="gap-[2px]"
+                  className="gap-0.5"
                   size="tiny"
                 >
                   <Select onValueChange={(slug) => setSelectedOrg(slug)} value={selectedOrg}>
@@ -225,8 +225,8 @@ export const TransferProjectButton = () => {
           )}
         </DialogSection>
 
-        {selectedOrg !== undefined && (
-          <Loading active={selectedOrg !== undefined && transferPreviewIsLoading}>
+        {!!selectedOrg && (
+          <Loading active={!!selectedOrg && transferPreviewIsLoading}>
             <DialogSection>
               <div className="space-y-2">
                 {transferPreviewData && transferPreviewData.errors.length > 0 && (
@@ -302,6 +302,7 @@ export const TransferProjectButton = () => {
           <Button onClick={() => setIsOpen(false)}>Cancel</Button>
           <Button
             variant="primary"
+            loading={isTransferring}
             onClick={() => handleTransferProject()}
             disabled={
               !transferPreviewData || !transferPreviewData.valid || isTransferring || !selectedOrg

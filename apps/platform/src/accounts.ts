@@ -114,6 +114,8 @@ async function getProfile(user: { id: string; email: string }) {
       'realtime:all',
       'project_edge_function:all',
       'project_creation:show_high_availability',
+      'project_settings:custom_domains',
+      'project_settings:database_upgrades',
       'billing:all',
       'profile:show_analytics_and_marketing',
       'profile:show_connections',

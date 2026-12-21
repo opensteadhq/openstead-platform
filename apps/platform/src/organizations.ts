@@ -143,6 +143,13 @@ organizations.delete('/:slug', async (c) => {
       throw new HTTPException(403, {
         message: 'Only an owner can delete this organization.',
       })
+    const [project] =
+      await tx`select 1 from openstead.projects where organization_id=${org.id} and status<>'REMOVED' limit 1`
+    if (project)
+      throw new HTTPException(409, {
+        message:
+          'Delete or transfer this organization’s projects before deleting the organization.',
+      })
     await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.deleted')`
     await tx`delete from openstead.organizations where id=${org.id}`
   })
@@ -198,7 +205,7 @@ organizations.get('/:slug/members/reached-free-project-limit', async (c) => {
   const exceeded = []
   for (const m of members) {
     const [{ count }] =
-      await sql`select count(distinct p.ref)::int as count from openstead.projects p join openstead.memberships ms on ms.organization_id=p.organization_id where ms.user_id=${m.id} and p.status not in ('INIT_FAILED','REMOVED')`
+      await sql`select count(distinct p.ref)::int as count from openstead.projects p join openstead.memberships ms on ms.organization_id=p.organization_id where ms.user_id=${m.id} and p.status not in ('INIT_FAILED','REMOVED','INACTIVE')`
     if (count >= 2)
       exceeded.push({
         gotrue_id: m.id,

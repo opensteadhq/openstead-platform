@@ -56,12 +56,14 @@ export type RuntimeProject = {
   name: string
   status: string
   region: string
+  updated_at?: Date
   created_at: Date
   id: number
   runtime_secrets: string | null
   db_port: number | null
   rest_port: number | null
   initialization_error: string | null
+  paused_at?: Date | null
   provisioning_step: string
 }
 export async function docker(args: string[]) {
@@ -85,26 +87,21 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
-  for (const name of [n.rest, n.db]) {
-    try {
-      await docker(['container', 'inspect', name])
-    } catch {
-      continue
-    }
-    await docker(['rm', '--force', name])
-  }
-  try {
-    await docker(['volume', 'inspect', n.volume])
-    await docker(['volume', 'rm', n.volume])
-  } catch {}
-  try {
-    await docker(['network', 'inspect', n.network])
-    await docker(['network', 'rm', n.network])
-  } catch {}
+  const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
+  for (const name of [n.rest, n.db])
+    if (containers.includes(name)) await docker(['rm', '--force', name])
+  const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
+  if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
+  const networks = (await docker(['network', 'ls', '--format', '{{.Name}}'])).split('\n')
+  if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
 }
 async function portFor(name: string, port: number) {
   const output = await docker(['port', name, `${port}/tcp`])
   return z.coerce.number().int().min(1024).max(65535).parse(output.split(':').at(-1))
+}
+export async function runtimePorts(ref: string) {
+  const n = names(ref)
+  return { dbPort: await portFor(n.db, 5432), restPort: await portFor(n.rest, 3000) }
 }
 async function exists(kind: string, name: string) {
   try {
@@ -338,9 +335,11 @@ export async function runProjectProvisioning() {
   if (running || runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') return
   running = true
   const reserved = await sql.reserve()
+  let ownsLock = false
   try {
     const [{ locked }] = await reserved`select pg_try_advisory_lock(714015) as locked`
     if (!locked) return
+    ownsLock = true
     const pending = await sql<
       RuntimeProject[]
     >`select * from openstead.projects where status='COMING_UP' order by created_at limit 1`
@@ -358,7 +357,7 @@ export async function runProjectProvisioning() {
       }
     }
   } finally {
-    await reserved`select pg_advisory_unlock(714015)`
+    if (ownsLock) await reserved`select pg_advisory_unlock(714015)`
     reserved.release()
     running = false
   }

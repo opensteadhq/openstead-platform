@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { projectKeys } from './keys'
 import { useInvalidateProjectsInfiniteQuery } from './org-projects-infinite-query'
 import { handleError, post } from '@/data/fetchers'
+import { permissionKeys } from '@/data/permissions/keys'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -49,6 +50,7 @@ export const useProjectTransferMutation = ({
     async onSuccess(data, variables, context) {
       const { projectRef, targetOrganizationSlug } = variables
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: permissionKeys.list() }),
         queryClient.invalidateQueries({
           queryKey: projectKeys.projectTransferPreview(projectRef, targetOrganizationSlug),
         }),

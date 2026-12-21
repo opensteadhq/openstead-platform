@@ -56,7 +56,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   region: p.region,
   status: p.status,
   inserted_at: p.created_at.toISOString(),
-  updated_at: p.created_at.toISOString(),
+  updated_at: p.updated_at?.toISOString() ?? p.created_at.toISOString(),
   subscription_id: '',
   connectionString: null,
   db_host: '127.0.0.1',
@@ -72,7 +72,7 @@ export const projectResponse = (p: RuntimeProject) => ({
 export async function projectAccess(userId: string, ref: string, write = false) {
   const [p] = await sql<
     (RuntimeProject & { slug: string; role: string; mfa_enforced: boolean })[]
-  >`select p.*,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where p.ref=${ref} and m.user_id=${userId}`
+  >`select p.*,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where p.ref=${ref} and p.status<>'REMOVED' and m.user_id=${userId}`
   if (!p) throw new HTTPException(404, { message: 'Project not found.' })
   if (write && !['owner', 'administrator'].includes(p.role))
     throw new HTTPException(403, {
@@ -173,7 +173,7 @@ projects.post('/', async (c) => {
 projects.get('/', async (c) => {
   const rows = await sql<
     RuntimeProject[]
-  >`select p.* from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${c.get('account').id} order by p.created_at desc`
+  >`select p.* from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${c.get('account').id} and p.status<>'REMOVED' order by p.created_at desc`
   const grant = c.get('tokenGrant'),
     visible = grant?.organizationIds
       ? rows.filter((p) => grant.organizationIds!.includes(String(p.organization_id)))
@@ -308,7 +308,7 @@ export async function organizationProjectList(
     offset = z.coerce.number().int().min(0).default(0).parse(query.offset)
   const rows = await sql<
     RuntimeProject[]
-  >`select * from openstead.projects where organization_id=${org.id}`
+  >`select * from openstead.projects where organization_id=${org.id} and status<>'REMOVED'`
   const filtered = rows.filter(
     (p) =>
       (!query.search || p.name.toLowerCase().includes(query.search.toLowerCase())) &&

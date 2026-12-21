@@ -116,7 +116,7 @@ export const ServiceVersionsSection = () => {
                 type="note"
                 showIcon={false}
                 title="Service versions cannot be retrieved while project is paused"
-                description="Restoring the project will update Postgres to the newest version"
+                description="Resume the project to view its installed versions"
               />
             ) : (
               <>
@@ -159,7 +159,7 @@ export const ServiceVersionsSection = () => {
                             canShowLatestVersionHint ? (
                               <>
                                 This project is already on the latest version of Postgres that
-                                Supabase supports. Updates will appear here when available.{' '}
+                                Openstead supports. Updates will appear here when available.{' '}
                                 <InlineLink href={`${DOCS_URL}/guides/platform/upgrading`}>
                                   Learn more
                                 </InlineLink>
@@ -210,7 +210,7 @@ export const ServiceVersionsSection = () => {
                                       </Badge>
                                     </TooltipTrigger>
                                     <TooltipContent side="bottom" className="w-52 text-center">
-                                      Project is on the latest version of Postgres that Supabase
+                                      Project is on the latest version of Postgres that Openstead
                                       supports
                                     </TooltipContent>
                                   </Tooltip>

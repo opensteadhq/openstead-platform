@@ -62,7 +62,7 @@ export const ProjectPausedState = ({ product }: ProjectPausedStateProps) => {
               {isPauseStatusSuccess && !isRestoreDisabled ? (
                 isFreePlan ? (
                   <ul className="text-sm list-disc pl-4 space-y-2">
-                    <li>All data, including backups and storage objects, remains safe.</li>
+                    <li>Your database data remains stored while this project is paused.</li>
                     {restoreExpiresAt ? (
                       <>
                         <li>
@@ -154,7 +154,7 @@ export const ProjectPausedState = ({ product }: ProjectPausedStateProps) => {
               </Button>
             )}
           </CardFooter>
-          <DownloadBackupsSection />
+          {pauseStatus.latest_downloadable_backup_id !== null && <DownloadBackupsSection />}
         </>
       )}
 

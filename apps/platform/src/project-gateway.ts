@@ -35,7 +35,9 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
           ? 'ACTIVE_HEALTHY'
           : p.status === 'COMING_UP'
             ? 'COMING_UP'
-            : 'UNHEALTHY'
+            : p.status === 'INACTIVE'
+              ? 'DISABLED'
+              : 'UNHEALTHY'
         : 'DISABLED',
       info:
         name === 'rest'
@@ -46,6 +48,23 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
           : {},
     }))
   )
+})
+projectGateway.get('/v1/projects/:ref/upgrade/eligibility', authenticate, async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json({
+    eligible: false,
+    current_app_version: 'openstead-postgres-17',
+    current_app_version_release_channel: 'ga',
+    latest_app_version: '',
+    target_upgrade_versions: [],
+    duration_estimate_hours: 0,
+    legacy_auth_custom_roles: [],
+    objects_to_be_dropped: [],
+    unsupported_extensions: [],
+    user_defined_objects_in_internal_schemas: [],
+    validation_errors: [],
+    warnings: [],
+  })
 })
 projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))

@@ -6,6 +6,7 @@ import { useInvalidateProjectsInfiniteQuery } from './org-projects-infinite-quer
 import { del, handleError } from '@/data/fetchers'
 import { useInvalidateFreeProjectLimitChecks } from '@/data/organizations/free-project-limit-check-query'
 import { organizationKeys } from '@/data/organizations/keys'
+import { permissionKeys } from '@/data/permissions/keys'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -41,6 +42,7 @@ export const useProjectDeleteMutation = ({
     mutationFn: (vars) => deleteProject(vars),
     async onSuccess(data, variables, context) {
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: permissionKeys.list() }),
         queryClient.invalidateQueries({ queryKey: projectKeys.detail(data.ref) }),
         invalidateFreeProjectLimitChecks(),
       ])

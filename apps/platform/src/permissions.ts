@@ -20,7 +20,7 @@ permissionRoutes.get('/v2', async (c) => {
     'api_gateway_keys_read',
     'data_api_config_read',
   ]
-  const write = ['database_write', 'project_admin_write']
+  const write = ['database_write']
   return c.json({
     organizations: orgs.map((o) => ({
       ...o,
@@ -33,7 +33,7 @@ permissionRoutes.get('/v2', async (c) => {
             ...read,
             ...(p.role === 'readonly' ? [] : write),
             ...(['owner', 'administrator'].includes(p.role)
-              ? ['api_gateway_keys_secret_read']
+              ? ['api_gateway_keys_secret_read', 'project_admin_write', 'project_operations_write']
               : []),
           ],
         })),

@@ -2339,3 +2339,193 @@ test('F014 project creation provisions an isolated database and API, enforces li
     }
   }
 })
+
+test('F015 lifecycle preserves data, isolates ownership, serializes operations and deletes runtime resources', async (t) => {
+  const { runtimeSettings, docker, removeProjectRuntime } =
+    await import('../src/project-runtime.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development runtime is not configured')
+    return
+  }
+  const owner = await createAccount('f015-lifecycle-owner'),
+    stranger = await createAccount('f015-lifecycle-outsider'),
+    reader = await createAccount('f015-lifecycle-reader'),
+    admin = await createAccount('f015-lifecycle-admin')
+  const makeOrg = async (name: string) =>
+    await (
+      await request('/organizations', owner.access_token, 'POST', {
+        name: prefix + '-' + name,
+        tier: 'tier_free',
+      })
+    ).json()
+  const source = await makeOrg('source'),
+    target = await makeOrg('target')
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${source.id},${reader.user.id},'readonly'),(${source.id},${admin.user.id},'administrator')`
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: source.slug,
+    name: 'Lifecycle acceptance',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'Lifecycle-Database-42!',
+    db_sql:
+      "create table public.lifecycle_probe(id integer primary key,value text); insert into public.lifecycle_probe values(1,'retained');",
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json()
+  const awaitStatus = async (status: string) => {
+    for (let i = 0; i < 120; i++) {
+      const response = await request('/projects/' + ref, owner.access_token)
+      if (status === 'REMOVED' && response.status === 404) return
+      const p = await response.json()
+      if (p.status === status) return
+      if (['PAUSE_FAILED', 'RESTORE_FAILED', 'INIT_FAILED'].includes(p.status))
+        throw Error('Lifecycle failed: ' + JSON.stringify(p))
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    throw Error('Lifecycle deadline: ' + status)
+  }
+  const contents = async () => {
+    const keys = await (
+      await fetch('http://localhost:8083/v1/projects/' + ref + '/api-keys', {
+        headers: { Authorization: 'Bearer ' + owner.access_token },
+      })
+    ).json()
+    const res = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/lifecycle_probe', {
+      headers: { apikey: keys[0].api_key },
+    })
+    assert.equal(res.status, 200)
+    assert.equal((await res.json())[0].value, 'retained')
+  }
+  try {
+    await awaitStatus('ACTIVE_HEALTHY')
+    await contents()
+    assert.equal(
+      (await request('/projects/' + ref + '/restart', reader.access_token, 'POST', {})).status,
+      403
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/pause', stranger.access_token, 'POST')).status,
+      404
+    )
+    assert.equal((await request('/projects/' + ref, reader.access_token, 'DELETE')).status, 403)
+    assert.equal(
+      (await request('/organizations/' + source.slug, owner.access_token, 'DELETE')).status,
+      409
+    )
+    assert.equal(
+      (
+        await request('/projects/' + ref, owner.access_token, 'PATCH', {
+          name: 'Lifecycle renamed',
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (await (await request('/projects/' + ref, owner.access_token)).json()).name,
+      'Lifecycle renamed'
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await awaitStatus('ACTIVE_HEALTHY')
+    await contents()
+    assert.equal(
+      (await request('/projects/' + ref + '/pause', owner.access_token, 'POST')).status,
+      202
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/pause', owner.access_token, 'POST')).status,
+      202
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {})).status,
+      409
+    )
+    await awaitStatus('INACTIVE')
+    const pauseStatus = await (
+      await request('/projects/' + ref + '/pause/status', owner.access_token)
+    ).json()
+    assert.equal(pauseStatus.can_restore, true)
+    assert.ok(pauseStatus.last_paused_on)
+    assert.equal(
+      await docker([
+        'inspect',
+        '--format',
+        '{{.State.Running}}',
+        'openstead-project-' + ref + '-db',
+      ]),
+      'false'
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/restore', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await awaitStatus('ACTIVE_HEALTHY')
+    await contents()
+    const badPreview = await request(
+      '/projects/' + ref + '/transfer/preview',
+      owner.access_token,
+      'POST',
+      { target_organization_slug: 'unowned-org' }
+    )
+    assert.equal((await badPreview.json()).valid, false)
+    const body = { target_organization_slug: target.slug }
+    assert.equal(
+      (await request('/projects/' + ref + '/transfer', admin.access_token, 'POST', body)).status,
+      403
+    )
+    assert.equal(
+      (
+        await (
+          await request('/projects/' + ref + '/transfer/preview', owner.access_token, 'POST', body)
+        ).json()
+      ).valid,
+      true
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/transfer', owner.access_token, 'POST', body)).status,
+      200
+    )
+    assert.equal((await request('/projects/' + ref, reader.access_token)).status, 404)
+    assert.equal((await request('/projects/' + ref, admin.access_token)).status, 404)
+    assert.equal(
+      (await (await request('/projects/' + ref, owner.access_token)).json()).organization_slug,
+      target.slug
+    )
+    await contents()
+    const events = await sql`select type from openstead.webhook_events where project_ref=${ref}`
+    for (const type of [
+      'v1.project.restarted',
+      'v1.project.paused',
+      'v1.project.restored',
+      'v1.project.transferred',
+    ])
+      assert.ok(events.some((e) => e.type === type))
+    const removed = await request('/projects/' + ref, owner.access_token, 'DELETE')
+    assert.equal(removed.status, 200, await removed.clone().text())
+    await awaitStatus('REMOVED')
+    const list = await (
+      await request('/organizations/' + target.slug + '/projects', owner.access_token)
+    ).json()
+    assert.ok(!list.projects.some((p: { ref: string }) => p.ref === ref))
+    assert.ok(
+      !(await docker(['volume', 'ls', '--format', '{{.Name}}']))
+        .split('\n')
+        .includes('openstead-project-' + ref + '-data')
+    )
+    assert.ok(
+      !(await docker(['network', 'ls', '--format', '{{.Name}}']))
+        .split('\n')
+        .includes('openstead-project-' + ref)
+    )
+    const [row] =
+      await sql`select runtime_secrets,db_port,rest_port from openstead.projects where ref=${ref}`
+    assert.equal(row.runtime_secrets, null)
+    assert.equal(row.db_port, null)
+    assert.equal(row.rest_port, null)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

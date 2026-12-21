@@ -1,3 +1,4 @@
+import { runProjectLifecycle } from './project-lifecycle-jobs.ts'
 import { runProjectProvisioning } from './project-runtime.ts'
 import { runPlatformWebhooks } from './webhook-events.ts'
 import { runAuditDrainDelivery } from './audit-drains.ts'
@@ -31,9 +32,11 @@ maintenanceTimer.unref()
 let drainsRunning = false
 const projectTimer = setInterval(
   () =>
-    void runProjectProvisioning().catch(() =>
-      console.error('Project provisioning worker failed; queued work will be retried.')
-    ),
+    void runProjectLifecycle()
+      .then(() => runProjectProvisioning())
+      .catch(() =>
+        console.error('Project provisioning worker failed; queued work will be retried.')
+      ),
   2000
 )
 projectTimer.unref()

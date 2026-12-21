@@ -68,7 +68,7 @@ services:
       GOTRUE_SMTP_ADMIN_EMAIL: accounts@openstead.local
       GOTRUE_SMTP_SENDER_NAME: Openstead
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
-      GOTRUE_RATE_LIMIT_EMAIL_SENT: 100
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 200
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /verify
       GOTRUE_MAILER_TEMPLATES_RECOVERY: http://host.docker.internal:8083/auth-templates/recovery
       GOTRUE_MAILER_URLPATHS_RECOVERY: /verify

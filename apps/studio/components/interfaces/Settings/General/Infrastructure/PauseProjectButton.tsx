@@ -115,8 +115,8 @@ export const PauseProjectButton = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Pause {entityLabel}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This {entityLabel} will be unavailable while paused. Paused {entityLabel} can be
-              resumed for up to 1 year. After that, backups remain available to download.
+              This {entityLabel} will be unavailable while paused. Your database data remains stored
+              until you delete the {entityLabel}. Resume it when you are ready.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

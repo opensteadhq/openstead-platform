@@ -1,3 +1,4 @@
+import { projectLifecycle } from './project-lifecycle.ts'
 import { projectGateway } from './project-gateway.ts'
 import { projects } from './projects.ts'
 import { webhooks } from './webhooks.ts'
@@ -83,6 +84,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
 })
+app.route('/platform/projects', projectLifecycle)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {
@@ -130,6 +132,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   await membership(c.get('account').id, c.req.param('slug'))
   return c.json({
     entitlements: [
+      {
+        feature: { key: 'project_pausing', type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      },
       {
         feature: { key: 'audit_log_drains', type: 'boolean' },
         hasAccess: true,

@@ -1,0 +1,122 @@
+import { z } from 'zod'
+import { sql } from './database.ts'
+import {
+  docker,
+  removeProjectRuntime,
+  runtimePorts,
+  type RuntimeProject,
+} from './project-runtime.ts'
+export type Action = 'pause' | 'resume' | 'restart' | 'delete'
+export type Job = {
+  id: string
+  project_ref: string
+  action: Action
+  previous_status: string
+  actor_id: string
+}
+export const transitions: Record<
+  Action,
+  { from: string[]; pending: string; done: string; event: string }
+> = {
+  pause: {
+    from: ['ACTIVE_HEALTHY'],
+    pending: 'PAUSING',
+    done: 'INACTIVE',
+    event: 'v1.project.paused',
+  },
+  resume: {
+    from: ['INACTIVE', 'RESTORE_FAILED'],
+    pending: 'RESTORING',
+    done: 'ACTIVE_HEALTHY',
+    event: 'v1.project.restored',
+  },
+  restart: {
+    from: ['ACTIVE_HEALTHY', 'ACTIVE_UNHEALTHY'],
+    pending: 'RESTARTING',
+    done: 'ACTIVE_HEALTHY',
+    event: 'v1.project.restarted',
+  },
+  delete: {
+    from: [
+      'ACTIVE_HEALTHY',
+      'ACTIVE_UNHEALTHY',
+      'INACTIVE',
+      'INIT_FAILED',
+      'RESTORE_FAILED',
+      'PAUSE_FAILED',
+    ],
+    pending: 'GOING_DOWN',
+    done: 'REMOVED',
+    event: 'v1.project.removed',
+  },
+}
+let running = false
+export async function runProjectLifecycle() {
+  if (running) return
+  running = true
+  const reserved = await sql.reserve()
+  let ownsLock = false
+  try {
+    const [{ locked }] = await reserved`select pg_try_advisory_lock(714015) as locked`
+    if (!locked) return
+    ownsLock = true
+    const [job] = await sql<
+      Job[]
+    >`select * from openstead.project_lifecycle_jobs where status='pending' order by created_at limit 1`
+    if (!job) return
+    const [p] = await sql<
+      RuntimeProject[]
+    >`select * from openstead.projects where ref=${job.project_ref}`
+    try {
+      const base =
+        'openstead-project-' +
+        z
+          .string()
+          .regex(/^[a-f0-9]{20}$/)
+          .parse(job.project_ref)
+      if (job.action === 'delete') await removeProjectRuntime(job.project_ref)
+      else if (job.action === 'pause')
+        await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
+      else {
+        if (job.action === 'restart')
+          await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
+        await docker(['start', base + '-db', base + '-rest'])
+        const ports = await runtimePorts(p.ref)
+        await sql`update openstead.projects set db_port=${ports.dbPort},rest_port=${ports.restPort} where ref=${p.ref}`
+        let healthy = false
+        for (let i = 0; i < 40 && !healthy; i++) {
+          try {
+            healthy = (
+              await fetch(`http://127.0.0.1:${ports.restPort}/`, {
+                signal: AbortSignal.timeout(1000),
+              })
+            ).ok
+          } catch {}
+          if (!healthy) await new Promise((resolve) => setTimeout(resolve, 500))
+        }
+        if (!healthy) throw Error('ReadinessDeadline')
+      }
+      await sql.begin(async (tx) => {
+        const status = transitions[job.action].done
+        await tx`update openstead.projects set status=${status},paused_at=${job.action === 'pause' ? new Date() : null},updated_at=now(),provisioning_step=${status},initialization_error=null where ref=${p.ref}`
+        if (job.action === 'delete') {
+          await tx`update openstead.projects set runtime_secrets=null,db_port=null,rest_port=null where ref=${p.ref}`
+          await tx`update openstead.webhook_endpoints set enabled=false where project_ref=${p.ref}`
+          await tx`delete from openstead.webhook_deliveries where status<>'success' and endpoint_id in (select id from openstead.webhook_endpoints where project_ref=${p.ref})`
+        }
+        await tx`update openstead.project_lifecycle_jobs set status='succeeded',finished_at=now() where id=${job.id}`
+        await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${job.actor_id},${p.organization_id},${'project.' + job.action + '_completed'},${tx.json({ project_ref: p.ref })})`
+        await tx`insert into openstead.webhook_events(id,source_key,organization_id,project_ref,type,payload) values(gen_random_uuid(),${'lifecycle:' + job.id},${p.organization_id},${p.ref},${transitions[job.action].event},${tx.json({ project_ref: p.ref, status })}) on conflict(source_key) do nothing`
+      })
+    } catch {
+      await sql.begin(async (tx) => {
+        await tx`update openstead.projects set status=${job.action === 'resume' ? 'RESTORE_FAILED' : job.action === 'pause' ? 'PAUSE_FAILED' : 'ACTIVE_UNHEALTHY'},initialization_error='The project operation failed. Retry from project settings.',updated_at=now() where ref=${job.project_ref}`
+        await tx`update openstead.project_lifecycle_jobs set status='failed',finished_at=now() where id=${job.id}`
+      })
+    }
+  } finally {
+    if (ownsLock) await reserved`select pg_advisory_unlock(714015)`
+    reserved.release()
+    running = false
+  }
+}
