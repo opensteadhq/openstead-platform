@@ -2911,3 +2911,116 @@ test('F017 API configuration applies, enforces access, recovers drift and preser
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F018 infrastructure topology and retained metrics reflect the scoped runtime and fail honestly', async (t) => {
+  const { runtimeSettings, removeProjectRuntime, docker } =
+    await import('../src/project-runtime.ts')
+  const { sampleProjectMetrics } = await import('../src/project-metrics.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development runtime is not configured')
+    return
+  }
+  const owner = await createAccount('f018-owner'),
+    outsider = await createAccount('f018-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-infrastructure',
+      tier: 'tier_free',
+    })
+  ).json()
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F018 Infrastructure',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F018-Database-Strong-42!',
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json()
+  try {
+    let p: any
+    for (let i = 0; i < 120; i++) {
+      ;[p] = await sql`select * from openstead.projects where ref=${ref}`
+      if (p.status === 'ACTIVE_HEALTHY') break
+      if (p.status === 'INIT_FAILED') throw Error('Initialization failed')
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    assert.equal(p.status, 'ACTIVE_HEALTHY')
+    const topology = await (
+      await request('/projects/' + ref + '/databases', owner.access_token)
+    ).json()
+    assert.equal(topology.length, 1)
+    assert.equal(topology[0].identifier, ref)
+    assert.equal(topology[0].region, 'local')
+    assert.equal(topology[0].cloud_provider, 'OPENSTEAD')
+    assert.deepEqual(
+      await (await request('/projects/' + ref + '/load-balancers', owner.access_token)).json(),
+      []
+    )
+    const endpoint = '/projects/' + ref + '/infra-monitoring'
+    assert.equal((await request(endpoint, outsider.access_token)).status, 404)
+    const current = await request(endpoint, owner.access_token)
+    assert.equal(current.status, 200, await current.clone().text())
+    const metrics = await current.json()
+    assert.ok(metrics.series.max_cpu_usage.total >= 0)
+    assert.ok(metrics.series.ram_usage.total >= 0)
+    assert.ok(metrics.series.pg_database_size.total > 0)
+    assert.ok(metrics.series.pg_stat_database_num_backends.total >= 1)
+    assert.equal(
+      metrics.series.disk_fs_size,
+      undefined,
+      'host filesystem capacity is not represented as project disk capacity'
+    )
+    const [sample] =
+      await sql`select * from openstead.project_resource_metrics where project_ref=${ref} order by sampled_at desc limit 1`
+    assert.equal(Number(sample.database_bytes), metrics.series.pg_database_size.total)
+    await sampleProjectMetrics(p)
+    const [count] =
+      await sql`select count(*)::int as count from openstead.project_resource_metrics where project_ref=${ref}`
+    assert.equal(count.count, 1, 'concurrent chart requests reuse a recent sample')
+    await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections) values(${ref},now()-interval '2 hours',12,34,1234,3)`
+    const history = await request(
+      endpoint +
+        '?startDate=' +
+        encodeURIComponent(new Date(Date.now() - 3 * 3600000).toISOString()) +
+        '&endDate=' +
+        encodeURIComponent(new Date(Date.now() + 1000).toISOString()) +
+        '&interval=1h&attributes=max_cpu_usage&attributes=ram_usage&attributes=disk_fs_size',
+      owner.access_token
+    )
+    assert.equal(history.status, 200)
+    const historical = await history.json()
+    assert.ok(historical.data.length >= 2)
+    assert.equal(
+      historical.errors.disk_fs_size.message,
+      'This runtime does not expose this metric.'
+    )
+    assert.equal(historical.series.pg_database_size, undefined)
+    assert.equal(
+      (await request(endpoint + '?databaseIdentifier=another-project', owner.access_token)).status,
+      404
+    )
+    assert.equal((await request(endpoint + '?interval=invalid', owner.access_token)).status, 400)
+    assert.equal(
+      (await request(endpoint + '?startDate=2020-01-01&endDate=2021-01-01', owner.access_token))
+        .status,
+      400
+    )
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(endpoint, owner.access_token)).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    await sql`update openstead.projects set status='INACTIVE' where ref=${ref}`
+    assert.equal((await request(endpoint, owner.access_token)).status, 409)
+    await sql`update openstead.projects set status='ACTIVE_HEALTHY' where ref=${ref}`
+    await sql`delete from openstead.project_resource_metrics where project_ref=${ref}`
+    await docker(['stop', 'openstead-project-' + ref + '-db'])
+    assert.equal(
+      (await request(endpoint, owner.access_token)).status,
+      503,
+      'unavailable runtime returns an error instead of zero metrics'
+    )
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

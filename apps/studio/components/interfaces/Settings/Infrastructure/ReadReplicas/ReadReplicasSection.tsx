@@ -2,6 +2,7 @@ import { Database } from 'icons'
 import { PlusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Card, CardContent, Table, TableBody, TableHead, TableHeader, TableRow } from 'ui'
+import { Admonition } from 'ui-patterns/Admonition'
 import { EmptyStatePresentational } from 'ui-patterns/EmptyStatePresentational'
 import {
   PageSection,
@@ -36,6 +37,7 @@ const { useQueryState } = createQueryHooks('/project/$ref/settings/infrastructur
 
 export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionProps) => {
   const projectRef = useProjectRef()
+  const canCreateReplicas = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
   const isHighAvailability = useIsHighAvailability()
 
   const { infrastructureReadReplicas } = useIsFeatureEnabled(['infrastructure:read_replicas'])
@@ -93,7 +95,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
 
           <PageSectionAside>
             <DocsButton href={`${DOCS_URL}/guides/platform/read-replicas`} />
-            {!isHighAvailability && (
+            {!isHighAvailability && canCreateReplicas && (
               <Button
                 type="button"
                 variant="primary"
@@ -148,7 +150,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
               title="No read replicas"
               description="All reads and writes currently go to the primary."
             >
-              {!isHighAvailability && (
+              {!isHighAvailability && canCreateReplicas && (
                 <Button type="button" icon={<PlusIcon />} onClick={() => setAddReplica(true)}>
                   Add read replica
                 </Button>
@@ -158,12 +160,21 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
         </PageSectionContent>
       </PageSection>
 
-      <AddReadReplicaDialog
-        open={isAddReplicaOpen}
-        onOpenChange={setAddReplica}
-        onSuccess={() => setStatusRefetchInterval(5000)}
-        onRecommendCompute={onRecommendCompute}
-      />
+      {!canCreateReplicas && (
+        <Admonition
+          type="default"
+          title="Replica creation is not configured"
+          description="The configured topology contains a primary database and no replica or load balancer."
+        />
+      )}
+      {canCreateReplicas && (
+        <AddReadReplicaDialog
+          open={isAddReplicaOpen}
+          onOpenChange={setAddReplica}
+          onSuccess={() => setStatusRefetchInterval(5000)}
+          onRecommendCompute={onRecommendCompute}
+        />
+      )}
     </>
   )
 }

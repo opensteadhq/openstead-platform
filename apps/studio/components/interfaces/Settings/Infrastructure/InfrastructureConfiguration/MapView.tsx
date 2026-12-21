@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
   ScrollArea,
 } from 'ui'
+import { Admonition } from 'ui-patterns/Admonition'
 import { TimestampInfo } from 'ui-patterns/TimestampInfo'
 
 import { AVAILABLE_REPLICA_REGIONS } from './InstanceConfiguration.constants'
@@ -65,8 +66,8 @@ const MapView = () => {
   const [[primary], replicas] = partition(databases, (db) => db.identifier === ref)
 
   const primaryCoordinates = AVAILABLE_REPLICA_REGIONS.find((region) =>
-    primary.region.includes(region.region)
-  )?.coordinates ?? [0, 0]
+    primary?.region.includes(region.region)
+  )?.coordinates
   const uniqueRegionsByReplicas = uniqBy(replicas, (r) => {
     return AVAILABLE_REPLICA_REGIONS.find((region) => r.region.includes(region.region))?.key
   })
@@ -92,6 +93,17 @@ const MapView = () => {
   }, [])
   const onMoveStart = useCallback(() => setIsPanning(true), [])
   const onMoveEnd = useCallback(() => setIsPanning(false), [])
+
+  if (!primaryCoordinates)
+    return (
+      <div className="h-full flex items-center justify-center p-6">
+        <Admonition
+          type="default"
+          title="Geographic placement unavailable"
+          description="This runtime has no configured geographic location. Use the diagram to view its actual database topology."
+        />
+      </div>
+    )
 
   return (
     <div className="bg-studio h-full relative cursor-grab active:cursor-grabbing">

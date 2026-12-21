@@ -3,7 +3,7 @@ import { useParams } from 'common'
 import { partition } from 'lodash'
 import { Globe2Icon, Loader2Icon, NetworkIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Button, FloatingPlate, Tooltip, TooltipContent, TooltipTrigger } from 'ui'
+import { Button, cn, FloatingPlate, Tooltip, TooltipContent, TooltipTrigger } from 'ui'
 
 import { DiagramFlow } from './DiagramFlow'
 import { SmoothstepEdge } from './Edge'
@@ -40,6 +40,7 @@ const InstanceConfigurationUI = () => {
   const { data: project, isPending: isLoadingProject } = useSelectedProjectQuery()
 
   const isAws = useIsAwsCloudProvider()
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const { infrastructureReadReplicas } = useIsFeatureEnabled(['infrastructure:read_replicas'])
 
   const [view, setView] = useState<'flow' | 'map'>('flow')
@@ -49,6 +50,9 @@ const InstanceConfigurationUI = () => {
     data: loadBalancers,
     refetch: refetchLoadBalancers,
     isSuccess: isSuccessLoadBalancers,
+    isPending: isLoadingLoadBalancers,
+    isError: isLoadBalancersError,
+    error: loadBalancersError,
   } = useLoadBalancersQuery({ projectRef })
   const {
     data,
@@ -132,11 +136,12 @@ const InstanceConfigurationUI = () => {
   return (
     <div className="nowheel h-full">
       <div
-        className={`h-full w-full relative ${
-          isSuccessReplicas && !isLoadingProject ? '' : 'flex items-center justify-center px-28'
-        }`}
+        className={cn(
+          'h-full w-full relative',
+          !(isSuccessReplicas && !isLoadingProject) && 'flex items-center justify-center px-28'
+        )}
       >
-        {(isLoading || isLoadingProject) && (
+        {(isLoading || isLoadingProject || isLoadingLoadBalancers) && (
           <div role="status">
             <span className="sr-only">Loading infrastructure...</span>
             <Loader2Icon
@@ -145,12 +150,15 @@ const InstanceConfigurationUI = () => {
             />
           </div>
         )}
+        {isLoadBalancersError && (
+          <AlertError error={loadBalancersError} subject="Failed to retrieve routing" />
+        )}
         {isError && <AlertError error={error} subject="Failed to retrieve replicas" />}
-        {isSuccessReplicas && !isLoadingProject && (
+        {isSuccessReplicas && isSuccessLoadBalancers && !isLoadingProject && (
           <>
             {infrastructureReadReplicas && (
               <FloatingPlate className="z-10 absolute top-4 right-4 items-center justify-center gap-x-2">
-                {isAws && (
+                {(isAws || isOpenstead) && (
                   <div className="flex items-center justify-center">
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -184,7 +192,11 @@ const InstanceConfigurationUI = () => {
                           aria-describedby={undefined}
                         />
                       </TooltipTrigger>
-                      <TooltipContent side="bottom">Show infrastructure on the map</TooltipContent>
+                      <TooltipContent side="bottom">
+                        {isOpenstead && project?.region === 'local'
+                          ? 'This runtime has no geographic placement. Map view is unavailable.'
+                          : 'Show infrastructure on the map'}
+                      </TooltipContent>
                     </Tooltip>
                   </div>
                 )}

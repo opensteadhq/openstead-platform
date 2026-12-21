@@ -99,7 +99,9 @@ const getUsageCardClassName = (status: UsageMetricStatus) =>
 
 export const ComputeAndDiskUsageCharts = ({ className }: { className?: string }) => {
   const { ref: projectRef } = useParams()
-  const { isBurstable: supportsBurstableIO } = useProjectDiskLimits()
+  const { isBurstable } = useProjectDiskLimits()
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const supportsBurstableIO = isBurstable && !isOpenstead
 
   // Anchor query key dates to mount time; fetch uses a rolling 7-day window on each refetch.
   const { startDate, endDate } = useMemo(getRollingWindow, [])
@@ -153,6 +155,10 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
     status: diskUsageStatus,
   } = useMemo(() => getDiskUsageSummary(diskChartData), [diskChartData])
 
+  const databaseBytes =
+    usageData && 'series' in usageData ? usageData.series.pg_database_size?.total : undefined
+  const displayedDatabaseBytes = latestDiskDataPoint?.databaseBytes ?? databaseBytes
+  const isDiskUnavailable = usageData && 'errors' in usageData && !!usageData.errors?.disk_fs_size
   const isComputeEmpty = computeChartData.length === 0
   const isDiskEmpty = diskChartData.length === 0
 
@@ -259,9 +265,9 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
                 <ChartMetric
                   label="Database"
                   value={
-                    latestDiskDataPoint === undefined
+                    displayedDatabaseBytes === undefined
                       ? '—'
-                      : formatBytes(latestDiskDataPoint.databaseBytes, 1)
+                      : formatBytes(displayedDatabaseBytes, 1)
                   }
                   align="end"
                 />
@@ -301,7 +307,11 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
                   className="h-48 border-x-0 border-b-0"
                   icon={<DatabaseIcon size={16} />}
                   title="No disk data"
-                  description="Disk metrics may take a few minutes to appear."
+                  description={
+                    isDiskUnavailable
+                      ? 'Disk capacity and filesystem metrics are unavailable for this runtime.'
+                      : 'Disk metrics may take a few minutes to appear.'
+                  }
                 />
               }
             >

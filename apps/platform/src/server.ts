@@ -1,3 +1,4 @@
+import { collectProjectMetrics } from './project-metrics.ts'
 import { reconcileApiConfigs } from './project-api-config.ts'
 import { runProjectLifecycle } from './project-lifecycle-jobs.ts'
 import { runProjectProvisioning } from './project-runtime.ts'
@@ -39,6 +40,19 @@ const configTimer = setInterval(
   15000
 )
 configTimer.unref()
+let metricsRunning = false
+const metricsTimer = setInterval(async () => {
+  if (metricsRunning) return
+  metricsRunning = true
+  try {
+    await collectProjectMetrics()
+  } catch {
+    console.error('Project metrics collection failed.')
+  } finally {
+    metricsRunning = false
+  }
+}, 30000)
+metricsTimer.unref()
 let drainsRunning = false
 const projectTimer = setInterval(
   () =>
@@ -67,6 +81,7 @@ async function shutdown() {
   clearInterval(drainTimer)
   clearInterval(projectTimer)
   clearInterval(configTimer)
+  clearInterval(metricsTimer)
   clearInterval(maintenanceTimer)
   server.close()
   await sql.end()

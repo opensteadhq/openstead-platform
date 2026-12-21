@@ -36,7 +36,9 @@ function InfrastructureSettings() {
           <PageHeaderSummary>
             <PageHeaderTitle>Infrastructure</PageHeaderTitle>
             <PageHeaderDescription>
-              Configure compute, disk, and read replicas for your project.
+              {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+                ? 'View database topology, routing, and resource usage for your project.'
+                : 'Configure compute, disk, and read replicas for your project.'}
             </PageHeaderDescription>
           </PageHeaderSummary>
         </PageHeaderMeta>

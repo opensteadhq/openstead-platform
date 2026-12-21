@@ -1,3 +1,4 @@
+import { getProjectMetrics } from './project-metrics.ts'
 import { executeSettingsQuery } from './project-settings-query.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -6,7 +7,7 @@ import { z } from 'zod'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
-import { docker, openRuntimeSecrets } from './project-runtime.ts'
+import { openRuntimeSecrets } from './project-runtime.ts'
 export const projectOverview = new Hono<Env>()
 projectOverview.get('/platform/projects/:ref/load-balancers', authenticate, async (c) => {
   await projectAccess(c.get('account').id, c.req.param('ref'))
@@ -55,50 +56,7 @@ projectOverview.get(
     })
   }
 )
-projectOverview.get('/platform/projects/:ref/infra-monitoring', authenticate, async (c) => {
-  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  if (p.status !== 'ACTIVE_HEALTHY')
-    throw new HTTPException(409, { message: 'Resume the project to read metrics.' })
-  const name =
-    'openstead-project-' +
-    z
-      .string()
-      .regex(/^[a-f0-9]{20}$/)
-      .parse(p.ref) +
-    '-db'
-  const snapshot = z
-    .object({ CPUPerc: z.string(), MemPerc: z.string() })
-    .parse(JSON.parse(await docker(['stats', '--no-stream', '--format', '{{json .}}', name])))
-  const values = {
-    avg_cpu_usage: parseFloat(snapshot.CPUPerc),
-    ram_usage: parseFloat(snapshot.MemPerc),
-  }
-  if (!Object.values(values).every(Number.isFinite))
-    throw new HTTPException(503, { message: 'Runtime metrics are unavailable. Retry shortly.' })
-  return c.json({
-    data: [
-      {
-        period_start: new Date().toISOString(),
-        values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)])),
-      },
-    ],
-    series: Object.fromEntries(
-      Object.entries(values).map(([k, v]) => [
-        k,
-        { yAxisLimit: 100, format: 'percent', total: v, totalAverage: v },
-      ])
-    ),
-    errors: {
-      disk_fs_used_system: { message: 'Disk telemetry is not configured.' },
-      disk_fs_used_wal: { message: 'Disk telemetry is not configured.' },
-      pg_database_size: { message: 'Disk telemetry is not configured.' },
-      disk_fs_size: { message: 'Disk telemetry is not configured.' },
-      pg_stat_database_num_backends: {
-        message: 'Historical connection telemetry is not configured.',
-      },
-    },
-  })
-})
+projectOverview.get('/platform/projects/:ref/infra-monitoring', authenticate, getProjectMetrics)
 projectOverview.post('/platform/pg-meta/:ref/query', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
   if (p.mfa_enforced && !c.get('mfaVerified'))

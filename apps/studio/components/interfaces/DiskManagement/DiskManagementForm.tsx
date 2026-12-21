@@ -6,6 +6,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { CloudProvider } from 'shared-data'
 import { toast } from 'sonner'
 import { Button, cn, Form } from 'ui'
+import { Admonition } from 'ui-patterns/Admonition'
 import { PageContainer } from 'ui-patterns/PageContainer'
 import {
   PageSection,
@@ -67,7 +68,39 @@ import {
 } from '@/hooks/misc/useSelectedProject'
 import { GB, PROJECT_STATUS } from '@/lib/constants'
 
-export function DiskManagementForm({
+export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManagementForm>[0] = {}) {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true')
+    return <ConfiguredDiskManagementForm {...props} />
+  return (
+    <PageContainer size="default" className="pb-16">
+      <PageSection>
+        <PageSectionContent>
+          {props.overviewExtra}
+          <ComputeAndDiskUsageCharts
+            className={cn(props.overviewExtra && 'mt-6', props.chartsClassName)}
+          />
+        </PageSectionContent>
+      </PageSection>
+      {props.beforeScaling}
+      <PageSection>
+        <PageSectionMeta>
+          <PageSectionSummary>
+            <PageSectionTitle>Scaling</PageSectionTitle>
+          </PageSectionSummary>
+        </PageSectionMeta>
+        <PageSectionContent>
+          <Admonition
+            type="default"
+            title="Scaling is not configured"
+            description="Compute and disk resizing are not available for this runtime. These controls do not change the current runtime."
+          />
+        </PageSectionContent>
+      </PageSection>
+    </PageContainer>
+  )
+}
+
+function ConfiguredDiskManagementForm({
   chartsClassName,
   overviewExtra,
   beforeScaling,
