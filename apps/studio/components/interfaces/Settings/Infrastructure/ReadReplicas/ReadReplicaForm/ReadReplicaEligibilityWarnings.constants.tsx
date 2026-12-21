@@ -203,23 +203,24 @@ export const BLOCKER_CONTENT: Record<
     body: ({ maxNumberOfReplicas, onRecommendCompute }) => (
       <>
         <p>If you'd like to spin up another read replica, please drop an existing replica first.</p>
-        {maxNumberOfReplicas < READ_REPLICAS_MAX_COUNT && (
-          <>
-            <p>
-              Alternatively, you may deploy up to{' '}
-              <span className="text-foreground">{READ_REPLICAS_MAX_COUNT}</span> replicas if your
-              project is on an XL compute or higher.
-            </p>
-            <Button
-              className="mt-2"
-              onClick={() =>
-                onRecommendCompute(RECOMMENDED_COMPUTE_FOR_READ_REPLICAS.unlockMaxReplicas)
-              }
-            >
-              Change to XL compute
-            </Button>
-          </>
-        )}
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
+          maxNumberOfReplicas < READ_REPLICAS_MAX_COUNT && (
+            <>
+              <p>
+                Alternatively, you may deploy up to{' '}
+                <span className="text-foreground">{READ_REPLICAS_MAX_COUNT}</span> replicas if your
+                project is on an XL compute or higher.
+              </p>
+              <Button
+                className="mt-2"
+                onClick={() =>
+                  onRecommendCompute(RECOMMENDED_COMPUTE_FOR_READ_REPLICAS.unlockMaxReplicas)
+                }
+              >
+                Change to XL compute
+              </Button>
+            </>
+          )}
       </>
     ),
   },

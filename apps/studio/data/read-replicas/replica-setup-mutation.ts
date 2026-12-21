@@ -7,6 +7,7 @@ import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
 export type Region =
+  | 'local'
   | 'us-east-1'
   | 'us-west-1'
   | 'us-west-2'

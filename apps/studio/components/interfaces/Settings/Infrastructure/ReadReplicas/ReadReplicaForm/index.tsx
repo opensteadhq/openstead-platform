@@ -21,6 +21,7 @@ import { useGetReplicaCost } from './useGetReplicaCost'
 import { AVAILABLE_REPLICA_REGIONS } from '@/components/interfaces/Settings/Infrastructure/InfrastructureConfiguration/InstanceConfiguration.constants'
 import type { RecommendedComputeForReadReplicas } from '@/components/interfaces/Settings/Infrastructure/ReadReplicas/recommendCompute'
 import { RegionFlag } from '@/components/ui/RegionFlag'
+import { useReplicaCapabilitiesQuery } from '@/data/read-replicas/replica-capabilities-query'
 import { Region, useReadReplicaSetUpMutation } from '@/data/read-replicas/replica-setup-mutation'
 import { AWS_REGIONS_DEFAULT } from '@/lib/constants'
 
@@ -38,6 +39,8 @@ export const ReadReplicaForm = ({
   onRecommendCompute,
 }: ReadReplicaFormProps) => {
   const { ref: projectRef } = useParams()
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { data: capabilities } = useReplicaCapabilitiesQuery({ projectRef })
   const eligibility = useCheckEligibilityDeployReplica()
   const replicaCost = useGetReplicaCost()
 
@@ -46,19 +49,25 @@ export const ReadReplicaForm = ({
   ) ?? ['SOUTHEAST_ASIA']
   const { can: canDeployReplica } = eligibility
 
-  const [selectedRegion, setSelectedRegion] = useState<string>(defaultRegion)
+  const [selectedRegion, setSelectedRegion] = useState<string>(
+    isOpenstead ? 'local' : defaultRegion
+  )
 
   const { mutate: setUpReplica, isPending: isSettingUp } = useReadReplicaSetUpMutation({
     onSuccess: () => {
-      const region = AVAILABLE_REPLICA_REGIONS.find((r) => r.key === selectedRegion)?.name
+      const region =
+        selectedRegion === 'local'
+          ? 'Openstead development runtime'
+          : AVAILABLE_REPLICA_REGIONS.find((r) => r.key === selectedRegion)?.name
       toast.success(`Spinning up new replica in ${region ?? 'Unknown'}...`)
       onSuccess?.()
       onClose()
     },
   })
 
-  const availableRegions =
-    process.env.NEXT_PUBLIC_ENVIRONMENT === 'staging'
+  const availableRegions = isOpenstead
+    ? (capabilities?.regions ?? []).map((r) => ({ key: r.id, name: r.name, region: r.id }))
+    : process.env.NEXT_PUBLIC_ENVIRONMENT === 'staging'
       ? AVAILABLE_REPLICA_REGIONS.filter((x) =>
           ['SOUTHEAST_ASIA', 'CENTRAL_EU', 'EAST_US'].includes(x.key)
         )
@@ -68,7 +77,10 @@ export const ReadReplicaForm = ({
   const onSubmit = async () => {
     if (!projectRef) return console.error('Project is required')
 
-    const regionKey = AWS_REGIONS[selectedRegion as AWS_REGIONS_KEYS]?.code
+    const regionKey =
+      isOpenstead && capabilities?.regions.some((r) => r.id === selectedRegion)
+        ? selectedRegion
+        : AWS_REGIONS[selectedRegion as AWS_REGIONS_KEYS]?.code
     if (!regionKey) return toast.error('Unable to deploy replica: Unsupported region selected')
 
     setUpReplica({ projectRef, region: regionKey as Region })
@@ -95,7 +107,7 @@ export const ReadReplicaForm = ({
           <Select
             value={selectedRegion}
             onValueChange={setSelectedRegion}
-            disabled={!canDeployReplica}
+            disabled={!canDeployReplica || isSettingUp}
           >
             <SelectTrigger>
               <SelectValue placeholder="Select a region">
@@ -142,7 +154,7 @@ export const ReadReplicaForm = ({
         </Button>
         <Button
           variant="primary"
-          disabled={!canDeployReplica}
+          disabled={!canDeployReplica || isSettingUp}
           loading={isSettingUp}
           onClick={onSubmit}
         >

@@ -47,6 +47,8 @@ export const getStatusLabel = ({
   }
 
   switch (status) {
+    case REPLICA_STATUS.INACTIVE:
+      return 'Paused'
     case REPLICA_STATUS.GOING_DOWN:
       return 'Going down'
     case REPLICA_STATUS.RESTARTING:

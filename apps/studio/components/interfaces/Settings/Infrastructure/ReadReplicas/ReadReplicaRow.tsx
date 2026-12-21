@@ -58,7 +58,10 @@ export const ReadReplicaRow = ({ replica, onUpdateReplica }: ReadReplicaRow) => 
       projectRef: ref,
       connectionString: replica.connectionString,
     },
-    { enabled: status === REPLICA_STATUS.ACTIVE_HEALTHY }
+    {
+      enabled: status === REPLICA_STATUS.ACTIVE_HEALTHY,
+      refetchInterval: (query) => (query.state.error ? false : 5000),
+    }
   )
 
   const [showConfirmRestart, setShowConfirmRestart] = useState(false)
@@ -94,9 +97,11 @@ export const ReadReplicaRow = ({ replica, onUpdateReplica }: ReadReplicaRow) => 
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <p className="text-foreground-lighter w-fit">{regionMeta?.displayName}</p>
+              <p className="text-foreground-lighter w-fit">
+                {region === 'local' ? 'Openstead development runtime' : regionMeta?.displayName}
+              </p>
             </TooltipTrigger>
-            <TooltipContent side="right">{regionMeta?.code}</TooltipContent>
+            <TooltipContent side="right">{regionMeta?.code ?? region}</TooltipContent>
           </Tooltip>
         </TableCell>
 
@@ -118,7 +123,7 @@ export const ReadReplicaRow = ({ replica, onUpdateReplica }: ReadReplicaRow) => 
         </TableCell>
 
         <TableCell>
-          {isErrorLag || status !== REPLICA_STATUS.ACTIVE_HEALTHY ? (
+          {isErrorLag || lagDuration === null || status !== REPLICA_STATUS.ACTIVE_HEALTHY ? (
             <MinusIcon size={18} className="text-foreground-lighter" />
           ) : isLoadingLag ? (
             <ShimmeringLoader />
@@ -144,7 +149,13 @@ export const ReadReplicaRow = ({ replica, onUpdateReplica }: ReadReplicaRow) => 
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="gap-x-2"
-                  disabled={status !== 'ACTIVE_HEALTHY'}
+                  disabled={
+                    status !== 'ACTIVE_HEALTHY' &&
+                    !(
+                      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+                      status === 'ACTIVE_UNHEALTHY'
+                    )
+                  }
                   onClick={() => setShowConfirmRestart(true)}
                 >
                   <RotateCcwIcon size={14} />

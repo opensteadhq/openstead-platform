@@ -1,3 +1,4 @@
+import { growReplicaDisks } from './project-replica-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -111,6 +112,10 @@ projectDisk.post('/platform/projects/:ref/disk', async (c) => {
       if (pending.target_size === target) return pending
       throw new HTTPException(409, { message: 'A disk resize is already running.' })
     }
+    const [replicaOperation] =
+      await tx`select 1 from openstead.project_replicas where project_ref=${p.ref} and operation is not null limit 1`
+    if (replicaOperation)
+      throw new HTTPException(409, { message: 'Wait for the replica operation to finish.' })
     if (current.status !== 'ACTIVE_HEALTHY')
       throw new HTTPException(409, {
         message: 'Resume the project and wait for other operations before resizing.',
@@ -140,6 +145,7 @@ export async function runDiskResizing() {
     if (!job) return
     try {
       await growProjectDisk(job.project_ref, job.target_size)
+      await growReplicaDisks(job.project_ref, job.target_size)
       await sql.begin(async (tx) => {
         await tx`update openstead.project_disks set size_gb=${job.target_size},last_modified_at=now() where project_ref=${job.project_ref}`
         await tx`update openstead.project_disk_jobs set status='succeeded',finished_at=now(),error=null where id=${job.id}`

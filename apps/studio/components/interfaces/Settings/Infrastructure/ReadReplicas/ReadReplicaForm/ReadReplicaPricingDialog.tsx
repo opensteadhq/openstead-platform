@@ -30,7 +30,8 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
   const { data: project } = useSelectedProjectQuery()
   const { isLoading, isError, retry, totalCost, compute, disk, iops, throughput } = replicaCost
 
-  const isNewDiskManagementUI = project?.cloud_provider === 'AWS'
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const isNewDiskManagementUI = project?.cloud_provider === 'AWS' || isOpenstead
 
   let title = `Estimated additional cost of ${totalCost}/month`
   if (isLoading) title = 'Estimated additional cost'
@@ -71,8 +72,9 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
           {isNewDiskManagementUI ? (
             <>
               <p className="mb-3 text-sm text-foreground-light">
-                The replica matches your primary compute and includes 25% additional disk capacity
-                for WAL files.
+                {isOpenstead
+                  ? 'The replica uses the same compute and disk allocation as its primary. Local testing costs $0; no payment is collected.'
+                  : 'The replica matches your primary compute and includes 25% additional disk capacity for WAL files.'}
               </p>
               <Card>
                 <Table>
@@ -98,14 +100,16 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
                         {disk.cost}
                       </TableCell>
                     </TableRow>
-                    <TableRow>
-                      <TableCell>IOPS</TableCell>
-                      <TableCell className="text-foreground-lighter">{iops.label}</TableCell>
-                      <TableCell className="text-right font-mono" translate="no">
-                        {iops.cost}
-                      </TableCell>
-                    </TableRow>
-                    {disk.type === 'gp3' && (
+                    {!isOpenstead && (
+                      <TableRow>
+                        <TableCell>IOPS</TableCell>
+                        <TableCell className="text-foreground-lighter">{iops.label}</TableCell>
+                        <TableCell className="text-right font-mono" translate="no">
+                          {iops.cost}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {disk.type === 'gp3' && !isOpenstead && (
                       <TableRow>
                         <TableCell>Throughput</TableCell>
                         <TableCell className="text-foreground-lighter">
@@ -141,7 +145,7 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
               .
             </p>
           )}
-          <TaxDisclaimer className="mt-3 text-sm text-foreground-light" />
+          {!isOpenstead && <TaxDisclaimer className="mt-3 text-sm text-foreground-light" />}
         </DialogSection>
       </DialogContent>
     </Dialog>

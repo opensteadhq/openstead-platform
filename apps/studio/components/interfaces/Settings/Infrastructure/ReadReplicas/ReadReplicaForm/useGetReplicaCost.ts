@@ -52,9 +52,11 @@ export const useGetReplicaCost = () => {
 
   // @ts-ignore API types issue
   const { size_gb, type, throughput_mbps, iops } = diskConfiguration?.attributes ?? {}
-  const readReplicaDiskSizes = (size_gb ?? 0) * 1.25
-  const additionalCostDiskSize =
-    readReplicaDiskSizes * (DISK_PRICING[type as DiskType]?.storage ?? 0)
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const readReplicaDiskSizes = (size_gb ?? 0) * (isOpenstead ? 1 : 1.25)
+  const additionalCostDiskSize = isOpenstead
+    ? 0
+    : readReplicaDiskSizes * (DISK_PRICING[type as DiskType]?.storage ?? 0)
   const additionalCostIOPS = calculateIOPSPrice({
     oldStorageType: type as DiskType,
     newStorageType: type as DiskType,
@@ -93,7 +95,9 @@ export const useGetReplicaCost = () => {
       type,
       label:
         size_gb !== undefined && size_gb !== null && type !== undefined && type !== null
-          ? `${(size_gb * 1.25).toLocaleString()} GB (${type})`
+          ? isOpenstead
+            ? `${size_gb} GB (local test disk)`
+            : `${(size_gb * 1.25).toLocaleString()} GB (${type})`
           : undefined,
       cost: formatCurrency(additionalCostDiskSize),
     },

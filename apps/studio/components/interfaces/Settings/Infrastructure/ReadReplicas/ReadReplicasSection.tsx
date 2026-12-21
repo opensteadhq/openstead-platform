@@ -2,7 +2,6 @@ import { Database } from 'icons'
 import { PlusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Card, CardContent, Table, TableBody, TableHead, TableHeader, TableRow } from 'ui'
-import { Admonition } from 'ui-patterns/Admonition'
 import { EmptyStatePresentational } from 'ui-patterns/EmptyStatePresentational'
 import {
   PageSection,
@@ -37,7 +36,7 @@ const { useQueryState } = createQueryHooks('/project/$ref/settings/infrastructur
 
 export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionProps) => {
   const projectRef = useProjectRef()
-  const canCreateReplicas = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
+  const canCreateReplicas = true
   const isHighAvailability = useIsHighAvailability()
 
   const { infrastructureReadReplicas } = useIsFeatureEnabled(['infrastructure:read_replicas'])
@@ -59,7 +58,14 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
     { projectRef },
     {
       enabled: infrastructureReadReplicas,
-      refetchInterval: infrastructureReadReplicas ? statusRefetchInterval : false,
+      refetchInterval: (query) =>
+        query.state.error
+          ? false
+          : process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+            ? 5000
+            : infrastructureReadReplicas
+              ? statusRefetchInterval
+              : false,
     }
   )
 
@@ -160,13 +166,6 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
         </PageSectionContent>
       </PageSection>
 
-      {!canCreateReplicas && (
-        <Admonition
-          type="default"
-          title="Replica creation is not configured"
-          description="The configured topology contains a primary database and no replica or load balancer."
-        />
-      )}
       {canCreateReplicas && (
         <AddReadReplicaDialog
           open={isAddReplicaOpen}

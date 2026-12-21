@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { LOCAL_STORAGE_KEYS, useFeatureFlags, useFlag, useParams } from 'common'
+import { z } from 'zod'
 
 import { replicaKeys } from './keys'
 import { DashboardPreference } from '@/components/interfaces/Settings/General/DashboardPreferences'
-import type { components } from '@/data/api'
+import type { OpensteadDatabase } from '@/data/api'
 import { get, handleError } from '@/data/fetchers'
 import { useLocalStorageQuery } from '@/hooks/misc/useLocalStorage'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
@@ -33,7 +34,7 @@ export type ReadReplicasVariables = {
   projectRef?: string
 }
 
-export type Database = components['schemas']['DatabaseDetailResponse_Output']
+export type Database = OpensteadDatabase
 
 export async function getReadReplicas(
   { projectRef }: ReadReplicasVariables,
@@ -49,7 +50,13 @@ export async function getReadReplicas(
   })
 
   if (error) handleError(error)
-  return arrayOrEmpty(data)
+  return arrayOrEmpty(data).map((database) => ({
+    ...database,
+    error:
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? z.object({ error: z.string().nullable().optional() }).parse(database).error
+        : undefined,
+  }))
 }
 
 export type ReadReplicasData = Awaited<ReturnType<typeof getReadReplicas>>

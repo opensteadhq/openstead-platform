@@ -1,3 +1,4 @@
+import { listReplicaRecords } from './project-replica-runtime.ts'
 import { assertComputeCapacity, computeAddons } from './project-compute.ts'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
 import { randomBytes } from 'node:crypto'
@@ -264,11 +265,42 @@ projects.get('/:ref/databases', async (c) => {
       connection_string_read_only: null,
       restUrl: projectResponse(p).restUrl,
     },
+    ...(await listReplicaRecords(p.ref)).map((r) => ({
+      identifier: r.identifier,
+      inserted_at: r.created_at.toISOString(),
+      status: r.status,
+      size: p.compute_size,
+      region: r.region,
+      cloud_provider: 'OPENSTEAD',
+      db_port: r.db_port,
+      db_name: 'postgres',
+      db_user: 'postgres',
+      db_host: '127.0.0.1',
+      connectionString: `openstead-replica:${r.identifier}`,
+      connection_string_read_only: null,
+      restUrl: `http://localhost:8083/project/${p.ref}/replicas/${r.identifier}/rest/v1`,
+      error: r.error,
+    })),
   ])
 })
 projects.get('/:ref/databases-statuses', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json([{ identifier: p.ref, status: p.status }])
+  return c.json([
+    { identifier: p.ref, status: p.status },
+    ...(await listReplicaRecords(p.ref)).map((r) => ({
+      identifier: r.identifier,
+      status: r.status,
+      replicaInitializationStatus: {
+        status:
+          r.status === 'INIT_READ_REPLICA_FAILED'
+            ? 'failed'
+            : r.status === 'COMING_UP'
+              ? 'in_progress'
+              : 'completed',
+        ...(r.error ? { error: r.error } : {}),
+      },
+    })),
+  ])
 })
 projects.all('/:ref/api/rest', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))

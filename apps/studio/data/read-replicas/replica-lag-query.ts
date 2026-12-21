@@ -1,8 +1,9 @@
 import { replicationLagSql } from '@supabase/pg-meta'
 import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 
 import { replicaKeys } from './keys'
-import { unguarded } from '@/data/fetchers'
+import { get, handleError, unguarded } from '@/data/fetchers'
 import { executeSql } from '@/data/sql/execute-sql-mutation'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import { UseCustomQueryOptions } from '@/types'
@@ -17,6 +18,15 @@ export async function getReplicationLag(
   { projectRef, connectionString, id }: ReplicationLagVariables,
   signal?: AbortSignal
 ) {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+    if (!projectRef || !id) throw new Error('Project and replica are required')
+    const { data, error } = await get('/platform/projects/{ref}/databases/{identifier}/lag', {
+      params: { path: { ref: projectRef, identifier: id } },
+      signal,
+    })
+    if (error) handleError(error)
+    return z.object({ seconds: z.number().nonnegative().nullable() }).parse(data).seconds
+  }
   const sql = replicationLagSql()
 
   const { result } = await executeSql(

@@ -1,3 +1,4 @@
+import { syncReplicaApiConfig } from './project-replica-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -129,6 +130,12 @@ export async function applyApiConfig(p: RuntimeProject, config: ApiConfig) {
     await admin.end()
   }
   const current = await actualConfig(ref)
+  const changed =
+    !current ||
+    current.db_schema !== config.db_schema ||
+    current.db_extra_search_path !== config.db_extra_search_path ||
+    current.max_rows !== config.max_rows ||
+    current.db_pool !== config.db_pool
   if (
     !current ||
     current.db_schema !== config.db_schema ||
@@ -190,6 +197,7 @@ export async function applyApiConfig(p: RuntimeProject, config: ApiConfig) {
   if (p.rest_port !== ports.restPort || secret.dataApi !== !!config.db_schema)
     await sql`update openstead.projects set rest_port=${ports.restPort},runtime_secrets=${sealRuntimeSecrets({ ...secret, dataApi: !!config.db_schema })},updated_at=now() where ref=${ref}`
   await sql`update openstead.project_api_config set applied=${sql.json(config)},last_error=null,reconciled_at=now() where project_ref=${ref}`
+  if (changed) await syncReplicaApiConfig(ref)
 }
 projectApiConfig.get('/platform/projects/:ref/config/postgrest', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
@@ -222,6 +230,10 @@ projectApiConfig.patch('/platform/projects/:ref/config/postgrest', authenticate,
         })
       if (current.mfa_enforced && !c.get('mfaVerified'))
         throw new HTTPException(403, { message: 'Complete MFA verification.' })
+      const [replicaOperation] =
+        await tx`select 1 from openstead.project_replicas where project_ref=${p.ref} and operation is not null limit 1`
+      if (replicaOperation)
+        throw new HTTPException(409, { message: 'Wait for the replica operation to finish.' })
       if (current.status !== 'ACTIVE_HEALTHY')
         throw new HTTPException(409, {
           message:

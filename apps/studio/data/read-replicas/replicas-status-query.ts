@@ -50,6 +50,10 @@ export const useReadReplicasStatusesQuery = <TData = ReadReplicasStatusesData>(
   return useQuery<ReadReplicasStatusesData, ReadReplicasStatusesError, TData>({
     queryKey: replicaKeys.statuses(projectRef),
     queryFn: ({ signal }) => getReadReplicasStatuses({ projectRef }, signal),
+    refetchInterval:
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? (query) => (query.state.error ? false : 5000)
+        : false,
     enabled: enabled && typeof projectRef !== 'undefined',
     ...options,
   })

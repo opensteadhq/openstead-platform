@@ -68,21 +68,7 @@ export async function allocateProjectDisk(ref: string) {
     ;[disk] =
       await sql`insert into openstead.project_disks(project_ref,volume_id,size_gb) values(${ref},${volumeId},1) on conflict(project_ref) do update set project_ref=excluded.project_ref returning *`
   }
-  await docker([
-    'run',
-    '--rm',
-    '--network',
-    'none',
-    '--entrypoint',
-    'bash',
-    '-v',
-    n.volume + ':/disk',
-    BLOCK_IMAGE,
-    '-euc',
-    'if test -f /disk/owner; then test "$(cat /disk/owner)" = "$1"; test -s /disk/data.ext4; exit; fi; test -z "$(ls -A /disk)"; test "$(df -PB1 /disk | tail -1 | awk \'{print $4}\')" -gt 3221225472; truncate -s 1073741824 /disk/data.ext4; mkfs.ext4 -m 0 -F /disk/data.ext4; printf %s "$1" > /disk/owner',
-    '_',
-    ref,
-  ])
+  await allocateOwnedFilesystem(ref, 1)
   return true
 }
 export async function readProjectDisk(ref: string) {
@@ -93,6 +79,10 @@ export async function readProjectDisk(ref: string) {
       message:
         'This project uses a legacy data volume. Disk resizing is unavailable for that volume.',
     })
+  return { disk, ...(await inspectOwnedFilesystem(ref)) }
+}
+export async function inspectOwnedFilesystem(ref: string) {
+  const n = diskNames(ref)
   const raw = await docker([
     'exec',
     n.db,
@@ -109,7 +99,7 @@ export async function readProjectDisk(ref: string) {
   for (const value of [capacity, used, available]) z.number().int().nonnegative().parse(value)
   if (capacity > deviceBytes || used > capacity || available > capacity)
     throw Error('Invalid filesystem metrics.')
-  return { disk, deviceBytes, capacity, used, available }
+  return { deviceBytes, capacity, used, available }
 }
 export async function growProjectDisk(ref: string, target: number) {
   diskSizeSchema.parse(target)
@@ -134,6 +124,10 @@ export async function growProjectDisk(ref: string, target: number) {
     disk.volume_id = id
   }
   await localVolume('ModifyVolume', { VolumeId: disk.volume_id, Size: String(target) })
+  return growOwnedFilesystem(ref, target)
+}
+export async function growOwnedFilesystem(ref: string, target: number) {
+  diskSizeSchema.parse(target)
   await docker([
     'exec',
     diskNames(ref).db,
@@ -144,7 +138,7 @@ export async function growProjectDisk(ref: string, target: number) {
     ref,
     String(target * GIB),
   ])
-  const actual = await readProjectDisk(ref)
+  const actual = await inspectOwnedFilesystem(ref)
   if (actual.deviceBytes !== target * GIB || actual.capacity < target * GIB * 0.85)
     throw Error('Filesystem growth verification failed.')
   await docker(['exec', diskNames(ref).db, 'pg_isready', '-U', 'openstead_admin', '-d', 'postgres'])
@@ -156,4 +150,26 @@ export async function deleteProjectDisk(ref: string) {
     await localVolume('DeleteVolume', { VolumeId: disk.volume_id })
     await sql`delete from openstead.project_disks where project_ref=${ref}`
   }
+}
+
+export async function allocateOwnedFilesystem(ref: string, size: number) {
+  diskSizeSchema.parse(size)
+  const n = diskNames(ref)
+  await docker(['volume', 'create', '--label', 'openstead.managed=project', n.volume])
+  await docker([
+    'run',
+    '--rm',
+    '--network',
+    'none',
+    '--entrypoint',
+    'bash',
+    '-v',
+    n.volume + ':/disk',
+    BLOCK_IMAGE,
+    '-euc',
+    'if test -f /disk/owner; then test "$(cat /disk/owner)" = "$1"; test -s /disk/data.ext4; test "$(stat -c %s /disk/data.ext4)" -ge "$2"; exit; fi; test -z "$(ls -A /disk)"; test "$(df -PB1 /disk | tail -1 | awk \'{print $4}\')" -gt "$(($2 + 2147483648))"; truncate -s "$2" /disk/data.ext4; mkfs.ext4 -m 0 -F /disk/data.ext4; printf %s "$1" > /disk/owner',
+    '_',
+    ref,
+    String(size * GIB),
+  ])
 }

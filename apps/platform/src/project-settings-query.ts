@@ -1,3 +1,4 @@
+import { sql } from './database.ts'
 import postgres from 'postgres'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -37,10 +38,31 @@ export async function executeSettingsQuery(c: Context<Env>) {
     throw new HTTPException(409, {
       message: 'Resume the project before changing database settings.',
     })
+  let port = p.db_port
+  const target = c.req.header('x-connection-encrypted')
+  if (target) {
+    const match = /^openstead-replica:([a-f0-9]{20})$/.exec(target)
+    if (!match)
+      throw new HTTPException(400, {
+        message: 'Select a database belonging to this Openstead project.',
+      })
+    if (write)
+      throw new HTTPException(409, {
+        message: 'Read replicas are read-only. Select the primary database to change settings.',
+      })
+    const [replica] =
+      await sql`select db_port,status from openstead.project_replicas where project_ref=${p.ref} and identifier=${match[1]} and status<>'REMOVED'`
+    if (!replica) throw new HTTPException(404, { message: 'Replica not found in this project.' })
+    if (replica.status !== 'ACTIVE_HEALTHY' || !replica.db_port)
+      throw new HTTPException(409, {
+        message: 'Wait for the replica to become healthy before querying it.',
+      })
+    port = replica.db_port
+  }
   const secret = openRuntimeSecrets(p.runtime_secrets)
   const db = postgres({
     host: '127.0.0.1',
-    port: p.db_port,
+    port,
     username: reset ? 'openstead_admin' : 'postgres',
     password: reset ? secret.adminPassword : secret.password,
     database: 'postgres',

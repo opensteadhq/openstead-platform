@@ -71,3 +71,36 @@ describe('getDagreGraphLayout', () => {
     expect(getRankGap(nodes)).toBe(96)
   })
 })
+
+it('renders local replica nodes and region groups without inventing cloud placement', () => {
+  const primary: Database = {
+    identifier: 'local-primary',
+    region: 'local',
+    cloud_provider: 'OPENSTEAD',
+    status: 'ACTIVE_HEALTHY',
+    inserted_at: '2026-01-01T00:00:00Z',
+    connectionString: null,
+    connection_string_read_only: null,
+    db_host: '127.0.0.1',
+    db_name: 'postgres',
+    db_port: 5432,
+    db_user: 'postgres',
+    restUrl: 'http://localhost',
+    size: 'nano',
+  }
+  const graph = generateNodesAndEdges({
+    primary,
+    replicas: [{ ...primary, identifier: 'local-replica' }],
+    loadBalancers: [],
+    computeSize: 'Nano',
+  })
+  const layout = getDagreGraphLayout(graph.nodes, graph.edges)
+  const grouped = addRegionNodes(layout.nodes, layout.edges)
+  const region = grouped.nodes.find((n) => n.type === 'REGION')
+  expect(region?.data.region).toMatchObject({
+    key: 'local',
+    region: 'local',
+    name: 'Openstead development runtime',
+  })
+  expect(region?.data.region).not.toHaveProperty('coordinates')
+})

@@ -1,3 +1,6 @@
+import { assertComputeCapacity } from './project-compute.ts'
+import { sizeSchema } from './project-compute-catalog.ts'
+import { enqueueReplicaOperation } from './project-replicas.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -24,6 +27,7 @@ async function enqueue(c: Parameters<typeof authenticate>[0], action: Action) {
   const p = await authorize(c)
   const rule = transitions[action]
   const job = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(714014)`
     const [current] =
       await tx`select p.*,m.role,o.mfa_enforced from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id join openstead.organizations o on o.id=p.organization_id where p.ref=${p.ref} and m.user_id=${c.get('account').id} for update of p,m,o`
     if (
@@ -47,10 +51,16 @@ async function enqueue(c: Parameters<typeof authenticate>[0], action: Action) {
         message:
           'This operation is unavailable in the current project state. Refresh the project and try again.',
       })
+    const [replicaOperation] =
+      await tx`select 1 from openstead.project_replicas where project_ref=${p.ref} and operation is not null limit 1`
+    if (replicaOperation)
+      throw new HTTPException(409, { message: 'Wait for the replica operation to finish.' })
     if (action !== 'delete' && !current.runtime_secrets)
       throw new HTTPException(409, {
         message: 'This project has no configured runtime. Create a new project.',
       })
+    if (action === 'resume')
+      await assertComputeCapacity(sizeSchema.parse(current.compute_size), p.ref, tx)
     const [job] =
       await tx`insert into openstead.project_lifecycle_jobs(project_ref,action,previous_status,actor_id) values(${p.ref},${action},${current.status},${c.get('account').id}) returning *`
     await tx`update openstead.projects set status=${rule.pending},initialization_error=null,provisioning_step=${rule.pending},updated_at=now() where ref=${p.ref}`
@@ -78,8 +88,10 @@ projectLifecycle.post('/:ref/restart', async (c) => {
     .object({ database_identifier: z.string().optional() })
     .strict()
     .parse(await c.req.json().catch(() => ({})))
-  if (body.database_identifier && body.database_identifier !== c.req.param('ref'))
-    throw new HTTPException(400, { message: 'Select the primary database for this project.' })
+  if (body.database_identifier && body.database_identifier !== c.req.param('ref')) {
+    const r = await enqueueReplicaOperation(c, body.database_identifier, 'restart')
+    return c.json({ identifier: r.identifier, status: r.status }, 202)
+  }
   await enqueue(c, 'restart')
   return c.json({ ref: c.req.param('ref') }, 202)
 })

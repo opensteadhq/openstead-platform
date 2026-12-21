@@ -1,3 +1,4 @@
+import { removeProjectReplicas } from './project-replica-runtime.ts'
 import { allocateProjectDisk, BLOCK_IMAGE, deleteProjectDisk } from './project-block-storage.ts'
 import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
 import { execFile } from 'node:child_process'
@@ -29,6 +30,7 @@ const key = createHash('sha256')
   .digest()
 const secretsSchema = z.object({
   password: z.string(),
+  replicationPassword: z.string().optional(),
   adminPassword: z.string(),
   authenticatorPassword: z.string(),
   jwtSecret: z.string(),
@@ -90,6 +92,8 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
+  const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
+  if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
   for (const name of [n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])

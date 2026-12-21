@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { recordApiMetric } from './project-overview.ts'
-import { Hono } from 'hono'
+import { Hono, type Handler } from 'hono'
 import { jwtVerify, SignJWT } from 'jose'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
@@ -121,9 +121,25 @@ projectGateway.get('/v1/projects/:ref/api-keys/:id', authenticate, async (c) => 
         : await runtimeApiKey(p.ref, role, openRuntimeSecrets(p.runtime_secrets).jwtSecret),
   })
 })
-projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
+const dataGateway: Handler<Env> = async (c) => {
+  if (c.req.method === 'OPTIONS')
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers':
+          'apikey,authorization,content-type,prefer,range,accept-profile,content-profile',
+        'Access-Control-Allow-Methods': c.req.param('replicaId')
+          ? 'GET,HEAD,OPTIONS'
+          : 'GET,HEAD,POST,PATCH,DELETE,OPTIONS',
+      },
+    })
+  const ref = z
+    .string()
+    .regex(/^[a-f0-9]{20}$/)
+    .parse(c.req.param('ref'))
   const [p] =
-    await sql`select status,rest_port,runtime_secrets from openstead.projects where ref=${c.req.param('ref')}`
+    await sql`select ref,status,rest_port,runtime_secrets from openstead.projects where ref=${ref}`
   if (!p?.runtime_secrets) throw new HTTPException(404, { message: 'Project not found.' })
   const runtimeSecret = openRuntimeSecrets(p.runtime_secrets)
   if (!runtimeSecret.dataApi)
@@ -148,7 +164,27 @@ projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
   }
   if (p.status !== 'ACTIVE_HEALTHY' || !p.rest_port)
     throw new HTTPException(503, { message: 'Project is not ready.' })
-  const prefix = `/project/${c.req.param('ref')}/rest/v1`,
+  const replicaId = c.req.param('replicaId')
+  let restPort = p.rest_port
+  if (replicaId) {
+    const [r] =
+      await sql`select * from openstead.project_replicas where project_ref=${p.ref} and identifier=${replicaId} and status<>'REMOVED'`
+    if (!r) throw new HTTPException(404, { message: 'Replica endpoint not found.' })
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method))
+      throw new HTTPException(405, {
+        message:
+          'Replica endpoints only accept read requests. Send writes to the primary endpoint.',
+      })
+    if (r.status !== 'ACTIVE_HEALTHY' || !r.rest_port)
+      throw new HTTPException(503, {
+        message:
+          'The replica endpoint is unavailable. Use the primary endpoint or wait for replica recovery.',
+      })
+    restPort = r.rest_port
+  }
+  const prefix = replicaId
+      ? `/project/${p.ref}/replicas/${replicaId}/rest/v1`
+      : `/project/${p.ref}/rest/v1`,
     incoming = new URL(c.req.url),
     path = incoming.pathname.slice(prefix.length) || '/'
   const headers = new Headers()
@@ -165,14 +201,14 @@ projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
     if (value) headers.set(name, value)
   }
   headers.set('authorization', c.req.header('authorization') ?? 'Bearer ' + apiKey)
-  const response = await fetch(`http://127.0.0.1:${p.rest_port}${path}${incoming.search}`, {
+  const response = await fetch(`http://127.0.0.1:${restPort}${path}${incoming.search}`, {
     method: c.req.method,
     headers,
     body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : await c.req.arrayBuffer(),
     redirect: 'manual',
     signal: AbortSignal.timeout(20000),
   })
-  await recordApiMetric(c.req.param('ref'), response.status)
+  await recordApiMetric(ref, response.status)
   const output = new Headers()
   for (const name of ['content-type', 'content-range', 'range-unit', 'preference-applied']) {
     const value = response.headers.get(name)
@@ -183,4 +219,6 @@ projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
     status: response.status,
     headers: output,
   })
-})
+}
+projectGateway.all('/project/:ref/rest/v1/*', dataGateway)
+projectGateway.all('/project/:ref/replicas/:replicaId/rest/v1/*', dataGateway)

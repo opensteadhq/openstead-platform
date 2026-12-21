@@ -1,3 +1,4 @@
+import { getReplicaMetrics } from './project-replica-metrics.ts'
 import { readProjectDisk } from './project-block-storage.ts'
 import postgres from 'postgres'
 import { z } from 'zod'
@@ -99,8 +100,7 @@ export async function getProjectMetrics(c: Context<Env>) {
   if (p.status !== 'ACTIVE_HEALTHY')
     throw new HTTPException(409, { message: 'Resume the project to read metrics.' })
   const identifier = c.req.query('databaseIdentifier')
-  if (identifier && identifier !== p.ref)
-    throw new HTTPException(404, { message: 'Database not found in this project.' })
+  if (identifier && identifier !== p.ref) return getReplicaMetrics(c, p.ref, identifier)
   let end = z.coerce.date().parse(c.req.query('endDate') ?? new Date()),
     start = z.coerce.date().parse(c.req.query('startDate') ?? new Date(end.getTime() - 3600000))
   if (

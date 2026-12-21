@@ -3,6 +3,7 @@ import { useParams } from 'common'
 import { useProjectUpgradeEligibilityQuery } from '@/data/config/project-upgrade-eligibility-query'
 import { isCollationLineageCrossed } from '@/data/config/project-upgrade-eligibility.utils'
 import { useOverdueInvoicesQuery } from '@/data/invoices/invoices-overdue-query'
+import { useReplicaCapabilitiesQuery } from '@/data/read-replicas/replica-capabilities-query'
 import {
   getMaxReplicas,
   READ_REPLICA_COMPUTE_CAPS,
@@ -10,6 +11,7 @@ import {
 } from '@/data/read-replicas/replicas-query'
 import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
 import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
+import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import {
   useIsAwsK8sCloudProvider,
@@ -17,7 +19,7 @@ import {
   useSelectedProjectQuery,
 } from '@/hooks/misc/useSelectedProject'
 
-export const useCheckEligibilityDeployReplica = () => {
+const useCloudReplicaEligibility = () => {
   const { ref: projectRef } = useParams()
   const isAwsK8s = useIsAwsK8sCloudProvider()
   const { data: project } = useSelectedProjectQuery()
@@ -112,3 +114,47 @@ export const useCheckEligibilityDeployReplica = () => {
     maxNumberOfReplicas,
   }
 }
+
+const useRuntimeReplicaEligibility = () => {
+  const { ref: projectRef } = useParams()
+  const capabilities = useReplicaCapabilitiesQuery({ projectRef })
+  const replicas = useReadReplicasQuery({ projectRef })
+  const { data: project, isPending: projectPending } = useSelectedProjectQuery()
+  const { can, isLoading: permissionsLoading } = useAsyncCheckPermissionsV2(
+    FGA_PERMISSIONS.PROJECT.INFRA_DISK_CONFIG_WRITE
+  )
+  const max = capabilities.data?.max_replicas ?? 0
+  const limit =
+    !!replicas.data && replicas.data.filter((r) => r.identifier !== projectRef).length >= max
+  const isLoading =
+    capabilities.isPending || replicas.isPending || projectPending || permissionsLoading
+  const unavailable = !capabilities.data?.enabled || project?.status !== 'ACTIVE_HEALTHY' || !can
+  const isError = capabilities.isError || replicas.isError || (!isLoading && unavailable)
+  return {
+    can: !isLoading && !isError && !limit,
+    isLoading,
+    isError,
+    error:
+      capabilities.error ??
+      replicas.error ??
+      (unavailable
+        ? { message: 'An active block-storage project and administrator permissions are required.' }
+        : null),
+    refetch: () => Promise.all([capabilities.refetch(), replicas.refetch()]),
+    hasOverdueInvoices: false,
+    isAWSProvider: true,
+    isAwsK8s: false,
+    isPgVersionBelow15: false,
+    isBelowSmallCompute: false,
+    isWalgNotEnabled: false,
+    isProWithSpendCapEnabled: false,
+    isReachedMaxReplicas: limit,
+    isHighAvailability: false,
+    isCollationLineageCrossed: false,
+    maxNumberOfReplicas: max,
+  }
+}
+export const useCheckEligibilityDeployReplica =
+  process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+    ? useRuntimeReplicaEligibility
+    : useCloudReplicaEligibility

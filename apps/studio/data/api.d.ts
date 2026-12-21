@@ -34,7 +34,72 @@ type BasePaths = {
 type ComputePath = '/platform/projects/{ref}/billing/addons'
 type ComputePost = BasePaths[ComputePath]['post']
 type ComputeBody = NonNullable<ComputePost['requestBody']>['content']['application/json']
-export type paths = Omit<BasePaths, ComputePath> & {
+type DatabasesPath = '/platform/projects/{ref}/databases'
+type DatabasesGet = BasePaths[DatabasesPath]['get']
+type DatabaseResponse = DatabasesGet['responses'][200]['content']['application/json'][number]
+export type OpensteadDatabase = Omit<DatabaseResponse, 'cloud_provider'> & {
+  readonly cloud_provider: DatabaseResponse['cloud_provider'] | 'OPENSTEAD'
+  readonly error?: string | null
+}
+type SetupPath = '/v1/projects/{ref}/read-replicas/setup'
+type SetupPost = BasePaths[SetupPath]['post']
+type SetupBody = NonNullable<SetupPost['requestBody']>['content']['application/json']
+type CapabilitiesPath = '/platform/projects/{ref}/read-replicas/capabilities'
+type LagPath = '/platform/projects/{ref}/databases/{identifier}/lag'
+type LocalGet<T, P> = {
+  put?: never
+  post?: never
+  delete?: never
+  options?: never
+  head?: never
+  patch?: never
+  trace?: never
+  get: {
+    parameters: { path: P }
+    responses: {
+      200: { content: { 'application/json': T } }
+      default: { content: { 'application/json': unknown } }
+    }
+  }
+}
+export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
+  [P in DatabasesPath]: Omit<BasePaths[P], 'get'> & {
+    get: Omit<DatabasesGet, 'responses'> & {
+      responses: Omit<DatabasesGet['responses'], 200> & {
+        200: { content: { 'application/json': OpensteadDatabase[] } }
+      }
+    }
+  }
+} & {
+  [P in SetupPath]: Omit<BasePaths[P], 'post'> & {
+    post: Omit<SetupPost, 'requestBody'> & {
+      requestBody: {
+        content: {
+          'application/json': Omit<SetupBody, 'read_replica_region'> & {
+            read_replica_region: SetupBody['read_replica_region'] | 'local'
+          }
+        }
+      }
+    }
+  }
+} & {
+  [P in CapabilitiesPath]: LocalGet<
+    {
+      enabled: boolean
+      regions: { id: string; name: string }[]
+      max_replicas: number
+      monthly_cost: number
+      size: string
+      disk_size_gb: number | null
+    },
+    { ref: string }
+  >
+} & {
+  [P in LagPath]: LocalGet<
+    { bytes: number; seconds: number | null },
+    { ref: string; identifier: string }
+  >
+} & {
   [P in ComputePath]: Omit<BasePaths[P], 'post'> & {
     post: Omit<ComputePost, 'requestBody'> & {
       requestBody: {

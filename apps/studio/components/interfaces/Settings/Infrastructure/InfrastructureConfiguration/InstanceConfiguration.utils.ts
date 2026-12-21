@@ -116,7 +116,11 @@ export const generateNodesAndEdges = ({
       type: 'READ_REPLICA',
       data: {
         id: database.identifier,
-        region,
+        region: region ?? {
+          key: database.region,
+          name: database.region === 'local' ? 'Openstead development runtime' : database.region,
+          region: database.region,
+        },
         provider: database.cloud_provider,
         inserted_at: database.inserted_at,
         computeSize,
@@ -199,7 +203,7 @@ export const addRegionNodes = (nodes: Node[], edges: Edge[]) => {
 
   const nodesByRegion = groupBy(replicaNodes, (node) => node.data.region.key)
   Object.entries(nodesByRegion).map(([key, value]) => {
-    const region = AVAILABLE_REPLICA_REGIONS.find((r) => r.key === key)
+    const region = AVAILABLE_REPLICA_REGIONS.find((r) => r.key === key) ?? value[0]?.data.region
     const nodeXPositions = value.map((x) => x.position.x)
     const nodeYPositions = value.map((x) => x.position.y)
 

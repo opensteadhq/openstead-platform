@@ -1,3 +1,8 @@
+import {
+  ownedReplicaContainers,
+  listReplicaRecords,
+  replicaPorts,
+} from './project-replica-runtime.ts'
 import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
 import { z } from 'zod'
 import { sql } from './database.ts'
@@ -76,9 +81,12 @@ export async function runProjectLifecycle() {
           .regex(/^[a-f0-9]{20}$/)
           .parse(job.project_ref)
       if (job.action === 'delete') await removeProjectRuntime(job.project_ref)
-      else if (job.action === 'pause')
+      else if (job.action === 'pause') {
+        const children = await ownedReplicaContainers(p.ref)
+        if (children.length) await docker(['stop', '--time', '5', ...children])
         await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
-      else {
+        await sql`update openstead.project_replicas set status='INACTIVE' where project_ref=${p.ref} and status in ('ACTIVE_HEALTHY','ACTIVE_UNHEALTHY')`
+      } else {
         if (job.action === 'restart')
           await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
         const compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
@@ -107,6 +115,15 @@ export async function runProjectLifecycle() {
           if (!healthy) await new Promise((resolve) => setTimeout(resolve, 500))
         }
         if (!healthy) throw Error('ReadinessDeadline')
+        const children = await ownedReplicaContainers(p.ref)
+        if (children.length) {
+          await docker(['start', ...children])
+          for (const r of await listReplicaRecords(p.ref)) {
+            if (r.status === 'INIT_READ_REPLICA_FAILED') continue
+            const ports = await replicaPorts(r.identifier)
+            await sql`update openstead.project_replicas set status='RESTARTING',db_port=${ports.dbPort},rest_port=${ports.restPort} where identifier=${r.identifier}`
+          }
+        }
       }
       await sql.begin(async (tx) => {
         const status = transitions[job.action].done

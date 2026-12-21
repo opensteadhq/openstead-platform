@@ -1,3 +1,8 @@
+import {
+  listReplicaRecords,
+  ownedReplicaContainers,
+  replicaPorts,
+} from './project-replica-runtime.ts'
 import type { TransactionSql } from 'postgres'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -49,17 +54,21 @@ export async function assertComputeCapacity(
 ) {
   const total = Number(await docker(['info', '--format', '{{.MemTotal}}']))
   const projects =
-    await db`select p.ref,p.compute_size,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size from openstead.projects p where p.ref<>${ref} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
+    await db`select p.ref,p.compute_size,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size , (select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.ref<>${ref} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
   const reserved = projects.reduce(
     (sum, p) =>
       sum +
-      COMPUTE_SIZES[sizeSchema.parse(p.target_size ?? p.compute_size)].memory +
-      128 * 1024 * 1024,
+      (COMPUTE_SIZES[sizeSchema.parse(p.target_size ?? p.compute_size)].memory +
+        128 * 1024 * 1024) *
+        (1 + p.replicas),
     0
   )
+  const [children] =
+    await db`select count(*)::int as count from openstead.project_replicas where project_ref=${ref} and status not in ('REMOVED','INIT_READ_REPLICA_FAILED')`
   if (
     !Number.isFinite(total) ||
-    COMPUTE_SIZES[size].memory + reserved + 128 * 1024 * 1024 > total - 1024 ** 3
+    (COMPUTE_SIZES[size].memory + 128 * 1024 * 1024) * (1 + children.count) + reserved >
+      total - 1024 ** 3
   )
     throw new HTTPException(409, {
       message:
@@ -103,6 +112,10 @@ projectCompute.post('/platform/projects/:ref/billing/addons', authenticate, asyn
       if (pending.target_size === target) return pending
       throw new HTTPException(409, { message: 'A compute resize is already running.' })
     }
+    const [replicaOperation] =
+      await tx`select 1 from openstead.project_replicas where project_ref=${p.ref} and operation is not null limit 1`
+    if (replicaOperation)
+      throw new HTTPException(409, { message: 'Wait for the replica operation to finish.' })
     if (current.status !== 'ACTIVE_HEALTHY' || !current.runtime_secrets)
       throw new HTTPException(409, {
         message: 'Resume the project and wait for other operations before resizing.',
@@ -146,6 +159,10 @@ async function apply(ref: string, size: ComputeSize) {
     .parse(ref)
   const s = COMPUTE_SIZES[size],
     base = 'openstead-project-' + ref
+  const children = await ownedReplicaContainers(ref)
+  if (children.length)
+    await sql`update openstead.project_replicas set status='RESTARTING' where project_ref=${ref} and status in ('ACTIVE_HEALTHY','ACTIVE_UNHEALTHY')`
+  if (children.length) await docker(['stop', '--time', '5', ...children])
   await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
   await docker([
     'update',
@@ -157,7 +174,28 @@ async function apply(ref: string, size: ComputeSize) {
     String(s.cpus),
     base + '-db',
   ])
+  for (const r of await listReplicaRecords(ref)) {
+    if (r.status === 'INIT_READ_REPLICA_FAILED') continue
+    await docker([
+      'update',
+      '--memory',
+      String(s.memory),
+      '--memory-swap',
+      String(s.memory * 2),
+      '--cpus',
+      String(s.cpus),
+      'openstead-project-' + r.identifier + '-db',
+    ])
+  }
   await docker(['start', base + '-db', base + '-rest'])
+  if (children.length) {
+    await docker(['start', ...children])
+    for (const r of await listReplicaRecords(ref)) {
+      if (r.status === 'INIT_READ_REPLICA_FAILED') continue
+      const ports = await replicaPorts(r.identifier)
+      await sql`update openstead.project_replicas set db_port=${ports.dbPort},rest_port=${ports.restPort} where identifier=${r.identifier}`
+    }
+  }
   const ports = await runtimePorts(ref)
   for (let i = 0; i < 40; i++) {
     try {

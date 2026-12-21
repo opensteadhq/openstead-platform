@@ -1,3 +1,4 @@
+import { projectReplicas } from './project-replicas.ts'
 import { projectDisk } from './project-disk.ts'
 import { projectCompute } from './project-compute.ts'
 import { projectApiConfig } from './project-api-config.ts'
@@ -93,6 +94,7 @@ app.use('*', async (c, next) => {
 app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)
 app.route('/', projectDisk)
+app.route('/', projectReplicas)
 app.route('/', projectApiConfig)
 app.route('/', projectOverview)
 app.route('/', projectGateway)

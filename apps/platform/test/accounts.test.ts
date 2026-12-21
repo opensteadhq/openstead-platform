@@ -3340,3 +3340,349 @@ test('F020 block disks grow the mounted filesystem, retain data and recover retr
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F021 physical read replicas stream writes, reject replica writes, enforce scope and retain the primary after deletion', async (t) => {
+  const { blockStorageEnabled } = await import('../src/project-block-storage.ts')
+  if (!blockStorageEnabled) {
+    t.skip('Block runtime not configured')
+    return
+  }
+  const { removeProjectRuntime, openRuntimeSecrets, docker } =
+    await import('../src/project-runtime.ts')
+  const { runtimeApiKey } = await import('../src/project-gateway.ts')
+  const owner = await createAccount('f021-owner'),
+    reader = await createAccount('f021-reader'),
+    outsider = await createAccount('f021-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-replicas',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const creation = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F021 Replicas',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F021-Database-Strong-42!',
+    db_sql:
+      "create table public.f021_probe(id int, value text); insert into public.f021_probe values(21,'original');",
+  })
+  assert.equal(creation.status, 201, await creation.clone().text())
+  const { ref } = await creation.json()
+  async function v1(path: string, body: object, token = owner.access_token) {
+    return fetch('http://localhost:8083/v1/projects/' + ref + '/read-replicas/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    })
+  }
+  async function primaryReady() {
+    for (let i = 0; i < 160; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') return p
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Primary readiness deadline')
+  }
+  async function waitReplica(id: string, status = 'ACTIVE_HEALTHY') {
+    for (let i = 0; i < 200; i++) {
+      const list = await (
+        await request('/projects/' + ref + '/databases', owner.access_token)
+      ).json()
+      const r = list.find((r: { identifier: string }) => r.identifier === id)
+      if (status === 'REMOVED' && !r) return
+      if (r?.status === status) return r
+      if (r?.status === 'INIT_READ_REPLICA_FAILED') throw Error(r.error)
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Replica status deadline')
+  }
+  try {
+    await primaryReady()
+    assert.equal(
+      (await v1('setup', { read_replica_region: 'local' }, reader.access_token)).status,
+      403
+    )
+    assert.equal(
+      (await v1('setup', { read_replica_region: 'local' }, outsider.access_token)).status,
+      404
+    )
+    assert.equal((await v1('setup', { read_replica_region: 'us-east-1' })).status, 400)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await v1('setup', { read_replica_region: 'local' })).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    const createdReplica = await v1('setup', { read_replica_region: 'local' })
+    assert.equal(createdReplica.status, 202, await createdReplica.clone().text())
+    const { identifier } = await createdReplica.json()
+    const replica = await waitReplica(identifier)
+    assert.equal(replica.region, 'local')
+    const metadata = await fetch(
+      'http://localhost:8083/platform/pg-meta/' + ref + '/query?key=schemas',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + owner.access_token,
+          'Content-Type': 'application/json',
+          'x-connection-encrypted': 'openstead-replica:' + identifier,
+        },
+        body: JSON.stringify({ query: 'select pg_is_in_recovery() as standby' }),
+      }
+    )
+    assert.equal(metadata.status, 200, await metadata.clone().text())
+    assert.deepEqual(await metadata.json(), [{ standby: true }])
+    const crossProject = await fetch(
+      'http://localhost:8083/platform/pg-meta/' + ref + '/query?key=schemas',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + owner.access_token,
+          'Content-Type': 'application/json',
+          'x-connection-encrypted': 'openstead-replica:00000000000000000000',
+        },
+        body: JSON.stringify({ query: 'select 1' }),
+      }
+    )
+    assert.equal(crossProject.status, 404)
+
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const apiKey = await runtimeApiKey(ref, 'anon', openRuntimeSecrets(p.runtime_secrets).jwtSecret)
+    const gateway =
+      'http://localhost:8083/project/' + ref + '/replicas/' + identifier + '/rest/v1/f021_probe'
+    const headers = { apikey: apiKey, 'Content-Type': 'application/json' }
+    const initial = await fetch(gateway, { headers })
+    assert.equal(initial.status, 200, await initial.clone().text())
+    assert.deepEqual(await initial.json(), [{ id: 21, value: 'original' }])
+    const forbidden = await fetch(gateway, {
+      headers,
+      method: 'POST',
+      body: JSON.stringify({ id: 22, value: 'forbidden' }),
+    })
+    assert.equal(forbidden.status, 405)
+    assert.equal((await v1('setup', { read_replica_region: 'local' })).status, 409)
+    await docker([
+      'exec',
+      'openstead-project-' + ref + '-db',
+      'psql',
+      '-U',
+      'openstead_admin',
+      '-d',
+      'postgres',
+      '-c',
+      "insert into public.f021_probe values(22,'streamed')",
+    ])
+    let rows
+    for (let i = 0; i < 80; i++) {
+      rows = await (await fetch(gateway, { headers })).json()
+      if (Array.isArray(rows) && rows.length === 2) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.deepEqual(rows, [
+      { id: 21, value: 'original' },
+      { id: 22, value: 'streamed' },
+    ])
+    const lag = await request(
+      '/projects/' + ref + '/databases/' + identifier + '/lag',
+      owner.access_token
+    )
+    assert.equal(lag.status, 200, await lag.clone().text())
+    assert.ok((await lag.json()).bytes >= 0)
+    assert.equal(
+      (
+        await request(
+          '/projects/' + ref + '/databases/' + identifier + '/lag',
+          outsider.access_token
+        )
+      ).status,
+      404
+    )
+    const restart = await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {
+      database_identifier: identifier,
+    })
+    assert.equal(restart.status, 202)
+    await waitReplica(identifier)
+    assert.equal((await fetch(gateway, { headers })).status, 200)
+    const wrongKey = await runtimeApiKey(
+      '00000000000000000000',
+      'anon',
+      openRuntimeSecrets(p.runtime_secrets).jwtSecret
+    )
+    assert.equal((await fetch(gateway, { headers: { apikey: wrongKey } })).status, 401)
+    assert.equal((await fetch(gateway, { method: 'OPTIONS' })).status, 204)
+    const directPort = (
+      await sql`select rest_port from openstead.project_replicas where identifier=${identifier}`
+    )[0].rest_port
+    const directWrite = await fetch('http://localhost:' + directPort + '/f021_probe', {
+      headers,
+      method: 'POST',
+      body: JSON.stringify({ id: 99, value: 'rejected' }),
+    })
+    assert.ok(
+      directWrite.status >= 400,
+      'physical standby rejects writes even without the routing gateway'
+    )
+    const primaryWrite = await fetch(
+      'http://localhost:8083/project/' + ref + '/rest/v1/f021_probe',
+      { headers, method: 'POST', body: JSON.stringify({ id: 23, value: 'primary-api' }) }
+    )
+    assert.equal(primaryWrite.status, 201, await primaryWrite.clone().text())
+    const sized = await request(
+      '/projects/' + ref + '/billing/addons',
+      owner.access_token,
+      'POST',
+      { addon_type: 'compute_instance', addon_variant: 'ci_micro' }
+    )
+    assert.equal(sized.status, 202, await sized.clone().text())
+    await primaryReady()
+    await waitReplica(identifier)
+    const quota = JSON.parse(
+      await docker([
+        'inspect',
+        '--format',
+        '{{json .HostConfig}}',
+        'openstead-project-' + identifier + '-db',
+      ])
+    )
+    assert.equal(quota.Memory, 1024 ** 3)
+    const diskRequest = await request('/projects/' + ref + '/disk', owner.access_token, 'POST', {
+      attributes: { type: 'gp3', size_gb: 2, iops: 0, throughput_mbps: 0 },
+    })
+    assert.equal(diskRequest.status, 202, await diskRequest.clone().text())
+    await primaryReady()
+    const { inspectOwnedFilesystem } = await import('../src/project-block-storage.ts')
+    assert.equal((await inspectOwnedFilesystem(identifier)).deviceBytes, 2 * 1024 ** 3)
+    const pause = await request('/projects/' + ref + '/pause', owner.access_token, 'POST', {})
+    assert.equal(pause.status, 202)
+    for (let i = 0; i < 80; i++) {
+      const state = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (state.status === 'INACTIVE') break
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    assert.equal((await fetch(gateway, { headers })).status, 503)
+    assert.equal(
+      (await request('/projects/' + ref + '/restore', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await primaryReady()
+    await waitReplica(identifier)
+    assert.equal((await (await fetch(gateway, { headers })).json()).length, 3)
+    const metrics = await request(
+      '/projects/' +
+        ref +
+        '/infra-monitoring?databaseIdentifier=' +
+        identifier +
+        '&attributes=physical_replication_lag_physical_replication_lag_seconds&interval=1m',
+      owner.access_token
+    )
+    assert.equal(metrics.status, 200, await metrics.clone().text())
+    assert.ok((await metrics.json()).data.length > 0)
+    const changedApi = await request(
+      '/projects/' + ref + '/config/postgrest',
+      owner.access_token,
+      'PATCH',
+      { db_schema: 'public', db_extra_search_path: 'public', db_pool: 10, max_rows: 1 }
+    )
+    assert.equal(changedApi.status, 200, await changedApi.clone().text())
+    assert.equal(
+      (await (await fetch(gateway, { headers })).json()).length,
+      1,
+      'replica API settings follow the primary'
+    )
+    assert.equal(
+      (
+        await request('/projects/' + ref + '/config/postgrest', owner.access_token, 'PATCH', {
+          db_schema: 'public',
+          db_extra_search_path: 'public',
+          db_pool: 10,
+          max_rows: 1000,
+        })
+      ).status,
+      200
+    )
+    const removed = await v1('remove', { database_identifier: identifier })
+    assert.equal(removed.status, 202)
+    await waitReplica(identifier, 'REMOVED')
+    assert.equal((await fetch(gateway, { headers })).status, 404)
+    const primary = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f021_probe', {
+      headers,
+    })
+    assert.equal((await primary.json()).length, 3)
+    const slot = await docker([
+      'exec',
+      'openstead-project-' + ref + '-db',
+      'psql',
+      '-U',
+      'openstead_admin',
+      '-d',
+      'postgres',
+      '-Atc',
+      "select count(*) from pg_replication_slots where slot_name='osr_" + identifier + "'",
+    ])
+    assert.equal(slot, '0')
+    const held = await sql.reserve()
+    await held`select pg_advisory_lock(714015)`
+    let failedId
+    try {
+      const queued = await v1('setup', { read_replica_region: 'local' })
+      assert.equal(queued.status, 202)
+      failedId = (await queued.json()).identifier
+      const { allocateOwnedFilesystem } = await import('../src/project-block-storage.ts')
+      await allocateOwnedFilesystem(failedId, 2)
+      await docker([
+        'run',
+        '--rm',
+        '--network',
+        'none',
+        '--entrypoint',
+        'bash',
+        '-v',
+        'openstead-project-' + failedId + '-data:/disk',
+        'openstead-local-block-postgres:17',
+        '-c',
+        'printf invalid > /disk/owner',
+      ])
+      assert.equal(
+        (await request('/projects/' + ref + '/pause', owner.access_token, 'POST', {})).status,
+        409
+      )
+      assert.equal(
+        (
+          await request('/projects/' + ref + '/config/postgrest', owner.access_token, 'PATCH', {
+            db_schema: 'public',
+            db_extra_search_path: 'public',
+            db_pool: 10,
+            max_rows: 1,
+          })
+        ).status,
+        409
+      )
+    } finally {
+      await held`select pg_advisory_unlock(714015)`
+      held.release()
+    }
+    for (let i = 0; i < 160; i++) {
+      const [r] =
+        await sql`select status,error from openstead.project_replicas where identifier=${failedId}`
+      if (r.status === 'INIT_READ_REPLICA_FAILED') {
+        assert.ok(r.error)
+        break
+      }
+      await new Promise((r) => setTimeout(r, 250))
+      if (i === 159) throw Error('Expected terminal replica failure')
+    }
+    assert.equal((await v1('remove', { database_identifier: failedId })).status, 202)
+    await waitReplica(failedId, 'REMOVED')
+    assert.equal(
+      (
+        await (
+          await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f021_probe', { headers })
+        ).json()
+      ).length,
+      3
+    )
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

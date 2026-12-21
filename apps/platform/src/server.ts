@@ -1,3 +1,4 @@
+import { runReplicaJobs } from './project-replica-jobs.ts'
 import { runDiskResizing } from './project-disk.ts'
 import { runComputeResizing } from './project-compute.ts'
 import { collectProjectMetrics } from './project-metrics.ts'
@@ -61,6 +62,7 @@ const projectTimer = setInterval(
     void runProjectLifecycle()
       .then(() => runComputeResizing())
       .then(() => runDiskResizing())
+      .then(() => runReplicaJobs())
       .then(() => runProjectProvisioning())
       .catch(() =>
         console.error('Project provisioning worker failed; queued work will be retried.')
