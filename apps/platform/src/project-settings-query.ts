@@ -1,3 +1,4 @@
+import { isTableQuery, planTableQuery } from './table-query-plan.ts'
 import { sql } from './database.ts'
 import postgres from 'postgres'
 import { z } from 'zod'
@@ -15,9 +16,11 @@ const writeKeys = new Set([
 ])
 export async function executeSettingsQuery(c: Context<Env>) {
   const key = c.req.query('key') ?? ''
+  const name = c.req.query('name') ?? key
+  const tableQuery = isTableQuery(name) || key.includes('-infinite_tables')
   const body = z
     .object({
-      query: z.string().min(1).max(48000),
+      query: z.string().min(1).max(980000),
       disable_statement_timeout: z.boolean().optional(),
     })
     .strict()
@@ -26,12 +29,15 @@ export async function executeSettingsQuery(c: Context<Env>) {
     key === '' &&
     body.query.trim().replace(/;$/, '').toLowerCase() ===
       'alter role authenticator reset pgrst.db_schemas'
-  if (!readKey.test(key) && !writeKeys.has(key) && !reset)
+  if (!readKey.test(key) && !writeKeys.has(key) && !reset && !tableQuery)
     throw new HTTPException(503, {
       message: 'This database management query is not configured yet.',
     })
-  const write = writeKeys.has(key) || reset
-  const p = await projectAccess(c.get('account').id, c.req.param('ref')!, write)
+  const plan = tableQuery ? await planTableQuery(body.query) : null
+  const write = writeKeys.has(key) || reset || plan?.write === true
+  const p = await projectAccess(c.get('account').id, c.req.param('ref')!, write && !tableQuery)
+  if (tableQuery && write && !['owner', 'administrator', 'developer'].includes(p.role))
+    throw new HTTPException(403, { message: 'Your role cannot change database objects or rows.' })
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
   if (p.status !== 'ACTIVE_HEALTHY' || !p.runtime_secrets || !p.db_port)
@@ -40,7 +46,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
     })
   let port = p.db_port
   const target = c.req.header('x-connection-encrypted')
-  if (target) {
+  if (target && target !== 'openstead-primary:' + p.ref) {
     const match = /^openstead-replica:([a-f0-9]{20})$/.exec(target)
     if (!match)
       throw new HTTPException(400, {
@@ -67,6 +73,14 @@ export async function executeSettingsQuery(c: Context<Env>) {
     password: reset ? secret.adminPassword : secret.password,
     database: 'postgres',
     max: 1,
+    types: {
+      metadataInteger: {
+        to: 20,
+        from: [20],
+        serialize: String,
+        parse: (value: string) => (Number.isSafeInteger(Number(value)) ? Number(value) : value),
+      },
+    },
     connect_timeout: 3,
     connection: {
       statement_timeout: 5000,
@@ -84,6 +98,29 @@ export async function executeSettingsQuery(c: Context<Env>) {
     const result = await db.begin(async (tx) => {
       if (!write) await tx`select 1`
       // Extended protocol enforces one statement for read-only members. Config writes run as the restricted project owner.
+      if (plan) {
+        let rows: unknown[] = []
+        const deadline = Date.now() + 15000
+        for (const statement of plan.statements) {
+          if (Date.now() > deadline)
+            throw new HTTPException(408, {
+              message: 'This table operation took too long. Use a smaller batch and retry.',
+            })
+          const operation = tx.unsafe(statement.sql, [], { prepare: true })
+          const timer = setTimeout(
+            () => {
+              void operation.cancel().catch(() => {})
+            },
+            Math.min(5000, Math.max(1, deadline - Date.now()))
+          )
+          try {
+            rows = await operation
+          } finally {
+            clearTimeout(timer)
+          }
+        }
+        return rows
+      }
       const query = tx.unsafe(body.query, [], { prepare: !write })
       const timer = setTimeout(() => {
         void query.cancel()
@@ -98,6 +135,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
     return c.json(result)
   } catch (error) {
     if (error instanceof HTTPException) throw error
+    if (tableQuery && error instanceof postgres.PostgresError)
+      return c.json({ message: error.message, code: error.code }, 400)
     throw new HTTPException(400, {
       message: write
         ? 'Database settings could not be changed. Check the selected objects and permissions.'

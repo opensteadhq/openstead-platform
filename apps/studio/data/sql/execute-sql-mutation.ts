@@ -234,7 +234,12 @@ export async function executeSql<T = any>(
       params: {
         ...options.params,
         // @ts-expect-error: This is just a client side thing to identify queries better
-        query: { key },
+        query: {
+          key,
+          ...(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+            ? { name: queryName }
+            : {}),
+        },
       },
     })
 

@@ -34,12 +34,11 @@ import { authenticate, membership, type Env } from './security.ts'
 import { sql } from './database.ts'
 
 export const app = new Hono<Env>()
-app.use(
-  '*',
+app.use('*', (c, next) =>
   bodyLimit({
-    maxSize: 64 * 1024,
+    maxSize: c.req.path.startsWith('/platform/pg-meta/') ? 2 * 1024 * 1024 : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
-  })
+  })(c, next)
 )
 const dashboardCors = cors({
   origin: config.SITE_URL,

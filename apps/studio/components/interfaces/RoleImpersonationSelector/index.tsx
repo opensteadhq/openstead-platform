@@ -75,7 +75,11 @@ export const RoleImpersonationSelectorInterface = (
               <DatabaseIcon size={16} strokeWidth={1.5} className="shrink-0" />
               <span className="flex min-w-0 flex-col items-start">
                 <span>{serviceRoleLabel}</span>
-                <span className="text-xs font-normal text-foreground-lighter">Superuser</span>
+                <span className="text-xs font-normal text-foreground-lighter">
+                  {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+                    ? 'Privileged role'
+                    : 'Superuser'}
+                </span>
               </span>
             </span>
             {selectedOption === 'service_role' && <CheckIcon size={14} />}

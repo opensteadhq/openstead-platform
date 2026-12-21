@@ -198,29 +198,36 @@ export const FilterPopoverNew = ({
   )
 
   const actions = useMemo(
-    () => [
-      {
-        value: 'ai-filter',
-        label: 'Filter by AI',
-        onSelect: async (
-          inputValue: string,
-          context: { path: number[]; activeFilters: FilterGroup }
-        ) => {
-          const prompt = inputValue.trim()
-          if (!prompt) return
+    () =>
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? []
+        : [
+            {
+              value: 'ai-filter',
+              label: 'Filter by AI',
+              onSelect: async (
+                inputValue: string,
+                context: { path: number[]; activeFilters: FilterGroup }
+              ) => {
+                const prompt = inputValue.trim()
+                if (!prompt) return
 
-          const aiGroup = await generateFilters({
-            prompt,
-            filterProperties: serializableFilterProperties,
-            currentPath: context.path ?? [],
-          })
+                const aiGroup = await generateFilters({
+                  prompt,
+                  filterProperties: serializableFilterProperties,
+                  currentPath: context.path ?? [],
+                })
 
-          const updatedGroup = updateGroupAtPath(context.activeFilters, context.path ?? [], aiGroup)
-          handleFilterChange(updatedGroup)
-          setFreeformText('')
-        },
-      },
-    ],
+                const updatedGroup = updateGroupAtPath(
+                  context.activeFilters,
+                  context.path ?? [],
+                  aiGroup
+                )
+                handleFilterChange(updatedGroup)
+                setFreeformText('')
+              },
+            },
+          ],
     [generateFilters, serializableFilterProperties, handleFilterChange, setFreeformText]
   )
 

@@ -319,7 +319,7 @@ export const ApiAccessToggle = ({
           <div>
             <h5>Data API access</h5>
             <p className="text-sm text-foreground-lighter">
-              Allow this table to be queried via Supabase client libraries or the API directly
+              Allow this table to be queried through client libraries or directly through the API
             </p>
           </div>
           {isNewRecord ? (
