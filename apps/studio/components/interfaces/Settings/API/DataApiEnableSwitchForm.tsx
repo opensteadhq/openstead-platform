@@ -1,4 +1,4 @@
-import { useWatch, type UseFormReturn } from 'react-hook-form'
+import { useFormState, useWatch, type UseFormReturn } from 'react-hook-form'
 import { CardContent, CardFooter, Form, FormControl, FormField, FormItem, Switch } from 'ui'
 import { FormItemLayout } from 'ui-patterns/form/FormItemLayout/FormItemLayout'
 
@@ -23,6 +23,7 @@ export const DataApiEnableSwitchForm = ({
   onSubmit: (values: DataApiFormValues) => void
   handleReset: () => void
 }) => {
+  const { isDirty } = useFormState({ control: form.control })
   const watchedEnabled = useWatch({ control: form.control, name: 'enableDataApi' })
 
   return (
@@ -37,7 +38,7 @@ export const DataApiEnableSwitchForm = ({
                 <FormItemLayout
                   layout="flex-row-reverse"
                   label="Enable Data API"
-                  description="When enabled you will be able to use any Supabase client library and PostgREST endpoints with any schema configured in the Settings tab."
+                  description="When enabled you will be able to use compatible client libraries and Openstead Data API endpoints with any schema configured in the Settings tab."
                 >
                   <FormControl>
                     <Switch
@@ -58,7 +59,7 @@ export const DataApiEnableSwitchForm = ({
           <FormActions
             form={formId}
             isSubmitting={isBusy}
-            hasChanges={form.formState.isDirty}
+            hasChanges={isDirty}
             handleReset={handleReset}
             disabled={disabled}
             helper={permissionsHelper}

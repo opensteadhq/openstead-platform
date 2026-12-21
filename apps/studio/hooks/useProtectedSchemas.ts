@@ -18,6 +18,8 @@ import { useFDWsQuery } from '@/data/fdw/fdws-query'
  * A list of system schemas that users should not interact with
  */
 export const INTERNAL_SCHEMAS = [
+  'openstead_internal',
+  'unexposed',
   'auth',
   'cron',
   'etl',

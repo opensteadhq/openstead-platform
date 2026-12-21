@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'common'
 import { LockIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
   Button,
@@ -21,7 +21,6 @@ import {
   InputGroupText,
   Skeleton,
   Switch,
-  useWatch,
 } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 import ConfirmationModal from 'ui-patterns/Dialogs/ConfirmationModal'
@@ -56,11 +55,13 @@ import { useExecuteSqlMutation } from '@/data/sql/execute-sql-mutation'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useLatest } from '@/hooks/misc/useLatest'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
-import { IS_PLATFORM } from '@/lib/constants'
+import { DOCS_URL, IS_PLATFORM } from '@/lib/constants'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import { noop } from '@/lib/void'
 
 const resetAuthenticatorDbSchemasSql = safeSql`alter role authenticator reset pgrst.db_schemas`
+
+const maxPoolSize = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? 10 : 1000
 
 const formSchema = z.object({
   // Fields for updatePostgrestConfig
@@ -75,8 +76,9 @@ const formSchema = z.object({
     .transform((value) => Number(value)),
   dbPool: z.coerce
     .number()
-    .min(0, 'Must be more than 0')
-    .max(1000, "Can't be more than 1000")
+    .int()
+    .min(1, 'Must be at least 1')
+    .max(maxPoolSize, `Can't be more than ${maxPoolSize}`)
     .optional()
     .nullable(),
 
@@ -395,7 +397,7 @@ export const PostgrestConfig = () => {
                             ))}
                             , which overrides this setting. See the{' '}
                             <a
-                              href="https://supabase.com/docs/guides/troubleshooting/pgrst106-the-schema-must-be-one-of-the-following-error-when-querying-an-exposed-schema"
+                              href={`${DOCS_URL}/guides/troubleshooting/pgrst106-the-schema-must-be-one-of-the-following-error-when-querying-an-exposed-schema`}
                               target="_blank"
                               rel="noreferrer"
                               className="underline"

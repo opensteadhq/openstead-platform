@@ -125,7 +125,12 @@ projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
   const [p] =
     await sql`select status,rest_port,runtime_secrets from openstead.projects where ref=${c.req.param('ref')}`
   if (!p?.runtime_secrets) throw new HTTPException(404, { message: 'Project not found.' })
-  const jwtSecret = openRuntimeSecrets(p.runtime_secrets).jwtSecret
+  const runtimeSecret = openRuntimeSecrets(p.runtime_secrets)
+  if (!runtimeSecret.dataApi)
+    throw new HTTPException(503, {
+      message: 'The Data API is disabled. Enable it in project settings.',
+    })
+  const jwtSecret = runtimeSecret.jwtSecret
   const apiKey = c.req.header('apikey')
   if (!apiKey) throw new HTTPException(401, { message: 'A project API key is required.' })
   try {

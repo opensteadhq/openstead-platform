@@ -77,6 +77,7 @@ export const DashboardPreferences = () => {
     reValidateMode: 'onBlur',
   })
 
+  const { isDirty } = form.formState
   const onSubmit = async (values: DashboardPreference) => {
     if (!projectRef) return console.error('Ref is required')
     setDashboardPreferences(values)
@@ -146,12 +147,12 @@ export const DashboardPreferences = () => {
                   />
                 </CardContent>
                 <CardFooter className="justify-end space-x-2">
-                  {form.formState.isDirty && (
+                  {isDirty && (
                     <Button type="button" onClick={() => form.reset(dashboardPreferences)}>
                       Cancel
                     </Button>
                   )}
-                  <Button variant="primary" type="submit" disabled={!form.formState.isDirty}>
+                  <Button variant="primary" type="submit" disabled={!isDirty}>
                     Save changes
                   </Button>
                 </CardFooter>

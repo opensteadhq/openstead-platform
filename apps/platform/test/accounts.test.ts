@@ -2701,3 +2701,213 @@ test('F016 overview exposes real scoped metadata, connection details, metrics an
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F017 API configuration applies, enforces access, recovers drift and preserves project data', async (t) => {
+  const { runtimeSettings, removeProjectRuntime, openRuntimeSecrets, docker } =
+    await import('../src/project-runtime.ts')
+  const { reconcileApiConfigs } = await import('../src/project-api-config.ts')
+  const { runtimeApiKey } = await import('../src/project-gateway.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development runtime is not configured')
+    return
+  }
+  const owner = await createAccount('f017-owner'),
+    reader = await createAccount('f017-reader'),
+    outsider = await createAccount('f017-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-settings',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F017 API settings',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F017-Database-Strong-42!',
+    db_sql:
+      'create table public.f017_probe(id int primary key); insert into public.f017_probe values(1),(2),(3);',
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json()
+  const path = '/projects/' + ref + '/config/postgrest'
+  const config = {
+    db_schema: 'public',
+    db_extra_search_path: 'public',
+    max_rows: 1000,
+    db_pool: 10,
+  }
+  const query = (key: string, query: string, token = owner.access_token) =>
+    request('/pg-meta/' + ref + '/query?key=' + key, token, 'POST', { query })
+  try {
+    let ready: any
+    for (let i = 0; i < 120; i++) {
+      const [p] = await sql`select * from openstead.projects where ref=${ref}`
+      ready = p
+      if (p.status === 'ACTIVE_HEALTHY') break
+      if (p.status === 'INIT_FAILED') throw Error('Initialization failed')
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    assert.equal(ready.status, 'ACTIVE_HEALTHY')
+    assert.deepEqual(await (await request(path, reader.access_token)).json(), config)
+    assert.equal((await request(path, outsider.access_token)).status, 404)
+    assert.equal((await request(path, reader.access_token, 'PATCH', config)).status, 403)
+    assert.equal((await request(path, outsider.access_token, 'PATCH', config)).status, 404)
+    assert.equal(
+      (await request(path, owner.access_token, 'PATCH', { ...config, db_pool: 11 })).status,
+      400
+    )
+    assert.equal(
+      (
+        await request(path, owner.access_token, 'PATCH', {
+          ...config,
+          db_schema: 'openstead_internal',
+        })
+      ).status,
+      400
+    )
+    assert.equal(
+      (await request(path, owner.access_token, 'PATCH', { ...config, db_schema: 'missing_schema' }))
+        .status,
+      400
+    )
+    const key = await runtimeApiKey(
+      ref,
+      'anon',
+      openRuntimeSecrets(ready.runtime_secrets).jwtSecret
+    )
+    const data = () =>
+      fetch('http://localhost:8083/project/' + ref + '/rest/v1/f017_probe', {
+        headers: { apikey: key },
+      })
+    assert.equal((await (await data()).json()).length, 3)
+    const limited = await request(path, owner.access_token, 'PATCH', {
+      ...config,
+      max_rows: 1,
+      db_pool: 2,
+    })
+    assert.equal(limited.status, 200, await limited.clone().text())
+    assert.equal((await (await data()).json()).length, 1)
+    assert.equal((await (await request(path, owner.access_token)).json()).db_pool, 2)
+    assert.equal(
+      (await query('schemas', 'select nspname as name from pg_namespace', reader.access_token))
+        .status,
+      200
+    )
+    assert.equal(
+      (await query('schemas', 'delete from public.f017_probe', reader.access_token)).status,
+      400
+    )
+    assert.equal(
+      (await query('schemas', 'COMMIT; DROP TABLE public.f017_probe', reader.access_token)).status,
+      400
+    )
+    assert.equal(
+      (
+        await query(
+          'update-default-privileges',
+          'revoke select on public.f017_probe from anon',
+          reader.access_token
+        )
+      ).status,
+      403
+    )
+    assert.equal(
+      (await query('update-default-privileges', 'grant select on public.f017_probe to anon'))
+        .status,
+      200
+    )
+    assert.equal(
+      (await request(path, owner.access_token, 'PATCH', { ...config, db_schema: '' })).status,
+      200
+    )
+    assert.equal((await data()).status, 503)
+    assert.equal((await request(path, owner.access_token, 'PATCH', config)).status, 200)
+    assert.equal((await (await data()).json()).length, 3)
+    const hardenedSchema = await query(
+      'create-and-expose-api-schema',
+      'create schema if not exists api; grant usage on schema api to anon,authenticated;'
+    )
+    assert.equal(hardenedSchema.status, 200)
+    assert.equal(
+      (
+        await request(path, owner.access_token, 'PATCH', {
+          ...config,
+          db_schema: 'api',
+          db_extra_search_path: '',
+        })
+      ).status,
+      200
+    )
+    assert.equal((await data()).status, 404, 'public objects are not reachable after hardening')
+    const pg = (await import('postgres')).default
+    const admin = pg({
+      host: '127.0.0.1',
+      port: ready.db_port,
+      username: 'openstead_admin',
+      password: openRuntimeSecrets(ready.runtime_secrets).adminPassword,
+      database: 'postgres',
+      max: 1,
+    })
+    try {
+      await admin`alter role authenticator set pgrst.db_schemas='public'`
+      const override = await query(
+        'authenticator-role-config',
+        "select rolconfig from pg_roles where rolname='authenticator'"
+      )
+      assert.ok(JSON.stringify(await override.json()).includes('pgrst.db_schemas=public'))
+      assert.equal(
+        (await query('', 'alter role authenticator reset pgrst.db_schemas', reader.access_token))
+          .status,
+        403
+      )
+      assert.equal((await query('', 'alter role authenticator reset pgrst.db_schemas')).status, 200)
+      assert.equal(
+        (
+          await query(
+            '',
+            'alter role authenticator reset pgrst.db_schemas; drop table public.f017_probe'
+          )
+        ).status,
+        503
+      )
+    } finally {
+      await admin.end()
+    }
+    const omittedPool = { ...config }
+    delete (omittedPool as { db_pool?: number }).db_pool
+    assert.equal((await request(path, owner.access_token, 'PATCH', omittedPool)).status, 200)
+    assert.equal(
+      (await (await request(path, owner.access_token)).json()).db_pool,
+      10,
+      'clearing pool size restores the runtime default'
+    )
+    await docker(['rm', '--force', 'openstead-project-' + ref + '-rest'])
+    await reconcileApiConfigs()
+    assert.equal(
+      (await (await data()).json()).length,
+      3,
+      'reconciliation restores a missing API container without removing database data'
+    )
+    const containerId = await docker([
+      'inspect',
+      '--format',
+      '{{.Id}}',
+      'openstead-project-' + ref + '-rest',
+    ])
+    await reconcileApiConfigs()
+    assert.equal(
+      await docker(['inspect', '--format', '{{.Id}}', 'openstead-project-' + ref + '-rest']),
+      containerId,
+      'unchanged desired state must not restart the Data API'
+    )
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(path, owner.access_token, 'PATCH', config)).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

@@ -1,3 +1,4 @@
+import { reconcileApiConfigs } from './project-api-config.ts'
 import { runProjectLifecycle } from './project-lifecycle-jobs.ts'
 import { runProjectProvisioning } from './project-runtime.ts'
 import { runPlatformWebhooks } from './webhook-events.ts'
@@ -30,6 +31,14 @@ const maintenance = async () => {
 void maintenance()
 const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
 maintenanceTimer.unref()
+const configTimer = setInterval(
+  () =>
+    void reconcileApiConfigs().catch(() =>
+      console.error('API configuration reconciliation failed.')
+    ),
+  15000
+)
+configTimer.unref()
 let drainsRunning = false
 const projectTimer = setInterval(
   () =>
@@ -57,6 +66,7 @@ drainTimer.unref()
 async function shutdown() {
   clearInterval(drainTimer)
   clearInterval(projectTimer)
+  clearInterval(configTimer)
   clearInterval(maintenanceTimer)
   server.close()
   await sql.end()

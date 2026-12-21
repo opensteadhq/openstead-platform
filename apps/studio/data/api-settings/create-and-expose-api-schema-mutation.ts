@@ -37,6 +37,7 @@ grant usage on schema api to anon, authenticated;`
     sql,
     sqlOrigin: 'studio',
     queryName: 'create-and-expose-api-schema',
+    queryKey: ['create-and-expose-api-schema'],
     grant: unguarded.migrating,
   })
 

@@ -1,3 +1,4 @@
+import { executeSettingsQuery } from './project-settings-query.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import postgres from 'postgres'
@@ -104,9 +105,7 @@ projectOverview.post('/platform/pg-meta/:ref/query', authenticate, async (c) => 
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
   // Only this hardcoded metadata read is enabled here; caller-supplied SQL is never executed.
   if (!['migrations', 'max-connections'].includes(c.req.query('key') ?? ''))
-    throw new HTTPException(503, {
-      message: 'This database management query is not configured yet.',
-    })
+    return executeSettingsQuery(c)
   if (p.status !== 'ACTIVE_HEALTHY' || !p.runtime_secrets || !p.db_port)
     throw new HTTPException(409, { message: 'Resume the project to read its migrations.' })
   const db = postgres({

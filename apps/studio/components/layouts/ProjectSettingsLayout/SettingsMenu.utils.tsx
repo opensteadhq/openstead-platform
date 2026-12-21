@@ -13,7 +13,9 @@ export const useGenerateSettingsMenu = () => {
   const { ref } = useParams()
   const { data: project, isPending } = useSelectedProjectQuery()
   const { data: organization } = useSelectedOrganizationQuery()
-  const showDashboardPreferences = useFlag('dashboardPreferences')
+  const showDashboardPreferencesFlag = useFlag('dashboardPreferences')
+  const showDashboardPreferences =
+    showDashboardPreferencesFlag || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const showConfigDrift = useFlag('ConfigDrift') && IS_PLATFORM
 
   const platformWebhooksEnabled = useIsPlatformWebhooksEnabled()

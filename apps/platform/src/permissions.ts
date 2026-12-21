@@ -40,7 +40,12 @@ permissionRoutes.get('/v2', async (c) => {
             ...read,
             ...(p.role === 'readonly' ? [] : write),
             ...(['owner', 'administrator'].includes(p.role)
-              ? ['api_gateway_keys_secret_read', 'project_admin_write', 'project_operations_write']
+              ? [
+                  'api_gateway_keys_secret_read',
+                  'project_admin_write',
+                  'project_operations_write',
+                  'data_api_config_write',
+                ]
               : []),
           ],
         })),

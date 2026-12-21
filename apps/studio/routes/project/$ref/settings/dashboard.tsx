@@ -15,13 +15,15 @@ import { IS_PLATFORM } from '@/lib/constants'
 
 export const Route = createFileRoute('/project/$ref/settings/dashboard')({
   component: Preferences,
-  staticData: { settingsLayoutTitle: 'General' },
+  staticData: { settingsLayoutTitle: 'Dashboard' },
 })
 
 function Preferences() {
   const navigate = useNavigate()
   // [Joshen] Using this flag to determine whether to show query preferences or not
-  const showQueryPreferences = useFlag('dashboardPreferences')
+  const showQueryPreferencesFlag = useFlag('dashboardPreferences')
+  const showQueryPreferences =
+    showQueryPreferencesFlag || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
 
   useEffect(() => {
     if (!IS_PLATFORM) {

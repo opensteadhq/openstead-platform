@@ -415,7 +415,7 @@ const SUPABASE_INTEGRATIONS: Array<IntegrationDefinition> = [
     ),
     description: 'Auto-generate an API directly from your database schema',
     docsUrl: `${DOCS_URL}/guides/api`,
-    author: authorSupabase,
+    author: { ...authorSupabase, name: 'Openstead', websiteUrl: 'https://openstead.tech' },
     navigation: [
       {
         route: 'overview',

@@ -261,7 +261,7 @@ async function initialize(project: RuntimeProject) {
     const restEnv = join(temp, 'data-api.env')
     await writeFile(
       restEnv,
-      `PGRST_DB_URI=postgresql://authenticator:${secret.authenticatorPassword}@${n.db}:5432/postgres\nPGRST_DB_SCHEMAS=${secret.dataApi ? 'public' : 'unexposed'}\nPGRST_DB_ANON_ROLE=anon\nPGRST_JWT_SECRET=${secret.jwtSecret}\nPGRST_SERVER_PORT=3000\n`,
+      `PGRST_DB_URI=postgresql://authenticator:${secret.authenticatorPassword}@${n.db}:5432/postgres\nPGRST_DB_SCHEMAS=${secret.dataApi ? 'public' : 'unexposed'}\nPGRST_DB_EXTRA_SEARCH_PATH=public\nPGRST_DB_MAX_ROWS=1000\nPGRST_DB_POOL=10\nPGRST_DB_ANON_ROLE=anon\nPGRST_JWT_SECRET=${secret.jwtSecret}\nPGRST_SERVER_PORT=3000\n`,
       { mode: 0o600 }
     )
     if (!secret.dataApi) {
