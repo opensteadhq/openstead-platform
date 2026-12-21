@@ -1,9 +1,14 @@
+import { migrateProjects } from './project-schema.ts'
 import { migrateWebhooks } from './webhook-schema.ts'
 import postgres from 'postgres'
 import { config } from './config.ts'
 import { migrateOAuth } from './oauth-schema.ts'
 
-export const sql = postgres(config.DATABASE_URL, { max: 10, connect_timeout: 5, idle_timeout: 20 })
+export const sql = postgres(config.DATABASE_URL, {
+  max: 10,
+  connect_timeout: 5,
+  idle_timeout: 20,
+})
 
 export async function migrate() {
   await sql.begin(async (tx) => {
@@ -112,5 +117,6 @@ export async function migrate() {
     await tx`create index if not exists audit_drain_pending_idx on openstead.audit_drain_deliveries(drain_id,next_attempt_at) where delivered_at is null`
     await migrateOAuth(tx)
     await migrateWebhooks(tx)
+    await migrateProjects(tx)
   })
 }

@@ -1,0 +1,134 @@
+import { Hono } from 'hono'
+import { jwtVerify, SignJWT } from 'jose'
+import { HTTPException } from 'hono/http-exception'
+import { sql } from './database.ts'
+import { config } from './config.ts'
+import { authenticate, type Env } from './security.ts'
+import { projectAccess } from './projects.ts'
+import { openRuntimeSecrets } from './project-runtime.ts'
+export const projectGateway = new Hono<Env>()
+export async function runtimeApiKey(ref: string, role: 'anon' | 'service_role', secret: string) {
+  return new SignJWT({ role, ref, iss: 'openstead-project' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime('10y')
+    .sign(new TextEncoder().encode(secret))
+}
+projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  let restHealthy = false
+  if (p.rest_port && p.status === 'ACTIVE_HEALTHY') {
+    try {
+      restHealthy = (
+        await fetch(`http://127.0.0.1:${p.rest_port}/`, {
+          signal: AbortSignal.timeout(2000),
+        })
+      ).ok
+    } catch {}
+  }
+  return c.json(
+    ['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
+      name,
+      healthy: ['db', 'rest'].includes(name) && restHealthy,
+      status: ['db', 'rest'].includes(name)
+        ? restHealthy
+          ? 'ACTIVE_HEALTHY'
+          : p.status === 'COMING_UP'
+            ? 'COMING_UP'
+            : 'UNHEALTHY'
+        : 'DISABLED',
+      info:
+        name === 'rest'
+          ? {
+              db_schema:
+                p.runtime_secrets && openRuntimeSecrets(p.runtime_secrets).dataApi ? 'public' : '',
+            }
+          : {},
+    }))
+  )
+})
+projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (!p.runtime_secrets)
+    throw new HTTPException(409, { message: 'Project initialization failed.' })
+  const secrets = openRuntimeSecrets(p.runtime_secrets),
+    reveal = c.req.query('reveal') === 'true'
+  if (reveal && !['owner', 'administrator'].includes(p.role))
+    throw new HTTPException(403, {
+      message: 'Only owners and administrators can reveal server credentials.',
+    })
+  const roles = reveal ? (['anon', 'service_role'] as const) : (['anon'] as const)
+  return c.json(
+    await Promise.all(
+      roles.map(async (role) => ({
+        id: role,
+        name: role,
+        type: 'legacy',
+        api_key: await runtimeApiKey(p.ref, role, secrets.jwtSecret),
+        description:
+          role === 'anon'
+            ? 'Public Data API key. RLS policies apply.'
+            : 'Server-only key. Bypasses RLS. Never expose it in a browser.',
+      }))
+    )
+  )
+})
+projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
+  const [p] =
+    await sql`select status,rest_port,runtime_secrets from openstead.projects where ref=${c.req.param('ref')}`
+  if (!p?.runtime_secrets) throw new HTTPException(404, { message: 'Project not found.' })
+  const jwtSecret = openRuntimeSecrets(p.runtime_secrets).jwtSecret
+  const apiKey = c.req.header('apikey')
+  if (!apiKey) throw new HTTPException(401, { message: 'A project API key is required.' })
+  try {
+    const { payload } = await jwtVerify(apiKey, new TextEncoder().encode(jwtSecret), {
+      algorithms: ['HS256'],
+      issuer: 'openstead-project',
+    })
+    if (
+      payload.ref !== c.req.param('ref') ||
+      !['anon', 'service_role'].includes(String(payload.role))
+    )
+      throw Error('Invalid scope')
+  } catch {
+    throw new HTTPException(401, { message: 'Invalid project API key.' })
+  }
+  if (p.status !== 'ACTIVE_HEALTHY' || !p.rest_port)
+    throw new HTTPException(503, { message: 'Project is not ready.' })
+  const prefix = `/project/${c.req.param('ref')}/rest/v1`,
+    incoming = new URL(c.req.url),
+    path = incoming.pathname.slice(prefix.length) || '/'
+  const headers = new Headers()
+  for (const name of [
+    'accept',
+    'content-type',
+    'prefer',
+    'range',
+    'range-unit',
+    'accept-profile',
+    'content-profile',
+  ]) {
+    const value = c.req.header(name)
+    if (value) headers.set(name, value)
+  }
+  headers.set('authorization', c.req.header('authorization') ?? 'Bearer ' + apiKey)
+  const response = await fetch(`http://127.0.0.1:${p.rest_port}${path}${incoming.search}`, {
+    method: c.req.method,
+    headers,
+    body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : await c.req.arrayBuffer(),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(20000),
+  })
+  const output = new Headers()
+  for (const name of ['content-type', 'content-range', 'range-unit', 'preference-applied']) {
+    const value = response.headers.get(name)
+    if (value) output.set(name, value)
+  }
+  output.set('Access-Control-Allow-Origin', '*')
+  return new Response(c.req.method === 'HEAD' ? null : response.body, {
+    status: response.status,
+    headers: output,
+  })
+})

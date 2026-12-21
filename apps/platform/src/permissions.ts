@@ -10,8 +10,34 @@ permissionRoutes.get('/v2', async (c) => {
   const orgs = await sql<
     { slug: string; role: keyof typeof rolePermissions }[]
   >`select o.slug,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id}`
+  const projects = await sql<
+    { ref: string; slug: string; role: keyof typeof rolePermissions }[]
+  >`select p.ref,o.slug,m.role from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id}`
+  const read = [
+    'project_admin_read',
+    'database_config_read',
+    'database_read',
+    'api_gateway_keys_read',
+    'data_api_config_read',
+  ]
+  const write = ['database_write', 'project_admin_write']
   return c.json({
-    organizations: orgs.map((o) => ({ ...o, permissions: rolePermissions[o.role], projects: [] })),
+    organizations: orgs.map((o) => ({
+      ...o,
+      permissions: rolePermissions[o.role],
+      projects: projects
+        .filter((p) => p.slug === o.slug)
+        .map((p) => ({
+          ref: p.ref,
+          permissions: [
+            ...read,
+            ...(p.role === 'readonly' ? [] : write),
+            ...(['owner', 'administrator'].includes(p.role)
+              ? ['api_gateway_keys_secret_read']
+              : []),
+          ],
+        })),
+    })),
   })
 })
 permissionRoutes.get('/', async (c) => {
@@ -20,7 +46,11 @@ permissionRoutes.get('/', async (c) => {
   >`select o.slug,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id}`
   return c.json(
     orgs.flatMap((o) => {
-      const scope = { organization_slug: o.slug, condition: null, project_refs: [] }
+      const scope = {
+        organization_slug: o.slug,
+        condition: null,
+        project_refs: [],
+      }
       if (o.role === 'owner') return [{ ...scope, actions: ['%'], resources: ['%'] }]
       const read = { ...scope, actions: ['read'], resources: ['%'] }
       if (o.role === 'administrator')

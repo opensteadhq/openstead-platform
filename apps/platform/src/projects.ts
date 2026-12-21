@@ -1,0 +1,328 @@
+import { AUTO_RLS_SQL } from './project-security-sql.ts'
+import { randomBytes } from 'node:crypto'
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { SignJWT } from 'jose'
+import postgres from 'postgres'
+import { z } from 'zod'
+import { config } from './config.ts'
+import { sql } from './database.ts'
+import { authenticate, membership, type Env } from './security.ts'
+import {
+  docker,
+  openRuntimeSecrets,
+  runtimeSettings,
+  sealRuntimeSecrets,
+  type RuntimeProject,
+} from './project-runtime.ts'
+
+const createSchema = z
+  .object({
+    organization_slug: z.string().min(1),
+    name: z.string().trim().min(3).max(64),
+    db_pass: z
+      .string()
+      .min(12)
+      .max(128)
+      .regex(/^[^\r\n\0]+$/),
+    cloud_provider: z.literal('AWS'),
+    db_region: z.literal('local').optional(),
+    region_selection: z.object({ type: z.literal('auto'), code: z.literal('auto') }).optional(),
+    db_sql: z.string().max(48000).optional(),
+    auth_site_url: z.string().url().optional(),
+    db_pricing_tier_id: z.literal('tier_free').optional(),
+    desired_instance_size: z.enum(['nano', 'micro']).optional(),
+    high_availability: z.literal(false).optional(),
+    postgres_engine: z.literal('17').optional(),
+    release_channel: z.literal('ga').optional(),
+    data_api_exposed_schemas: z
+      .array(z.enum(['public']))
+      .max(1)
+      .optional(),
+    data_api_use_api_schema: z.literal(false).optional(),
+    data_api_revoke_default_privileges: z.boolean().optional(),
+  })
+  .strict()
+export const projects = new Hono<Env>()
+projects.use('*', authenticate)
+export const projectResponse = (p: RuntimeProject) => ({
+  id: Number(p.id),
+  ref: p.ref,
+  name: p.name,
+  parentRef: p.ref,
+  organization_id: Number(p.organization_id),
+  organization_slug: '',
+  cloud_provider: 'OPENSTEAD',
+  region: p.region,
+  status: p.status,
+  inserted_at: p.created_at.toISOString(),
+  updated_at: p.created_at.toISOString(),
+  subscription_id: '',
+  connectionString: null,
+  db_host: '127.0.0.1',
+  dbVersion: '17',
+  restUrl: `${config.SITE_URL.replace(':8082', ':8083')}/project/${p.ref}/rest/v1`,
+  is_branch_enabled: false,
+  is_physical_backups_enabled: false,
+  high_availability: false,
+  infra_compute_size: 'nano',
+  integration_source: null,
+  is_hibernating: false,
+})
+export async function projectAccess(userId: string, ref: string, write = false) {
+  const [p] = await sql<
+    (RuntimeProject & { slug: string; role: string; mfa_enforced: boolean })[]
+  >`select p.*,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where p.ref=${ref} and m.user_id=${userId}`
+  if (!p) throw new HTTPException(404, { message: 'Project not found.' })
+  if (write && !['owner', 'administrator'].includes(p.role))
+    throw new HTTPException(403, {
+      message: 'Your role cannot change project data.',
+    })
+  return p
+}
+projects.get('/available-regions', async (c) => {
+  await membership(c.get('account').id, z.string().parse(c.req.query('organization_slug')))
+  const enabled = runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'docker'
+  return c.json({
+    all: {
+      specific: [],
+      smartGroup: [],
+      ...(enabled
+        ? {
+            auto: {
+              code: 'auto',
+              type: 'auto',
+              name: 'Openstead development runtime (this computer)',
+            },
+          }
+        : {}),
+    },
+    recommendations: enabled
+      ? {
+          auto: {
+            code: 'auto',
+            type: 'auto',
+            name: 'Openstead development runtime (this computer)',
+          },
+        }
+      : {},
+  })
+})
+projects.post('/', async (c) => {
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'disabled')
+    throw new HTTPException(503, {
+      message: 'Project provisioning is not configured. Contact the Openstead operator.',
+    })
+  const body = createSchema.parse(await c.req.json()),
+    actor = c.get('account'),
+    org = await membership(actor.id, body.organization_slug, ['owner', 'administrator'])
+  const grant = c.get('tokenGrant')
+  if (grant?.organizationIds && !grant.organizationIds.includes(String(org.id)))
+    throw new HTTPException(404, { message: 'Organization not found.' })
+  if (org.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, {
+      message: 'Complete MFA verification before creating a project.',
+    })
+  if (!body.region_selection && !body.db_region)
+    throw new HTTPException(400, { message: 'Select an available region.' })
+  await docker(['image', 'inspect', 'postgres:17-alpine'])
+  await docker(['image', 'inspect', 'postgrest/postgrest:v13.0.7'])
+  const secret = sealRuntimeSecrets({
+    password: body.db_pass,
+    adminPassword: randomBytes(32).toString('hex'),
+    authenticatorPassword: randomBytes(32).toString('hex'),
+    jwtSecret: randomBytes(48).toString('base64'),
+    initialSql: (body.db_sql ?? '').trim().startsWith(AUTO_RLS_SQL.trim())
+      ? (body.db_sql ?? '').trim().slice(AUTO_RLS_SQL.trim().length).replace(/^;\s*/, '')
+      : (body.db_sql ?? ''),
+    autoRls: (body.db_sql ?? '').trim().startsWith(AUTO_RLS_SQL.trim()),
+    dataApi: body.data_api_exposed_schemas?.length !== 0,
+    revokeDefaults: body.data_api_revoke_default_privileges ?? false,
+  })
+  const p = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(714014)`
+    await tx`select id from openstead.organizations where id=${org.id} for update`
+    const [member] =
+      await tx`select role from openstead.memberships where organization_id=${org.id} and user_id=${actor.id}`
+    if (!member || !['owner', 'administrator'].includes(member.role))
+      throw new HTTPException(403, {
+        message: 'Your current role cannot create projects.',
+      })
+    const [{ count }] = await tx<
+      { count: number }[]
+    >`select count(*)::int as count from openstead.projects where runtime_secrets is not null and status not in ('REMOVED','INIT_FAILED')`
+    if (count >= runtimeSettings.OPENSTEAD_PROJECT_CAPACITY)
+      throw new HTTPException(409, {
+        message: 'This region is at capacity. No project or charge was created.',
+      })
+    const [{ owned }] = await tx<
+      { owned: number }[]
+    >`select count(distinct p.ref)::int as owned from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${actor.id} and p.status not in ('REMOVED','INIT_FAILED')`
+    if (owned >= 2)
+      throw new HTTPException(409, {
+        message: 'Your account has reached the two-project development limit.',
+      })
+    const [p] = await tx<
+      RuntimeProject[]
+    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret}) returning *`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
+    return p
+  })
+  return c.json({ ...projectResponse(p), organization_slug: org.slug }, 201)
+})
+projects.get('/', async (c) => {
+  const rows = await sql<
+    RuntimeProject[]
+  >`select p.* from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${c.get('account').id} order by p.created_at desc`
+  const grant = c.get('tokenGrant'),
+    visible = grant?.organizationIds
+      ? rows.filter((p) => grant.organizationIds!.includes(String(p.organization_id)))
+      : rows
+  return c.json(
+    c.req.header('Version') === '2'
+      ? {
+          projects: visible.map(projectCard),
+          pagination: { count: visible.length, limit: 100, offset: 0 },
+        }
+      : visible.map(projectResponse)
+  )
+})
+projects.get('/:ref', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json({ ...projectResponse(p), organization_slug: p.slug })
+})
+projects.get('/:ref/settings', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  const base = new URL(projectResponse(p).restUrl.replace('/rest/v1', ''))
+  const { openRuntimeSecrets } = await import('./project-runtime.ts')
+  const { runtimeApiKey } = await import('./project-gateway.ts')
+  return c.json({
+    ...projectResponse(p),
+    db_dns_name: '127.0.0.1',
+    db_host: '127.0.0.1',
+    db_name: 'postgres',
+    db_user: 'postgres',
+    db_port: p.db_port,
+    ssl_enforced: false,
+    app_config: {
+      protocol: base.protocol.replace(':', ''),
+      endpoint: base.host + base.pathname,
+      db_schema: p.runtime_secrets && openRuntimeSecrets(p.runtime_secrets).dataApi ? 'public' : '',
+      storage_endpoint: '',
+    },
+    service_api_keys: p.runtime_secrets
+      ? [
+          {
+            name: 'anon',
+            tags: 'anon',
+            api_key: await runtimeApiKey(
+              p.ref,
+              'anon',
+              openRuntimeSecrets(p.runtime_secrets).jwtSecret
+            ),
+          },
+        ]
+      : [],
+  })
+})
+projects.get('/:ref/billing/addons', async (c) => {
+  await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json({ selected_addons: [], available_addons: [] })
+})
+projects.get('/:ref/status', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json({
+    status: p.status,
+    provisioning_step: p.provisioning_step,
+    error: p.initialization_error,
+  })
+})
+projects.get('/:ref/databases', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json([
+    {
+      identifier: p.ref,
+      inserted_at: p.created_at.toISOString(),
+      status: p.status,
+      size: 'nano',
+      region: p.region,
+      cloud_provider: 'OPENSTEAD',
+      db_port: p.db_port,
+      db_name: 'postgres',
+      db_user: 'postgres',
+      db_host: '127.0.0.1',
+      connectionString: null,
+      connection_string_read_only: null,
+      restUrl: projectResponse(p).restUrl,
+    },
+  ])
+})
+projects.get('/:ref/databases-statuses', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json([{ identifier: p.ref, status: p.status }])
+})
+projects.all('/:ref/api/rest', async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  if (!p.rest_port || p.status !== 'ACTIVE_HEALTHY')
+    throw new HTTPException(503, {
+      message: p.initialization_error ?? 'Project initialization is still in progress.',
+    })
+  const response = await fetch(`http://127.0.0.1:${p.rest_port}/`, {
+    method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
+    signal: AbortSignal.timeout(2000),
+  })
+  return new Response(c.req.method === 'HEAD' ? null : await response.text(), {
+    status: response.status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+})
+export const projectCard = (p: RuntimeProject) => ({
+  ref: p.ref,
+  name: p.name,
+  cloud_provider: 'OPENSTEAD',
+  region: p.region,
+  is_branch: false,
+  status: p.status,
+  inserted_at: p.created_at.toISOString(),
+  databases: [
+    {
+      identifier: p.ref,
+      type: 'PRIMARY',
+      infra_compute_size: 'nano',
+      region: p.region,
+      status: p.status,
+      cloud_provider: 'OPENSTEAD',
+    },
+  ],
+  integration_source: null,
+})
+export async function organizationProjectList(
+  userId: string,
+  slug: string,
+  query: Record<string, string>
+) {
+  const org = await membership(userId, slug),
+    limit = z.coerce.number().int().min(1).max(100).default(96).parse(query.limit),
+    offset = z.coerce.number().int().min(0).default(0).parse(query.offset)
+  const rows = await sql<
+    RuntimeProject[]
+  >`select * from openstead.projects where organization_id=${org.id}`
+  const filtered = rows.filter(
+    (p) =>
+      (!query.search || p.name.toLowerCase().includes(query.search.toLowerCase())) &&
+      (!query.refs || query.refs.split(',').includes(p.ref)) &&
+      (!query.statuses || query.statuses.split(',').includes(p.status))
+  )
+  filtered.sort((a, b) =>
+    query.sort?.startsWith('created')
+      ? a.created_at.getTime() - b.created_at.getTime()
+      : a.name.localeCompare(b.name)
+  )
+  if (query.sort?.endsWith('desc')) filtered.reverse()
+  return {
+    projects: filtered.slice(offset, offset + limit).map(projectCard),
+    pagination: { count: filtered.length, limit, offset },
+  }
+}

@@ -8,7 +8,7 @@ if (!existsSync(file)) {
   const authPassword = randomBytes(24).toString('hex')
   writeFileSync(
     file,
-    `NODE_ENV=development\nPORT=8083\nSITE_URL=http://localhost:8082\nAUTH_URL=http://127.0.0.1:9999\nAUTH_ISSUER=http://localhost:9999\nDATABASE_PASSWORD=${databasePassword}\nAUTH_DATABASE_PASSWORD=${authPassword}\nDATABASE_URL=postgres://postgres:${databasePassword}@127.0.0.1:55432/openstead_accounts\nAUTH_JWT_SECRET=${randomBytes(48).toString('hex')}\nSMTP_HOST=127.0.0.1\nSMTP_PORT=1025\nMAIL_FROM=Openstead <accounts@openstead.local>\n`,
+    `NODE_ENV=development\nPORT=8083\nOPENSTEAD_PROJECT_PROVISIONER=disabled\nOPENSTEAD_DOCKER_CONTEXT=default\nOPENSTEAD_PROJECT_CAPACITY=2\nSITE_URL=http://localhost:8082\nAUTH_URL=http://127.0.0.1:9999\nAUTH_ISSUER=http://localhost:9999\nDATABASE_PASSWORD=${databasePassword}\nAUTH_DATABASE_PASSWORD=${authPassword}\nDATABASE_URL=postgres://postgres:${databasePassword}@127.0.0.1:55432/openstead_accounts\nAUTH_JWT_SECRET=${randomBytes(48).toString('hex')}\nSMTP_HOST=127.0.0.1\nSMTP_PORT=1025\nMAIL_FROM=Openstead <accounts@openstead.local>\n`,
     { mode: 0o600 }
   )
 }

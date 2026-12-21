@@ -1,3 +1,4 @@
+import { runProjectProvisioning } from './project-runtime.ts'
 import { runPlatformWebhooks } from './webhook-events.ts'
 import { runAuditDrainDelivery } from './audit-drains.ts'
 import { purgeExpiredAuditEvents } from './audit.ts'
@@ -28,6 +29,14 @@ void maintenance()
 const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
 maintenanceTimer.unref()
 let drainsRunning = false
+const projectTimer = setInterval(
+  () =>
+    void runProjectProvisioning().catch(() =>
+      console.error('Project provisioning worker failed; queued work will be retried.')
+    ),
+  2000
+)
+projectTimer.unref()
 const drainTimer = setInterval(async () => {
   if (drainsRunning) return
   drainsRunning = true
@@ -43,6 +52,7 @@ const drainTimer = setInterval(async () => {
 drainTimer.unref()
 async function shutdown() {
   clearInterval(drainTimer)
+  clearInterval(projectTimer)
   clearInterval(maintenanceTimer)
   server.close()
   await sql.end()

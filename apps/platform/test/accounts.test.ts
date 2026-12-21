@@ -2155,3 +2155,187 @@ test('F013 signed webhooks enforce scope, rotation, filters, replay and real lif
     await new Promise<void>((resolve) => receiver.close(() => resolve()))
   }
 })
+
+test('F014 project creation provisions an isolated database and API, enforces limits, and reports initialization failures', async (t) => {
+  const { runtimeSettings, openRuntimeSecrets, removeProjectRuntime } =
+    await import('../src/project-runtime.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development Docker runtime is not configured')
+    return
+  }
+  const postgres = (await import('postgres')).default
+  const owner = await createAccount('project-owner'),
+    outsider = await createAccount('project-outsider'),
+    readonly = await createAccount('project-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-projects',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${readonly.user.id},'readonly')`
+  const payload = {
+    organization_slug: org.slug,
+    name: 'Creation acceptance',
+    cloud_provider: 'AWS',
+    region_selection: { type: 'auto', code: 'auto' },
+    db_pass: 'Project-Test-Strong-42!',
+    postgres_engine: '17',
+    release_channel: 'ga',
+    high_availability: false,
+    db_sql:
+      "create table public.f014_probe(id integer primary key, value text); insert into public.f014_probe values(1,'initialized'); create table public.f014_private(id integer); alter table public.f014_private enable row level security; insert into public.f014_private values(1);",
+  }
+  assert.equal((await request('/projects', readonly.access_token, 'POST', payload)).status, 403)
+  assert.equal((await request('/projects', outsider.access_token, 'POST', payload)).status, 404)
+  assert.equal(
+    (
+      await request('/projects', owner.access_token, 'POST', {
+        ...payload,
+        high_availability: true,
+      })
+    ).status,
+    400
+  )
+  assert.equal(
+    (
+      await request('/projects', owner.access_token, 'POST', {
+        ...payload,
+        region_selection: { type: 'specific', code: 'us-east-1' },
+      })
+    ).status,
+    400
+  )
+  const created = await request('/projects', owner.access_token, 'POST', payload)
+  assert.equal(created.status, 201, await created.clone().text())
+  const project = await created.json()
+  const refs = [project.ref]
+  try {
+    assert.equal(project.status, 'COMING_UP')
+    assert.equal(project.region, 'local')
+    assert.ok(!JSON.stringify(project).includes(payload.db_pass))
+    assert.equal((await request('/projects/' + project.ref, outsider.access_token)).status, 404)
+    let ready:
+      | {
+          status: string
+          initialization_error: string | null
+          runtime_secrets: string
+          db_port: number
+          rest_port: number
+        }
+      | undefined
+    for (let i = 0; i < 120; i++) {
+      const [row] = await sql`select * from openstead.projects where ref=${project.ref}`
+      if (row.status !== 'COMING_UP') {
+        ready = row as typeof ready
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    assert.equal(
+      ready?.status,
+      'ACTIVE_HEALTHY',
+      ready?.initialization_error ?? 'Provisioning did not finish'
+    )
+    const secret = openRuntimeSecrets(ready!.runtime_secrets)
+    const db = postgres({
+      host: '127.0.0.1',
+      port: ready!.db_port,
+      username: 'postgres',
+      password: payload.db_pass,
+      database: 'postgres',
+      max: 1,
+    })
+    try {
+      assert.equal((await db`select value from public.f014_probe`)[0].value, 'initialized')
+      assert.equal(
+        (await db`select rolsuper from pg_roles where rolname=current_user`)[0].rolsuper,
+        false
+      )
+      await assert.rejects(
+        () => db`select * from openstead.organizations`,
+        'project database cannot read control-plane accounts'
+      )
+    } finally {
+      await db.end()
+    }
+    const data = await fetch(`http://127.0.0.1:${ready!.rest_port}/f014_probe`)
+    assert.equal(data.status, 200, await data.clone().text())
+    assert.equal((await data.json())[0].value, 'initialized')
+    assert.deepEqual(
+      await (await fetch(`http://127.0.0.1:${ready!.rest_port}/f014_private`)).json(),
+      [],
+      'RLS blocks anonymous reads'
+    )
+    const { runtimeApiKey } = await import('../src/project-gateway.ts')
+    const key = await runtimeApiKey(project.ref, 'anon', secret.jwtSecret)
+    const gateway = 'http://localhost:8083/project/' + project.ref + '/rest/v1/f014_probe'
+    assert.equal((await fetch(gateway)).status, 401)
+    assert.equal((await fetch(gateway, { headers: { apikey: key } })).status, 200)
+    const wrongKey = await runtimeApiKey('00000000000000000000', 'anon', secret.jwtSecret)
+    assert.equal((await fetch(gateway, { headers: { apikey: wrongKey } })).status, 401)
+    const preflight = await fetch(gateway, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://customer.example',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'apikey',
+      },
+    })
+    assert.equal(preflight.status, 204)
+    assert.equal(preflight.headers.get('access-control-allow-origin'), '*')
+    assert.equal(preflight.headers.get('access-control-allow-credentials'), null)
+    const health = await fetch('http://localhost:8083/v1/projects/' + project.ref + '/health', {
+      headers: { Authorization: 'Bearer ' + owner.access_token },
+    })
+    assert.equal(health.status, 200)
+    assert.equal(
+      (await health.json()).find((s: { name: string }) => s.name === 'db').status,
+      'ACTIVE_HEALTHY'
+    )
+    assert.equal(
+      (await request('/projects/' + project.ref + '/settings', outsider.access_token)).status,
+      404
+    )
+    assert.ok(secret.jwtSecret.length >= 32)
+    const list = await (
+      await request(`/organizations/${org.slug}/projects`, owner.access_token)
+    ).json()
+    assert.ok(list.projects.some((p: { ref: string }) => p.ref === project.ref))
+    const failed = await request('/projects', owner.access_token, 'POST', {
+      ...payload,
+      name: 'Invalid initialization',
+      db_sql: 'select * from missing_initialization_table;',
+    })
+    assert.equal(failed.status, 201, await failed.clone().text())
+    const failedRef = (await failed.json()).ref
+    refs.push(failedRef)
+    assert.equal(
+      (
+        await request('/projects', owner.access_token, 'POST', {
+          ...payload,
+          name: 'Over capacity',
+        })
+      ).status,
+      409
+    )
+
+    for (let i = 0; i < 120; i++) {
+      const [row] = await sql`select status from openstead.projects where ref=${failedRef}`
+      if (row.status !== 'COMING_UP') break
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    const [failedRow] = await sql`select * from openstead.projects where ref=${failedRef}`
+    assert.equal(failedRow.status, 'INIT_FAILED')
+    assert.equal(failedRow.runtime_secrets, null)
+    assert.equal(
+      (await request('/projects/' + failedRef + '/status', owner.access_token)).status,
+      200
+    )
+  } finally {
+    for (const ref of refs) {
+      await removeProjectRuntime(ref)
+      await sql`delete from openstead.projects where ref=${ref}`
+    }
+  }
+})

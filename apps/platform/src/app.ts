@@ -1,3 +1,5 @@
+import { projectGateway } from './project-gateway.ts'
+import { projects } from './projects.ts'
 import { webhooks } from './webhooks.ts'
 import { tokens } from './tokens.ts'
 import { Hono } from 'hono'
@@ -32,26 +34,48 @@ app.use(
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
   })
 )
-app.use(
-  '*',
-  cors({
-    origin: config.SITE_URL,
-    allowHeaders: [
-      'Authorization',
-      'Content-Type',
-      'Version',
-      'X-Request-Id',
-      'X-Client-Info',
-      'X-Supabase-Client-Platform',
-      'X-Supabase-Client-Platform-Version',
-    ],
-    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    credentials: true,
-  })
+const dashboardCors = cors({
+  origin: config.SITE_URL,
+  allowHeaders: [
+    'Authorization',
+    'Content-Type',
+    'Version',
+    'X-Request-Id',
+    'X-Client-Info',
+    'X-Supabase-Client-Platform',
+    'X-Supabase-Client-Platform-Version',
+  ],
+  allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  credentials: true,
+})
+const dataCors = cors({
+  origin: '*',
+  allowHeaders: [
+    'apikey',
+    'authorization',
+    'content-type',
+    'prefer',
+    'range',
+    'range-unit',
+    'accept-profile',
+    'content-profile',
+    'x-client-info',
+  ],
+  exposeHeaders: ['content-range', 'range-unit', 'preference-applied'],
+  allowMethods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+})
+app.use('*', (c, next) =>
+  /^\/project\/[a-f0-9]{20}\/rest\/v1(?:\/|$)/.test(c.req.path)
+    ? dataCors(c, next)
+    : dashboardCors(c, next)
 )
 app.use('*', async (c, next) => {
   const origin = c.req.header('origin')
-  if (origin && origin !== config.SITE_URL)
+  if (
+    origin &&
+    origin !== config.SITE_URL &&
+    !/^\/project\/[a-f0-9]{20}\/rest\/v1(?:\/|$)/.test(c.req.path)
+  )
     throw new HTTPException(403, { message: 'This origin is not permitted.' })
   const length = Number(c.req.header('content-length') ?? 0)
   if (length > 64 * 1024) throw new HTTPException(413, { message: 'Request is too large.' })
@@ -59,6 +83,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
 })
+app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {
   await sql`select 1`
@@ -67,6 +92,7 @@ app.get('/health', async (c) => {
 app.get('/platform/telemetry/feature-flags', (c) => c.json({}))
 app.post('/platform/telemetry/feature-flags/track', (c) => c.json({ accepted: false }))
 app.post('/platform/telemetry/identify', (c) => c.json({ accepted: false }))
+app.get('/platform/stripe/invoices/overdue', authenticate, (c) => c.json([]))
 app.post('/platform/telemetry/reset', (c) => {
   c.header('Set-Cookie', 'openstead.telemetry=; Max-Age=0; Path=/; SameSite=Lax')
   return c.json({ accepted: true })
@@ -97,13 +123,7 @@ app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', oauthApps)
 app.route('/platform/organizations', oauthSecrets)
 app.route('/platform/organizations', organizations)
-app.get('/platform/projects', authenticate, (c) =>
-  c.json(
-    c.req.header('Version') === '2'
-      ? { projects: [], pagination: { count: 0, limit: 100, offset: 0 } }
-      : []
-  )
-)
+app.route('/platform/projects', projects)
 app.get('/platform/projects-resource-warnings', authenticate, (c) => c.json([]))
 app.get('/platform/notifications', authenticate, (c) => c.json([]))
 app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) => {
@@ -136,10 +156,18 @@ app.onError((error, c) => {
   if (error instanceof SyntaxError) return c.json({ message: 'Send a valid JSON request.' }, 400)
   if (error instanceof ZodError)
     return c.json(
-      { message: 'Check the supplied fields.', errors: error.flatten().fieldErrors },
+      {
+        message: 'Check the supplied fields.',
+        errors: error.flatten().fieldErrors,
+      },
       400
     )
   if (error instanceof HTTPException) return c.json({ message: error.message }, error.status)
   console.error('Account operation failed', error instanceof Error ? error.name : 'UnknownError')
-  return c.json({ message: 'Openstead could not complete this operation. Please try again.' }, 500)
+  return c.json(
+    {
+      message: 'Openstead could not complete this operation. Please try again.',
+    },
+    500
+  )
 })

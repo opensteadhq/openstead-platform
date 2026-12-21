@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { serviceStatusKeys } from './keys'
+import { getProjectServiceStatus } from './service-status-query'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
@@ -8,16 +9,12 @@ export type EdgeFunctionServiceStatusVariables = {
   projectRef?: string
 }
 
-export async function getEdgeFunctionServiceStatus(signal?: AbortSignal) {
-  try {
-    const res = await fetch('https://obuldanrptloktxcffvn.supabase.co/functions/v1/health-check', {
-      method: 'GET',
-      signal,
-    })
-    const response = await res.json()
-    return response as { healthy: boolean }
-  } catch (err) {
-    return { healthy: false }
+export async function getEdgeFunctionServiceStatus(projectRef?: string, signal?: AbortSignal) {
+  const services = await getProjectServiceStatus({ projectRef }, signal)
+  return {
+    healthy: services.some(
+      (service) => String(service.name) === 'functions' && service.status === 'ACTIVE_HEALTHY'
+    ),
   }
 }
 
@@ -37,7 +34,7 @@ export const useEdgeFunctionServiceStatusQuery = <TData = EdgeFunctionServiceSta
 ) =>
   useQuery<EdgeFunctionServiceStatusData, EdgeFunctionServiceStatusError, TData>({
     queryKey: serviceStatusKeys.edgeFunctions(projectRef),
-    queryFn: ({ signal }) => getEdgeFunctionServiceStatus(signal),
+    queryFn: ({ signal }) => getEdgeFunctionServiceStatus(projectRef, signal),
     enabled: enabled && typeof projectRef !== 'undefined',
     ...options,
   })

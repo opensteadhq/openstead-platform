@@ -1,3 +1,4 @@
+import { organizationProjectList } from './projects.ts'
 import { HTTPException } from 'hono/http-exception'
 import type { platformComponents } from 'api-types'
 import { Hono } from 'hono'
@@ -122,7 +123,9 @@ organizations.patch('/:slug', async (c) => {
     const [owner] =
       await tx`select 1 from openstead.memberships where organization_id=${org.id} and user_id=${c.get('account').id} and role='owner'`
     if (!owner)
-      throw new HTTPException(403, { message: 'Only an owner can update this organization.' })
+      throw new HTTPException(403, {
+        message: 'Only an owner can update this organization.',
+      })
     if (Object.keys(body).length) {
       await tx`update openstead.organizations set ${sql(body)} where id=${org.id}`
       await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.updated')`
@@ -137,7 +140,9 @@ organizations.delete('/:slug', async (c) => {
     const [owner] =
       await tx`select 1 from openstead.memberships where organization_id=${org.id} and user_id=${c.get('account').id} and role='owner'`
     if (!owner)
-      throw new HTTPException(403, { message: 'Only an owner can delete this organization.' })
+      throw new HTTPException(403, {
+        message: 'Only an owner can delete this organization.',
+      })
     await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'organization.deleted')`
     await tx`delete from openstead.organizations where id=${org.id}`
   })
@@ -173,9 +178,42 @@ organizations.get('/:slug/members', async (c) => {
     }))
   )
 })
-organizations.get('/:slug/projects', async (c) => {
+organizations.post('/:slug/available-versions', async (c) => {
   await membership(c.get('account').id, c.req.param('slug'))
-  return c.json({ projects: [], pagination: { count: 0, limit: 100, offset: 0 } })
+  return c.json({
+    available_versions: [
+      {
+        version: '17',
+        postgres_engine: '17',
+        release_channel: 'ga',
+        is_default: true,
+      },
+    ],
+  })
+})
+organizations.get('/:slug/members/reached-free-project-limit', async (c) => {
+  const org = await membership(c.get('account').id, c.req.param('slug'))
+  const members =
+    await sql`select u.id,u.email from openstead.memberships m join auth.users u on u.id=m.user_id where m.organization_id=${org.id} and m.role='owner'`
+  const exceeded = []
+  for (const m of members) {
+    const [{ count }] =
+      await sql`select count(distinct p.ref)::int as count from openstead.projects p join openstead.memberships ms on ms.organization_id=p.organization_id where ms.user_id=${m.id} and p.status not in ('INIT_FAILED','REMOVED')`
+    if (count >= 2)
+      exceeded.push({
+        gotrue_id: m.id,
+        primary_email: m.email,
+        username: m.email.split('@')[0],
+        free_project_count: count,
+        free_project_limit: 2,
+      })
+  }
+  return c.json(exceeded)
+})
+organizations.get('/:slug/projects', async (c) => {
+  return c.json(
+    await organizationProjectList(c.get('account').id, c.req.param('slug'), c.req.query())
+  )
 })
 organizations.get('/:slug/audit-logs', async (c) => {
   const org = await membership(c.get('account').id, c.req.param('slug'), ['owner'])

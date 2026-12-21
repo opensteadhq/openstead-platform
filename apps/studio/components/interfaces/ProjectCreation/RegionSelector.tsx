@@ -88,7 +88,10 @@ export const RegionSelector = ({
   const { slug } = useParams()
   const track = useTrack()
   const cloudProvider = form.getValues('cloudProvider') as CloudProvider
-  const highAvailability = useWatch({ control: form.control, name: 'highAvailability' })
+  const highAvailability = useWatch({
+    control: form.control,
+    name: 'highAvailability',
+  })
   const dbRegion = useWatch({ control: form.control, name: 'dbRegion' })
   const highAvailabilityRegionCode = getHighAvailabilityRegionCode()
   const hideSpecificRegions = showGeneralRegionsOnly && !highAvailability
@@ -110,7 +113,12 @@ export const RegionSelector = ({
     isError: isErrorAvailableRegions,
     error: errorAvailableRegions,
   } = useOrganizationAvailableRegionsQuery(
-    { slug, cloudProvider, desiredInstanceSize: instanceSize, highAvailability },
+    {
+      slug,
+      cloudProvider,
+      desiredInstanceSize: instanceSize,
+      highAvailability,
+    },
     {
       enabled: smartRegionEnabled && hasSelectedOrganization,
       staleTime: 1000 * 60 * 5,
@@ -222,7 +230,9 @@ export const RegionSelector = ({
           const selectedRegionName = selectedRegion?.name
             ? getDisplayNameForSmartRegion(selectedRegion.name)
             : dbRegion
-          const selectedRegionLabel = isAutoSelected ? 'Auto' : selectedRegionName
+          const selectedRegionLabel = isAutoSelected
+            ? (availableRegionsData?.all.auto?.name ?? 'Auto')
+            : selectedRegionName
           const selectedRestriction = regionOptionsWithRestriction.find(
             (region) => region.name === dbRegion
           )?.restriction
@@ -249,17 +259,7 @@ export const RegionSelector = ({
                     </div>
                   ) : showNonProdFields ? (
                     <div key="non-prod" className="text-warning">
-                      <p>Only these regions are supported for local/staging projects:</p>
-                      <ul className="list-disc list-inside mt-1">
-                        <li>East US (North Virginia)</li>
-                        <li>Central EU (Frankfurt)</li>
-                        <li>Southeast Asia (Singapore)</li>
-                      </ul>
-                      {isLocalEnvironment && (
-                        <p className="mt-1">
-                          Use Central EU (Frankfurt) unless you're on a personal dev stack.
-                        </p>
-                      )}
+                      <p>{availableRegionsData?.all.auto?.name ?? 'Select an available region.'}</p>
                     </div>
                   ) : undefined
                 }
@@ -312,7 +312,9 @@ export const RegionSelector = ({
                                 <div className="flex flex-row items-center justify-between w-full">
                                   <div className="flex items-center gap-x-3">
                                     <BestAvailableRegionIcon />
-                                    <span className="text-foreground">Auto</span>
+                                    <span className="text-foreground">
+                                      {availableRegionsData?.all.auto?.name ?? 'Auto'}
+                                    </span>
                                   </div>
                                   {isAutoRecommended && (
                                     <Badge variant="success" className="mr-1">

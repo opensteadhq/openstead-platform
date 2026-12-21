@@ -170,7 +170,10 @@ export const ServiceStatus = () => {
   )
   const { data: edgeFunctionsStatus } = useEdgeFunctionServiceStatusQuery(
     { projectRef: ref },
-    { refetchInterval: (query) => (!query.state.data?.healthy ? 5000 : false) }
+    {
+      enabled: edgeFunctionsEnabled,
+      refetchInterval: (query) => (!query.state.data?.healthy ? 5000 : false),
+    }
   )
 
   const authStatus = status?.find((service) => service.name === 'auth')

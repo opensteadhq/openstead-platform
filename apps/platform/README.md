@@ -164,3 +164,23 @@ Successful team invitation, cancellation, acceptance, removal and role changes e
 Project-scope APIs, scope isolation and the trusted project-event publisher are implemented and integration-tested against a disposable registered project. No real project runtime is created by F013. The F014/F015 provisioner and lifecycle operations, future backup/branch jobs and billing-plan operations must call the publisher when those operations exist. Their event catalog entries are available for subscriptions and tests, but do not imply working project provisioning or billing. There is no public event-injection endpoint. SSO and Stripe partner onboarding remain pending.
 
 Verification covers signed delivery using decoded secrets, encrypted/masked credentials, rotation, ownership and scope denial, destination/header validation, failure response details, automatic retry, manual replay, filters/cursor pagination, real invitation-event delivery, project event publication and endpoint deletion. Brave acceptance covered creation and one-time reveal, reload and edit, masking, rotation, signed test delivery with failure details, automatic recovery, accurate event identity/time and deletion. Disposable account, organization, receiver and credentials were removed, and the original account restored. Platform and dashboard typechecks and the focused original webhook component suite are required before push.
+
+## F014 project creation
+
+Uses the upstream project creation form, password validation, region selector, security controls, organization project list and service-status components with Openstead branding. Owners and administrators can submit creation; membership, MFA policy, capacity and unsupported options are checked server-side before allocating resources. Requests return a durable `COMING_UP` project; the worker marks it `ACTIVE_HEALTHY` after PostgreSQL initialization and PostgREST readiness, or terminal `INIT_FAILED` after cleanup. No password is returned in project responses. Runtime credentials are encrypted at rest using the account secret; retain that secret with the account database.
+
+The acceptance runtime is **development-only**, not cloud provisioning or a production deployment. Configure the ignored `apps/platform/.env`:
+
+```
+OPENSTEAD_PROJECT_PROVISIONER=docker
+OPENSTEAD_DOCKER_CONTEXT=desktop-linux
+OPENSTEAD_PROJECT_CAPACITY=2
+```
+
+Pull `postgres:17-alpine` and `postgrest/postgrest:v13.0.7` into that Docker context before starting the API. Restart after changing environment configuration. The default provisioner is disabled, and production rejects the development adapter. The region catalog offers only this computer; it does not advertise AWS regions. Cloud placement, managed infrastructure and production capacity require a later provider adapter.
+
+Each development project receives its own bridge network without outbound NAT, persistent volume, resource-limited database and Data API containers, loopback-only published ports, database roles and JWT signing key. Customer SQL executes transactionally as the restricted customer database owner, never against the account database or as the runtime administrator. The upstream automatic-RLS bootstrap is recognized exactly and applied with the required event-trigger privilege. Initialization has a project-local transactional marker for safe retries. Optional unsupported HA, GitHub initialization, alternate engines and compute choices are rejected rather than silently ignored.
+
+The gateway requires a valid project-scoped API key and leaves row access to PostgREST/RLS. Service-role keys are disclosed only to owners/administrators after MFA policy checks. Unsupported project Auth, Storage, Realtime and Functions are not reported healthy. Project usage charts and the remaining project management features are later inventory work; this feature does not implement those services. No billing charge or cloud VM is created. SSO and Stripe partner onboarding remain pending.
+
+Verification: disposable account creation in Brave through the original form, healthy overview and persisted organization list, plus real database/API integration tests for initialization SQL, automatic RLS, restricted DB roles, cross-account isolation, API key scope, CORS, capacity rejection and failure cleanup. Test-only Docker resources are removed afterward.
