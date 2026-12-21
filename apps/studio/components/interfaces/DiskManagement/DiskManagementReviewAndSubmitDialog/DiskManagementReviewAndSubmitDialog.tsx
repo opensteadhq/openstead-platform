@@ -37,6 +37,7 @@ interface DiskManagementReviewAndSubmitDialogProps {
   numReplicas: number
   isDialogOpen: boolean
   disabled?: boolean
+  disabledReason?: string
   setIsDialogOpen: (isOpen: boolean) => void
   onSubmit: (values: DiskStorageSchemaType) => Promise<void>
   buttonSize?: ButtonProps['size']
@@ -47,6 +48,7 @@ export const DiskManagementReviewAndSubmitDialog = ({
   isDialogOpen,
   setIsDialogOpen,
   disabled,
+  disabledReason,
   form,
   numReplicas,
   loading,
@@ -101,7 +103,7 @@ export const DiskManagementReviewAndSubmitDialog = ({
               text: !canUpdateDiskConfiguration
                 ? 'You need additional permissions to update disk configuration'
                 : disabled
-                  ? 'Current form values are invalid'
+                  ? (disabledReason ?? 'Current form values are invalid')
                   : undefined,
             },
           }}

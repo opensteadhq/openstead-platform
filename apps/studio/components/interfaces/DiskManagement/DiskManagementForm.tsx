@@ -27,6 +27,7 @@ import { AdvancedSection, ComputeSection, DiskSection } from './DiskManagementFo
 import { DiskMangementRestartRequiredSection } from './DiskManagementRestartRequiredSection'
 import { DiskManagementReviewAndSubmitDialog } from './DiskManagementReviewAndSubmitDialog/DiskManagementReviewAndSubmitDialog'
 import { useDiskManagementReviewChanges } from './DiskManagementReviewAndSubmitDialog/DiskManagementReviewAndSubmitDialog.hooks'
+import { RuntimeComputeSection } from './RuntimeComputeSection'
 import { BillingChangeBadge } from './ui/BillingChangeBadge'
 import {
   DISK_LIMITS,
@@ -82,20 +83,12 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
         </PageSectionContent>
       </PageSection>
       {props.beforeScaling}
-      <PageSection>
-        <PageSectionMeta>
-          <PageSectionSummary>
-            <PageSectionTitle>Scaling</PageSectionTitle>
-          </PageSectionSummary>
-        </PageSectionMeta>
-        <PageSectionContent>
-          <Admonition
-            type="default"
-            title="Scaling is not configured"
-            description="Compute and disk resizing are not available for this runtime. These controls do not change the current runtime."
-          />
-        </PageSectionContent>
-      </PageSection>
+      <RuntimeComputeSection />
+      <Admonition
+        type="default"
+        title="Disk resizing is not configured"
+        description="Disk sizing is handled separately from compute. This action does not change your data volume."
+      />
     </PageContainer>
   )
 }

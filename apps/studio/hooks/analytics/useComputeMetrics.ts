@@ -6,7 +6,10 @@ import {
   parseConnectionsData,
   parseInfrastructureMetrics,
 } from '@/components/interfaces/Observability/DatabaseInfrastructureSection.utils'
-import { useInfraMonitoringAttributesQuery } from '@/data/analytics/infra-monitoring-query'
+import {
+  getInfraMonitoringAttributes,
+  useInfraMonitoringAttributesQuery,
+} from '@/data/analytics/infra-monitoring-query'
 import { useMaxConnectionsQuery } from '@/data/database/max-connections-query'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 
@@ -36,13 +39,31 @@ export function useComputeMetrics({ projectRef }: { projectRef?: string }): Comp
     data: infraData,
     isLoading: infraLoading,
     isError,
-  } = useInfraMonitoringAttributesQuery({
-    projectRef,
-    attributes: COMPUTE_METRICS_ATTRIBUTES,
-    startDate,
-    endDate,
-    interval: '1h',
-  })
+  } = useInfraMonitoringAttributesQuery(
+    {
+      projectRef,
+      attributes: COMPUTE_METRICS_ATTRIBUTES,
+      startDate,
+      endDate,
+      interval: '1h',
+    },
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? {
+          refetchInterval: 30000,
+          queryFn: ({ signal }) =>
+            getInfraMonitoringAttributes(
+              {
+                projectRef,
+                attributes: COMPUTE_METRICS_ATTRIBUTES,
+                startDate: dayjs().subtract(1, 'hour').toISOString(),
+                endDate: dayjs().toISOString(),
+                interval: '1h',
+              },
+              signal
+            ),
+        }
+      : undefined
+  )
 
   const {
     data: maxConnectionsData,

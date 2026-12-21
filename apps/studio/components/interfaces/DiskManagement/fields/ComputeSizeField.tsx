@@ -96,6 +96,7 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
     ? mapComputeSizeNameToAddonVariantId(project.infra_compute_size)
     : undefined
 
+  const isOpenstead = project?.cloud_provider === 'OPENSTEAD'
   const showComputePrice = useIsFeatureEnabled('project_addons:show_compute_price')
 
   const {
@@ -158,6 +159,7 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
               <>
                 {availableOptions.map((compute) => {
                   const lockedNanoDueToPlan =
+                    !isOpenstead &&
                     org?.plan.id !== 'free' &&
                     project?.infra_compute_size !== 'nano' &&
                     compute.identifier === 'ci_nano'
@@ -168,6 +170,7 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
 
                   // Nano on a paid plan is billed at the Micro rate
                   const isNanoBilledAsMicro =
+                    !isOpenstead &&
                     org?.plan.id !== 'free' &&
                     project?.infra_compute_size === 'nano' &&
                     compute.identifier === 'ci_nano'
@@ -178,7 +181,9 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                       )?.price
                     : compute.price
 
-                  const cpuLabel = getComputeCpuLabel(compute.identifier, compute.meta?.cpu_cores)
+                  const cpuLabel = isOpenstead
+                    ? `${compute.meta?.cpu_cores} vCPU`
+                    : getComputeCpuLabel(compute.identifier, compute.meta?.cpu_cores)
 
                   return (
                     <RadioGroupCardItem
@@ -234,7 +239,7 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                                         <LockIcon size={14} />
                                       </div>
                                     )}
-                                    {!lockedOption && showComputePrice && (
+                                    {!lockedOption && (showComputePrice || isOpenstead) && (
                                       <>
                                         <span
                                           className="text-foreground text-sm font-semibold"
@@ -296,7 +301,7 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                     />
                   )
                 })}
-                {canUpdateDiskConfiguration && !isHighAvailability && (
+                {canUpdateDiskConfiguration && !isHighAvailability && !isOpenstead && (
                   <div
                     className={cn(
                       'relative text-sm text-left flex flex-col gap-0 px-0 py-3 w-full h-[110px]',

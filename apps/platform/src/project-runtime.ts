@@ -1,3 +1,4 @@
+import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
@@ -64,6 +65,7 @@ export type RuntimeProject = {
   rest_port: number | null
   initialization_error: string | null
   paused_at?: Date | null
+  compute_size?: string
   provisioning_step: string
 }
 export async function docker(args: string[]) {
@@ -149,9 +151,9 @@ async function initialize(project: RuntimeProject) {
         '--network',
         n.network,
         '--memory',
-        '512m',
+        String(COMPUTE_SIZES[sizeSchema.parse(project.compute_size ?? 'nano')].memory),
         '--cpus',
-        '0.5',
+        String(COMPUTE_SIZES[sizeSchema.parse(project.compute_size ?? 'nano')].cpus),
         '--pids-limit',
         '128',
         '--restart',

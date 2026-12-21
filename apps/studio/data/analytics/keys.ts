@@ -1,4 +1,6 @@
 export const analyticsKeys = {
+  infraMonitoringRoot: (projectRef: string | undefined) =>
+    ['projects', projectRef, 'infra-monitoring'] as const,
   // logs/reports endpoints
   functionsCombinedStats: (
     projectRef: string | undefined,

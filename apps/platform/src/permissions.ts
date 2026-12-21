@@ -45,6 +45,7 @@ permissionRoutes.get('/v2', async (c) => {
                   'project_admin_write',
                   'project_operations_write',
                   'data_api_config_write',
+                  'infra_disk_config_write',
                 ]
               : []),
           ],

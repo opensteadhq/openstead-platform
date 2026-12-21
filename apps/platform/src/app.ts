@@ -1,3 +1,4 @@
+import { projectCompute } from './project-compute.ts'
 import { projectApiConfig } from './project-api-config.ts'
 import { projectOverview } from './project-overview.ts'
 import { projectLifecycle } from './project-lifecycle.ts'
@@ -89,6 +90,7 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff')
 })
 app.route('/platform/projects', projectLifecycle)
+app.route('/', projectCompute)
 app.route('/', projectApiConfig)
 app.route('/', projectOverview)
 app.route('/', projectGateway)

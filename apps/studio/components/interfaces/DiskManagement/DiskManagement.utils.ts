@@ -229,6 +229,8 @@ export function getAvailableComputeOptions(
       ]
     }) ?? []
 
+  if (projectCloudProvider === 'OPENSTEAD') return computeOptions
+
   function hasMicroOptionFromApi() {
     return (computeAddon?.variants ?? []).some((variant) => variant.identifier === 'ci_micro')
   }

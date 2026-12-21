@@ -10,7 +10,7 @@ import type { UseCustomMutationOptions } from '@/types'
 
 export type ProjectAddonUpdateVariables = {
   projectRef?: string
-  variant: AddonVariantId
+  variant: AddonVariantId | 'ci_nano'
   type: ProjectAddonType
   suppressToast?: boolean
 }

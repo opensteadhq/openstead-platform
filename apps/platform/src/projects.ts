@@ -1,3 +1,4 @@
+import { assertComputeCapacity, computeAddons } from './project-compute.ts'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
 import { randomBytes } from 'node:crypto'
 import { Hono } from 'hono'
@@ -65,7 +66,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   is_branch_enabled: false,
   is_physical_backups_enabled: false,
   high_availability: false,
-  infra_compute_size: 'nano',
+  infra_compute_size: p.compute_size ?? 'nano',
   integration_source: null,
   is_hibernating: false,
 })
@@ -162,9 +163,10 @@ projects.post('/', async (c) => {
       throw new HTTPException(409, {
         message: 'Your account has reached the two-project development limit.',
       })
+    await assertComputeCapacity(body.desired_instance_size ?? 'nano', 'new', tx)
     const [p] = await tx<
       RuntimeProject[]
-    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret}) returning *`
+    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.desired_instance_size ?? 'nano'}) returning *`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
     return p
   })
@@ -228,8 +230,8 @@ projects.get('/:ref/settings', async (c) => {
   })
 })
 projects.get('/:ref/billing/addons', async (c) => {
-  await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json({ selected_addons: [], available_addons: [] })
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  return c.json(computeAddons(p.compute_size))
 })
 projects.get('/:ref/status', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
@@ -237,6 +239,11 @@ projects.get('/:ref/status', async (c) => {
     status: p.status,
     provisioning_step: p.provisioning_step,
     error: p.initialization_error,
+    compute_size: p.compute_size ?? 'nano',
+    compute_operation:
+      (
+        await sql`select id,status,target_size,error from openstead.project_compute_jobs where project_ref=${p.ref} order by created_at desc limit 1`
+      )[0] ?? null,
   })
 })
 projects.get('/:ref/databases', async (c) => {
@@ -246,7 +253,7 @@ projects.get('/:ref/databases', async (c) => {
       identifier: p.ref,
       inserted_at: p.created_at.toISOString(),
       status: p.status,
-      size: 'nano',
+      size: p.compute_size ?? 'nano',
       region: p.region,
       cloud_provider: 'OPENSTEAD',
       db_port: p.db_port,
@@ -290,7 +297,7 @@ export const projectCard = (p: RuntimeProject) => ({
     {
       identifier: p.ref,
       type: 'PRIMARY',
-      infra_compute_size: 'nano',
+      infra_compute_size: p.compute_size ?? 'nano',
       region: p.region,
       status: p.status,
       cloud_provider: 'OPENSTEAD',

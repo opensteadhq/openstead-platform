@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 
 import { projectKeys } from './keys'
 import { get, handleError } from '@/data/fetchers'
@@ -21,7 +22,23 @@ export async function getProjectStatus(
   })
 
   if (error) handleError(error)
-  return data as { status: string }
+  return z
+    .object({
+      status: z.string(),
+      compute_size: z.string().optional(),
+      error: z.string().nullable().optional(),
+      compute_operation: z
+        .object({
+          id: z.string(),
+          status: z.enum(['pending', 'succeeded', 'failed']),
+          target_size: z.string(),
+          error: z.string().nullable(),
+        })
+        .nullable()
+        .optional(),
+    })
+    .passthrough()
+    .parse(data)
 }
 
 export type ProjectStatusData = Awaited<ReturnType<typeof getProjectStatus>>

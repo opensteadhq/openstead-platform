@@ -3024,3 +3024,133 @@ test('F018 infrastructure topology and retained metrics reflect the scoped runti
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F019 compute resize applies quotas, preserves data and recovers failed jobs', async (t) => {
+  const { runtimeSettings, removeProjectRuntime, docker, openRuntimeSecrets } =
+    await import('../src/project-runtime.ts')
+  const { runtimeApiKey } = await import('../src/project-gateway.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development runtime is not configured')
+    return
+  }
+  const owner = await createAccount('f019-owner'),
+    reader = await createAccount('f019-reader'),
+    outsider = await createAccount('f019-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-compute',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const creation = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F019 Compute',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F019-Database-Strong-42!',
+    db_sql: 'create table public.f019_probe(id int); insert into public.f019_probe values(19);',
+  })
+  assert.equal(creation.status, 201, await creation.clone().text())
+  const { ref } = await creation.json()
+  const endpoint = '/projects/' + ref + '/billing/addons',
+    body = (size: string) => ({ addon_type: 'compute_instance', addon_variant: 'ci_' + size })
+  async function wait() {
+    for (let i = 0; i < 160; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') return p
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Project status deadline')
+  }
+  async function finished() {
+    for (let i = 0; i < 160; i++) {
+      const s = await (await request('/projects/' + ref + '/status', owner.access_token)).json()
+      if (s.compute_operation?.status !== 'pending') return s
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Compute job deadline')
+  }
+  try {
+    await wait()
+    const catalog = await (await request(endpoint, owner.access_token)).json()
+    assert.equal(catalog.available_addons[0].variants.length, 2)
+    assert.equal(catalog.available_addons[0].variants[1].meta.memory_gb, 1)
+    assert.equal(catalog.available_addons[0].variants[1].price, 0)
+    assert.equal((await request(endpoint, reader.access_token, 'POST', body('micro'))).status, 403)
+    assert.equal(
+      (await request(endpoint, outsider.access_token, 'POST', body('micro'))).status,
+      404
+    )
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body('large'))).status, 400)
+    const held = await sql.reserve()
+    await held`select pg_advisory_lock(714015)`
+    try {
+      const accepted = await request(endpoint, owner.access_token, 'POST', body('micro'))
+      assert.equal(accepted.status, 202, await accepted.clone().text())
+      const job = await accepted.json()
+      assert.equal((await request(endpoint, owner.access_token, 'POST', body('nano'))).status, 409)
+      const duplicate = await (
+        await request(endpoint, owner.access_token, 'POST', body('micro'))
+      ).json()
+      assert.equal(duplicate.operation_id, job.operation_id)
+      assert.equal(
+        (await request('/projects/' + ref + '/pause', owner.access_token, 'POST', {})).status,
+        409
+      )
+    } finally {
+      await held`select pg_advisory_unlock(714015)`
+      held.release()
+    }
+    assert.equal((await finished()).compute_operation.status, 'succeeded')
+    assert.equal((await wait()).infra_compute_size, 'micro')
+    const quota = JSON.parse(
+      await docker([
+        'inspect',
+        '--format',
+        '{{json .HostConfig}}',
+        'openstead-project-' + ref + '-db',
+      ])
+    )
+    assert.equal(quota.Memory, 1024 ** 3)
+    assert.equal(quota.NanoCpus, 1e9)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const key = await runtimeApiKey(ref, 'anon', openRuntimeSecrets(p.runtime_secrets).jwtSecret)
+    const data = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f019_probe', {
+      headers: { apikey: key },
+    })
+    assert.deepEqual(await data.json(), [{ id: 19 }])
+    const held2 = await sql.reserve()
+    await held2`select pg_advisory_lock(714015)`
+    try {
+      assert.equal((await request(endpoint, owner.access_token, 'POST', body('nano'))).status, 202)
+      await sql`update openstead.project_compute_jobs set target_size='invalid-test-size' where project_ref=${ref} and status='pending'`
+    } finally {
+      await held2`select pg_advisory_unlock(714015)`
+      held2.release()
+    }
+    const failed = await finished()
+    assert.equal(failed.compute_operation.status, 'failed')
+    assert.ok(failed.compute_operation.error.includes('previous size was restored'))
+    assert.equal(failed.compute_size, 'micro')
+    await wait()
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body('nano'))).status, 202)
+    assert.equal((await finished()).compute_operation.status, 'succeeded')
+    const small = JSON.parse(
+      await docker([
+        'inspect',
+        '--format',
+        '{{json .HostConfig}}',
+        'openstead-project-' + ref + '-db',
+      ])
+    )
+    assert.equal(small.Memory, 512 * 1024 ** 2)
+    assert.equal(small.NanoCpus, 0.5e9)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body('micro'))).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

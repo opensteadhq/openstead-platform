@@ -25,8 +25,25 @@ type ReadinessOperation = {
   trace?: never
 }
 
-export type paths = {
+type BasePaths = {
   [Path in keyof OAuthCompatiblePaths | ReadinessPath]: Path extends keyof OAuthCompatiblePaths
     ? OAuthCompatiblePaths[Path]
     : ReadinessOperation
+}
+
+type ComputePath = '/platform/projects/{ref}/billing/addons'
+type ComputePost = BasePaths[ComputePath]['post']
+type ComputeBody = NonNullable<ComputePost['requestBody']>['content']['application/json']
+export type paths = Omit<BasePaths, ComputePath> & {
+  [P in ComputePath]: Omit<BasePaths[P], 'post'> & {
+    post: Omit<ComputePost, 'requestBody'> & {
+      requestBody: {
+        content: {
+          'application/json': Omit<ComputeBody, 'addon_variant'> & {
+            addon_variant: ComputeBody['addon_variant'] | 'ci_nano'
+          }
+        }
+      }
+    }
+  }
 }

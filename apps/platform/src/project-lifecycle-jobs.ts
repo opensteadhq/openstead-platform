@@ -1,3 +1,4 @@
+import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
 import { z } from 'zod'
 import { sql } from './database.ts'
 import {
@@ -80,6 +81,17 @@ export async function runProjectLifecycle() {
       else {
         if (job.action === 'restart')
           await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
+        const compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
+        await docker([
+          'update',
+          '--memory',
+          String(compute.memory),
+          '--memory-swap',
+          String(compute.memory * 2),
+          '--cpus',
+          String(compute.cpus),
+          base + '-db',
+        ])
         await docker(['start', base + '-db', base + '-rest'])
         const ports = await runtimePorts(p.ref)
         await sql`update openstead.projects set db_port=${ports.dbPort},rest_port=${ports.restPort} where ref=${p.ref}`
