@@ -12,6 +12,7 @@ import { accounts } from './accounts.ts'
 import { templates } from './templates.ts'
 import { organizations } from './organizations.ts'
 import { members } from './members.ts'
+import { organizationSecurity } from './organization-security.ts'
 import { permissionRoutes } from './permissions.ts'
 import { authenticate, membership, type Env } from './security.ts'
 import { sql } from './database.ts'
@@ -80,6 +81,7 @@ app.route('/platform', accountAudit)
 app.route('/platform', accountDeletion)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', members)
+app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', organizations)
 app.get('/platform/projects', authenticate, (c) =>
   c.json(
@@ -92,7 +94,16 @@ app.get('/platform/projects-resource-warnings', authenticate, (c) => c.json([]))
 app.get('/platform/notifications', authenticate, (c) => c.json([]))
 app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) => {
   await membership(c.get('account').id, c.req.param('slug'))
-  return c.json({ entitlements: [] })
+  return c.json({
+    entitlements: [
+      {
+        feature: { key: 'security.enforce_mfa', type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      },
+    ],
+  })
 })
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
 app.onError((error, c) => {

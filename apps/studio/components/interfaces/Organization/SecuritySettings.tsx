@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
 import { useParams } from 'common'
-import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Button, Card, CardContent, CardFooter, Form, FormControl, FormField, Switch } from 'ui'
@@ -46,8 +45,11 @@ export const SecuritySettings = () => {
   )
   const track = useTrack()
 
-  const { hasAccess: hasAccessToEnforceMfa, isLoading: isLoadingEntitlement } =
-    useCheckEntitlements('security.enforce_mfa')
+  const {
+    hasAccess: hasAccessToEnforceMfa,
+    isLoading: isLoadingEntitlement,
+    error: entitlementError,
+  } = useCheckEntitlements('security.enforce_mfa', slug)
 
   const {
     data: mfaConfig,
@@ -60,9 +62,10 @@ export const SecuritySettings = () => {
   const { mutate: toggleMfa, isPending: isUpdatingMfa } = useOrganizationMfaToggleMutation({
     onError: (error) => {
       toast.error(`Failed to update MFA enforcement: ${error.message}`)
-      if (mfaConfig !== undefined) form.reset({ enforceMfa: mfaConfig })
+      if (mfaConfig !== undefined) form.reset({ enforceMfa: mfaConfig }, { keepDirtyValues: false })
     },
     onSuccess: (data) => {
+      form.reset({ enforceMfa: data.enforced }, { keepDirtyValues: false })
       toast.success('Successfully updated organization MFA settings')
       track('organization_mfa_enforcement_updated', { mfaEnforced: data.enforced })
     },
@@ -70,16 +73,11 @@ export const SecuritySettings = () => {
 
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      enforceMfa: false,
-    },
+    defaultValues: { enforceMfa: false },
+    values: { enforceMfa: mfaConfig ?? false },
+    resetOptions: { keepDirtyValues: true },
   })
-
-  useEffect(() => {
-    if (mfaConfig !== undefined) {
-      form.reset({ enforceMfa: mfaConfig })
-    }
-  }, [mfaConfig, form])
+  const { isDirty, isSubmitting } = form.formState
 
   const hasMFAEnabled =
     members?.find((member) => member.primary_email == profile?.primary_email)?.mfa_enabled ?? false
@@ -87,19 +85,24 @@ export const SecuritySettings = () => {
   const requiresPersonalMfa = isSuccessMembers && canUpdateMfaConfig && !hasMFAEnabled
 
   const isLoadingMfaEnforcementSettings =
-    isLoadingMfa || isLoadingPermissions || isLoadingEntitlement || isLoadingMembers
+    (hasAccessToEnforceMfa && canReadMfaConfig && isLoadingMfa) ||
+    isLoadingPermissions ||
+    isLoadingEntitlement ||
+    isLoadingMembers
   const hasMfaConfigError = (isErrorMfa || Boolean(mfaError)) && hasAccessToEnforceMfa
   const canShowMfaEnforcementForm =
     isSuccessMfa && hasAccessToEnforceMfa && isSuccessMembers && !requiresPersonalMfa
   const isMfaEnforcementSwitchDisabled =
-    !hasAccessToEnforceMfa || !canUpdateMfaConfig || isUpdatingMfa
-  const isSaveMfaEnforcementDisabled =
-    isMfaEnforcementSwitchDisabled || isLoadingMfa || !form.formState.isDirty
+    !hasAccessToEnforceMfa || !canUpdateMfaConfig || isUpdatingMfa || isSubmitting
+  const isSaveMfaEnforcementDisabled = isMfaEnforcementSwitchDisabled || isLoadingMfa || !isDirty
 
   const onSubmit = (values: { enforceMfa: boolean }) => {
     if (!slug || !hasAccessToEnforceMfa) return
     toggleMfa({ slug, setEnforced: values.enforceMfa })
   }
+
+  if (entitlementError)
+    return <AlertError error={entitlementError} subject="Failed to retrieve security access" />
 
   return (
     <PageContainer size="small">
@@ -163,6 +166,7 @@ export const SecuritySettings = () => {
                             <FormControl>
                               <Switch
                                 checked={field.value}
+                                aria-label="Require MFA to access organization"
                                 onCheckedChange={field.onChange}
                                 disabled={isMfaEnforcementSwitchDisabled}
                               />
@@ -172,11 +176,14 @@ export const SecuritySettings = () => {
                       />
                     </CardContent>
                     <CardFooter className="justify-end space-x-2">
-                      {form.formState.isDirty && (
+                      {isDirty && (
                         <Button
                           disabled={isLoadingMfa || isUpdatingMfa}
                           onClick={() =>
-                            form.reset({ enforceMfa: hasAccessToEnforceMfa ? mfaConfig : false })
+                            form.reset(
+                              { enforceMfa: mfaConfig ?? false },
+                              { keepDirtyValues: false }
+                            )
                           }
                         >
                           Cancel

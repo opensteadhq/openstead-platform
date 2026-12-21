@@ -37,6 +37,7 @@ export async function migrate() {
       role text not null check (role in ('owner','administrator','developer','readonly')),
       created_at timestamptz not null default now(), primary key(organization_id,user_id)
     )`
+    await tx`alter table openstead.organizations add column if not exists mfa_enforced boolean not null default false`
     await tx`create table if not exists openstead.invitations (
       id bigint generated always as identity primary key,
       organization_id bigint not null references openstead.organizations(id) on delete cascade,

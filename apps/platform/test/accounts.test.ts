@@ -1197,3 +1197,136 @@ test('F007 invitations rotate on resend, cancel and expire safely, and original 
     400
   )
 })
+
+test('organization MFA policy persists and blocks unverified members and machine tokens', async () => {
+  const { TOTP } = await import('otpauth')
+  const owner = await createAccount('org-security-owner')
+  const member = await createAccount('org-security-member')
+  const outsider = await createAccount('org-security-outsider')
+  const createdOrg = await request('/organizations', owner.access_token, 'POST', {
+    name: prefix + '-security',
+    tier: 'tier_free',
+  })
+  assert.equal(createdOrg.status, 201)
+  const org = await createdOrg.json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${member.user.id},'readonly')`
+  const ownerPermissions = await (
+    await request('/profile/permissions/v2', owner.access_token)
+  ).json()
+  const memberPermissions = await (
+    await request('/profile/permissions/v2', member.access_token)
+  ).json()
+  assert.ok(
+    ownerPermissions.organizations
+      .find((o: { slug: string }) => o.slug === org.slug)
+      .permissions.includes('organization_config_write')
+  )
+  assert.ok(
+    memberPermissions.organizations
+      .find((o: { slug: string }) => o.slug === org.slug)
+      .permissions.includes('organization_config_read')
+  )
+  assert.ok(
+    !memberPermissions.organizations
+      .find((o: { slug: string }) => o.slug === org.slug)
+      .permissions.includes('organization_config_write')
+  )
+  const policy = `/organizations/${org.slug}/members/mfa/enforcement`
+  assert.deepEqual(await (await request(policy, owner.access_token)).json(), { enforced: false })
+  assert.equal((await request(policy, outsider.access_token)).status, 404)
+  assert.equal(
+    (await request(policy, member.access_token, 'PATCH', { enforced: true })).status,
+    403
+  )
+  assert.equal(
+    (await request(policy, owner.access_token, 'PATCH', { enforced: 'yes' })).status,
+    400
+  )
+  assert.equal(
+    (await request(policy, owner.access_token, 'PATCH', { enforced: true })).status,
+    403,
+    'owner must first enable personal MFA'
+  )
+  const classicResponse = await request('/profile/access-tokens', owner.access_token, 'POST', {
+    name: 'security-test',
+  })
+  assert.equal(classicResponse.status, 201)
+  const classic = await classicResponse.json()
+  async function verifyMfa(account: { access_token: string }) {
+    const call = async (path: string, body: object) =>
+      fetch(auth + path, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${account.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      })
+    const enrolled = await call('/factors', {
+      factor_type: 'totp',
+      friendly_name: 'Organization security test',
+      issuer: 'Openstead',
+    })
+    assert.equal(enrolled.status, 200)
+    const factor = await enrolled.json()
+    const challenged = await call(`/factors/${factor.id}/challenge`, {})
+    const challenge = await challenged.json()
+    const verified = await call(`/factors/${factor.id}/verify`, {
+      challenge_id: challenge.id,
+      code: new TOTP({ secret: factor.totp.secret }).generate(),
+    })
+    assert.equal(verified.status, 200)
+    return verified.json()
+  }
+  const high = await verifyMfa(owner)
+  assert.equal((await request(policy, high.access_token, 'PATCH', { enforced: true })).status, 200)
+  assert.deepEqual(await (await request(policy, high.access_token)).json(), { enforced: true })
+  assert.equal(
+    (await (await request(`/organizations/${org.slug}`, member.access_token)).json())
+      .organization_requires_mfa,
+    true
+  )
+  const listed = await (await request('/organizations', member.access_token)).json()
+  assert.equal(
+    listed.find((o: { slug: string }) => o.slug === org.slug).organization_requires_mfa,
+    true
+  )
+  for (const path of [
+    policy,
+    `/organizations/${org.slug}/members`,
+    `/organizations/${org.slug}/projects`,
+    `/organizations/${org.slug}/entitlements`,
+  ]) {
+    assert.equal((await request(path, member.access_token)).status, 403, path + ' enforces MFA')
+    assert.equal(
+      (await request(path, classic.token)).status,
+      403,
+      'classic tokens cannot bypass MFA'
+    )
+  }
+  assert.equal(
+    (await request('/profile', member.access_token)).status,
+    200,
+    'blocked members can still reach account security'
+  )
+  assert.equal((await request(`/organizations/${org.slug}/members`, high.access_token)).status, 200)
+  const memberHigh = await verifyMfa(member)
+  assert.equal(
+    (await request(`/organizations/${org.slug}/members`, memberHigh.access_token)).status,
+    200,
+    'verified member regains access'
+  )
+  assert.equal(
+    (await request(policy, memberHigh.access_token, 'PATCH', { enforced: false })).status,
+    403,
+    'MFA does not grant policy-write permission'
+  )
+  assert.equal((await request(policy, high.access_token, 'PATCH', { enforced: false })).status, 200)
+  assert.deepEqual(await (await request(policy, high.access_token)).json(), { enforced: false })
+  const events =
+    await sql`select action from openstead.audit_events where organization_id=${org.id} and action in ('organization.mfa_enforced','organization.mfa_unenforced') order by id`
+  assert.deepEqual(
+    events.map((e) => e.action),
+    ['organization.mfa_enforced', 'organization.mfa_unenforced']
+  )
+})

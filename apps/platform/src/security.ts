@@ -2,12 +2,15 @@ import { enforceToken, type TokenGrant } from './token-policy.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { jwtVerify } from 'jose'
 import { createMiddleware } from 'hono/factory'
+import type { Context, Next } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { config } from './config.ts'
 import { sql } from './database.ts'
 
 export type Account = { id: string; email: string }
-export type Env = { Variables: { account: Account; tokenGrant?: TokenGrant } }
+export type Env = {
+  Variables: { account: Account; tokenGrant?: TokenGrant; mfaVerified?: boolean }
+}
 export const roles = [
   { id: 1, key: 'owner', name: 'Owner' },
   { id: 2, key: 'administrator', name: 'Administrator' },
@@ -17,6 +20,24 @@ export const roles = [
 export type Role = (typeof roles)[number]['key']
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
 export const randomToken = () => randomBytes(32).toString('base64url')
+
+async function continueWithOrganizationPolicy(c: Context<Env>, next: Next, hasMfaSession = false) {
+  const path = new URL(c.req.url).pathname
+  const match = path.match(/^\/platform\/organizations\/([^/]+)(\/.*)?$/)
+  // Discovery stays available so a blocked member can reach the existing MFA setup screen.
+  if (match && !(c.req.method === 'GET' && !match[2])) {
+    const [org] = await sql<{ mfa_enforced: boolean }[]>`
+      select o.mfa_enforced from openstead.organizations o
+      join openstead.memberships m on m.organization_id=o.id
+      where o.slug=${decodeURIComponent(match[1])} and m.user_id=${c.get('account').id}`
+    if (org?.mfa_enforced && !hasMfaSession)
+      throw new HTTPException(403, {
+        message:
+          'Set up MFA and complete verification to access this organization. Use an MFA-verified session instead of an access token.',
+      })
+  }
+  await next()
+}
 
 export const authenticate = createMiddleware<Env>(async (c, next) => {
   const header = c.req.header('authorization')
@@ -32,7 +53,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
       throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
     await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
     c.set('account', user)
-    return next()
+    return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_pat_')) {
     const [token] = await sql<
@@ -60,7 +81,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     c.set('tokenGrant', grant)
     await enforceToken(c, grant)
     await sql`update openstead.scoped_access_tokens set last_used_at=now() where id=${token.id}`
-    return next()
+    return continueWithOrganizationPolicy(c, next)
   }
   let claims: { sub: string; sessionId: string; aal: unknown }
   try {
@@ -89,14 +110,22 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
   if (user.requires_mfa && claims.aal !== 'aal2')
     throw new HTTPException(403, { message: 'Complete multi-factor authentication to continue.' })
   c.set('account', { id: user.id, email: user.email })
-  await next()
+  c.set('mfaVerified', user.requires_mfa && claims.aal === 'aal2')
+  await continueWithOrganizationPolicy(c, next, user.requires_mfa && claims.aal === 'aal2')
 })
 
 export async function membership(userId: string, slug: string, allowed?: readonly Role[]) {
   const [row] = await sql<
-    { id: number; slug: string; name: string; role: Role; billing_email: string }[]
+    {
+      id: number
+      slug: string
+      name: string
+      role: Role
+      billing_email: string
+      mfa_enforced: boolean
+    }[]
   >`
-    select o.id,o.slug,o.name,o.billing_email,m.role from openstead.organizations o
+    select o.id,o.slug,o.name,o.billing_email,o.mfa_enforced,m.role from openstead.organizations o
     join openstead.memberships m on m.organization_id=o.id
     where o.slug=${slug} and m.user_id=${userId}`
   if (!row) throw new HTTPException(404, { message: 'Organization not found.' })

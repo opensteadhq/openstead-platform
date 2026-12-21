@@ -27,6 +27,11 @@ export const tokenEndpoints = [
   { method: 'GET', path: '/platform/organizations/{slug}/roles', permission: 'members_read' },
   {
     method: 'GET',
+    path: '/platform/organizations/{slug}/members/mfa/enforcement',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'GET',
     path: '/platform/organizations/{slug}/members/invitations',
     permission: 'members_read',
   },
@@ -74,6 +79,8 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'organization_config_read',
+    'organization_config_write',
     'organization_admin_read',
     'organization_admin_write',
     'members_read',
@@ -83,14 +90,25 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'organization_config_read',
     'organization_admin_read',
     'members_read',
     'members_write',
     'organization_projects_read',
     'organization_projects_create',
   ],
-  developer: ['organization_admin_read', 'members_read', 'organization_projects_read'],
-  readonly: ['organization_admin_read', 'members_read', 'organization_projects_read'],
+  developer: [
+    'organization_config_read',
+    'organization_admin_read',
+    'members_read',
+    'organization_projects_read',
+  ],
+  readonly: [
+    'organization_config_read',
+    'organization_admin_read',
+    'members_read',
+    'organization_projects_read',
+  ],
 } as const
 
 export async function enforceToken(c: Context<Env>, grant: TokenGrant) {

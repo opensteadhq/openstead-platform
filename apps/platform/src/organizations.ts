@@ -14,6 +14,7 @@ export const orgResponse = (o: {
   name: string
   billing_email: string
   role: string
+  mfa_enforced?: boolean
 }) =>
   ({
     id: Number(o.id),
@@ -29,7 +30,7 @@ export const orgResponse = (o: {
     restriction_data: {},
     restriction_status: null,
     usage_billing_enabled: false,
-    organization_requires_mfa: false,
+    organization_requires_mfa: o.mfa_enforced ?? false,
     requires_indirect_tax_declaration: false,
     organization_missing_address: true,
     organization_missing_tax_id: true,
@@ -50,6 +51,7 @@ organizations.get('/', async (c) => {
         name: o.name,
         billing_email: o.billing_email,
         role: o.role,
+        mfa_enforced: o.mfa_enforced,
       })
     )
   )

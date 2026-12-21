@@ -42,6 +42,7 @@ export const useOrganizationMfaToggleMutation = ({
 
       // We already have the data, no need to refetch
       queryClient.setQueryData(organizationKeys.mfa(slug), data.enforced)
+      await queryClient.invalidateQueries({ queryKey: organizationKeys.list() })
       await onSuccess?.(data, variables, context)
     },
     async onError(data, variables, context) {

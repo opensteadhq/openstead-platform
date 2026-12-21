@@ -99,6 +99,7 @@ export function useCheckEntitlements(
     data: entitlementsData,
     isPending: isLoadingEntitlements,
     isSuccess: isSuccessEntitlements,
+    error,
   } = useEntitlementsQuery({ slug: finalOrgSlug! }, { enabled })
 
   const { entitlement } = useMemo((): {
@@ -127,6 +128,7 @@ export function useCheckEntitlements(
     hasAccess: IS_PLATFORM ? (entitlement?.hasAccess ?? false) : true,
     isLoading: IS_PLATFORM ? isLoading : false,
     isSuccess: IS_PLATFORM ? isSuccess : true,
+    error,
     getEntitlementNumericValue: () => getEntitlementNumericValue(entitlement),
     isEntitlementUnlimited: () => isEntitlementUnlimited(entitlement),
     getEntitlementSetValues: () => getEntitlementSetValues(entitlement),
