@@ -1,3 +1,4 @@
+import { readProjectDisk } from './project-block-storage.ts'
 import postgres from 'postgres'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -44,8 +45,10 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
     })
     try {
       const [reading] =
-        await db`select pg_database_size(current_database())::float8 as database_bytes,(select count(*)::int from pg_stat_activity where backend_type='client backend') as connections`
-      await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections) values(${ref},now(),${Math.max(0, cpu)},${Math.max(0, ram)},${reading.database_bytes},${reading.connections})`
+        await db`select pg_database_size(current_database())::float8 as database_bytes,(select count(*)::int from pg_stat_activity where backend_type='client backend') as connections,(select coalesce(sum(size),0)::float8 from pg_ls_waldir()) as wal_bytes`
+      const [managed] = await sql`select 1 from openstead.project_disks where project_ref=${ref}`
+      const disk = managed ? await readProjectDisk(ref) : null
+      await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections,disk_capacity,disk_system,disk_wal) values(${ref},now(),${Math.max(0, cpu)},${Math.max(0, ram)},${reading.database_bytes},${reading.connections},${disk?.capacity ?? null},${disk ? Math.max(0, disk.used - reading.database_bytes - reading.wal_bytes) : null},${disk ? reading.wal_bytes : null})`
     } finally {
       await db.end()
     }
@@ -85,6 +88,9 @@ const supported = [
   'ram_usage',
   'pg_database_size',
   'pg_stat_database_num_backends',
+  'disk_fs_size',
+  'disk_fs_used_system',
+  'disk_fs_used_wal',
 ] as const
 export async function getProjectMetrics(c: Context<Env>) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
@@ -125,20 +131,21 @@ export async function getProjectMetrics(c: Context<Env>) {
   if (!c.req.query('endDate')) end = new Date()
   // A newly collected sample may be milliseconds after a window anchored at page mount.
   const rows =
-    await sql`select date_bin(${intervals[interval]}*interval '1 second',sampled_at,timestamptz '2000-01-01') as period_start,avg(cpu_percent)::float8 as avg_cpu_usage,max(cpu_percent)::float8 as max_cpu_usage,max(ram_percent)::float8 as ram_usage,max(database_bytes)::float8 as pg_database_size,max(connections)::int as pg_stat_database_num_backends from openstead.project_resource_metrics where project_ref=${p.ref} and sampled_at>=${start} and sampled_at<=${end} group by 1 order by 1`
+    await sql`select date_bin(${intervals[interval]}*interval '1 second',sampled_at,timestamptz '2000-01-01') as period_start,avg(cpu_percent)::float8 as avg_cpu_usage,max(cpu_percent)::float8 as max_cpu_usage,max(ram_percent)::float8 as ram_usage,max(database_bytes)::float8 as pg_database_size,max(connections)::int as pg_stat_database_num_backends,max(disk_capacity)::float8 as disk_fs_size,max(disk_system)::float8 as disk_fs_used_system,max(disk_wal)::float8 as disk_fs_used_wal from openstead.project_resource_metrics where project_ref=${p.ref} and sampled_at>=${start} and sampled_at<=${end} group by 1 order by 1`
   const series: Record<
     string,
     { yAxisLimit: number; format: string; total: number; totalAverage: number }
   > = {}
-  for (const attr of supported) {
+  const available = supported.filter((attr) => rows.some((r) => r[attr] !== null))
+  for (const attr of available) {
     if (!attributes.includes(attr)) continue
-    const values = rows.map((r) => Number(r[attr]))
+    const values = rows.filter((r) => r[attr] !== null).map((r) => Number(r[attr]))
     if (!values.length) continue
     const total = Math.max(...values)
     series[attr] = {
-      yAxisLimit: attr === 'pg_database_size' ? total : 100,
+      yAxisLimit: attr === 'pg_database_size' || attr.startsWith('disk_fs_') ? total : 100,
       format:
-        attr === 'pg_database_size'
+        attr === 'pg_database_size' || attr.startsWith('disk_fs_')
           ? 'bytes'
           : attr === 'pg_stat_database_num_backends'
             ? 'number'
@@ -149,14 +156,16 @@ export async function getProjectMetrics(c: Context<Env>) {
   }
   const errors = Object.fromEntries(
     attributes
-      .filter((a) => !supported.includes(a as (typeof supported)[number]))
+      .filter((a) => !available.includes(a as (typeof supported)[number]))
       .map((a) => [a, { message: 'This runtime does not expose this metric.' }])
   )
   return c.json({
     data: rows.map((r) => ({
       period_start: r.period_start.toISOString(),
       values: Object.fromEntries(
-        supported.filter((a) => attributes.includes(a)).map((a) => [a, String(r[a])])
+        available
+          .filter((a) => attributes.includes(a) && r[a] !== null)
+          .map((a) => [a, String(r[a])])
       ),
     })),
     series,

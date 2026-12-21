@@ -6,7 +6,6 @@ import { useForm, useWatch } from 'react-hook-form'
 import { CloudProvider } from 'shared-data'
 import { toast } from 'sonner'
 import { Button, cn, Form } from 'ui'
-import { Admonition } from 'ui-patterns/Admonition'
 import { PageContainer } from 'ui-patterns/PageContainer'
 import {
   PageSection,
@@ -28,6 +27,7 @@ import { DiskMangementRestartRequiredSection } from './DiskManagementRestartRequ
 import { DiskManagementReviewAndSubmitDialog } from './DiskManagementReviewAndSubmitDialog/DiskManagementReviewAndSubmitDialog'
 import { useDiskManagementReviewChanges } from './DiskManagementReviewAndSubmitDialog/DiskManagementReviewAndSubmitDialog.hooks'
 import { RuntimeComputeSection } from './RuntimeComputeSection'
+import { RuntimeDiskSection } from './RuntimeDiskSection'
 import { BillingChangeBadge } from './ui/BillingChangeBadge'
 import {
   DISK_LIMITS,
@@ -84,11 +84,7 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
       </PageSection>
       {props.beforeScaling}
       <RuntimeComputeSection />
-      <Admonition
-        type="default"
-        title="Disk resizing is not configured"
-        description="Disk sizing is handled separately from compute. This action does not change your data volume."
-      />
+      <RuntimeDiskSection />
     </PageContainer>
   )
 }

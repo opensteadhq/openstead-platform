@@ -93,8 +93,16 @@ export function RuntimeComputeSection() {
             {resizing && (
               <Admonition
                 type="default"
-                title="Resizing compute"
-                description="The database is restarting. Your data volume is retained. Wait for the operation to finish."
+                title={
+                  job?.status === 'pending' || operationId
+                    ? 'Resizing compute'
+                    : 'Project operation in progress'
+                }
+                description={
+                  job?.status === 'pending' || operationId
+                    ? 'The database is restarting. Your data volume is retained. Wait for the operation to finish.'
+                    : 'Wait for the current project operation to finish before changing compute size.'
+                }
               />
             )}
             {job?.status === 'failed' && (

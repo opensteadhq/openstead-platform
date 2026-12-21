@@ -102,6 +102,7 @@ interface DiskSectionProps {
   isWithinCooldownWindow: boolean
   currentDiskSizeGb?: number
   disableDiskSizeInput: boolean
+  runtimeLimits?: { min: number; max: number }
 }
 
 function getDiskNoticeDescription({
@@ -132,9 +133,11 @@ export function DiskSection({
   isWithinCooldownWindow,
   currentDiskSizeGb,
   disableDiskSizeInput,
+  runtimeLimits,
 }: DiskSectionProps) {
   const { data: project } = useSelectedProjectQuery()
-  const isDiskConfigSupported = useIsDiskConfigurationSupported()
+  const isCloudDiskConfigSupported = useIsDiskConfigurationSupported()
+  const isDiskConfigSupported = isCloudDiskConfigSupported || !!runtimeLimits
   const isBranch = project?.parent_project_ref !== undefined
   const isAwsK8s = useIsAwsK8sCloudProvider()
   const noticeDescription = getDiskNoticeDescription({ isAwsK8s, isBranch })
@@ -161,9 +164,9 @@ export function DiskSection({
       <HighAvailabilityDisabledSectionNotice title="Disk management is unavailable for High Availability projects" />
 
       <PageSectionContent ref={settingsRef} className="flex flex-col gap-4 scroll-mt-24">
-        {isDiskConfigSupported && <DiskSpaceBar form={form} />}
+        {isDiskConfigSupported && !runtimeLimits && <DiskSpaceBar form={form} />}
 
-        <SpendCapDisabledSection currentDiskSizeGb={currentDiskSizeGb} />
+        {!runtimeLimits && <SpendCapDisabledSection currentDiskSizeGb={currentDiskSizeGb} />}
 
         <NoticeBar
           type="default"
@@ -175,7 +178,7 @@ export function DiskSection({
         {isDiskConfigSupported && (
           <>
             <div className="flex flex-col gap-y-3">
-              <DiskCountdownRadial />
+              {!runtimeLimits && <DiskCountdownRadial />}
               {!isReadOnlyMode && usedPercentage >= 90 && isWithinCooldownWindow && (
                 <Admonition
                   type="destructive"
@@ -206,7 +209,11 @@ export function DiskSection({
 
             <Card>
               <CardContent>
-                <DiskSizeField form={form} disableInput={disableDiskSizeInput} />
+                <DiskSizeField
+                  form={form}
+                  disableInput={disableDiskSizeInput}
+                  runtimeLimits={runtimeLimits}
+                />
               </CardContent>
             </Card>
           </>

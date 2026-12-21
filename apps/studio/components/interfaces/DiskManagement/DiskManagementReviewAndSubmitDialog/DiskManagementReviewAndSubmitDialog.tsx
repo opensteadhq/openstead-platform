@@ -38,6 +38,7 @@ interface DiskManagementReviewAndSubmitDialogProps {
   isDialogOpen: boolean
   disabled?: boolean
   disabledReason?: string
+  runtimeDisk?: boolean
   setIsDialogOpen: (isOpen: boolean) => void
   onSubmit: (values: DiskStorageSchemaType) => Promise<void>
   buttonSize?: ButtonProps['size']
@@ -49,6 +50,7 @@ export const DiskManagementReviewAndSubmitDialog = ({
   setIsDialogOpen,
   disabled,
   disabledReason,
+  runtimeDisk = false,
   form,
   numReplicas,
   loading,
@@ -82,7 +84,7 @@ export const DiskManagementReviewAndSubmitDialog = ({
     hasAnyBreakdownRows,
     oldComputeLabel,
     newComputeLabel,
-  } = useDiskManagementReviewChanges(form, numReplicas)
+  } = useDiskManagementReviewChanges(form, numReplicas, runtimeDisk)
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -216,7 +218,11 @@ export const DiskManagementReviewAndSubmitDialog = ({
             {(hasTotalSizeChanges || hasStorageTypeChanges) && (
               <BreakdownRow
                 label="Disk size"
-                description="For 4 hours after changes you will not be able to modify disk attributes."
+                description={
+                  runtimeDisk
+                    ? 'Disk size can only increase. Local test storage costs $0/month; no payment is collected.'
+                    : 'For 4 hours after changes you will not be able to modify disk attributes.'
+                }
               >
                 <div className="flex flex-col items-end gap-0.5">
                   <ValueChange

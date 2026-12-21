@@ -30,9 +30,10 @@ import { DOCS_URL, GB } from '@/lib/constants'
 type DiskSizeFieldProps = {
   form: UseFormReturn<DiskStorageSchemaType>
   disableInput: boolean
+  runtimeLimits?: { min: number; max: number }
 }
 
-export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
+export function DiskSizeField({ form, disableInput, runtimeLimits }: DiskSizeFieldProps) {
   const { ref: projectRef } = useParams()
   const { control, setValue, trigger, resetField } = form
   const { data: org } = useSelectedOrganizationQuery()
@@ -51,7 +52,12 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
     {
       projectRef: projectRef,
     },
-    { enabled: project && project.cloud_provider !== 'FLY' }
+    {
+      enabled:
+        project &&
+        project.cloud_provider !== 'FLY' &&
+        (!runtimeLimits || project.status === 'ACTIVE_HEALTHY'),
+    }
   )
 
   const error = diskUtilError || diskAttributesError
@@ -60,8 +66,9 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
   // coming up typically takes 5 minutes, and the request is cached for 5 mins
   // so doing less than 10 mins to account for both
   const isProjectNew =
-    dayjs.utc().diff(dayjs.utc(project?.inserted_at), 'minute') < 10 ||
-    project?.status === 'COMING_UP'
+    !runtimeLimits &&
+    (dayjs.utc().diff(dayjs.utc(project?.inserted_at), 'minute') < 10 ||
+      project?.status === 'COMING_UP')
 
   const watchedStorageType = useWatch({ control, name: 'storageType' })
   const watchedTotalSize = useWatch({ control, name: 'totalSize' })
@@ -83,6 +90,17 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
     <FormField
       name="totalSize"
       control={control}
+      rules={
+        runtimeLimits
+          ? {
+              validate: (value) =>
+                (Number.isInteger(value) &&
+                  value >= runtimeLimits.min &&
+                  value <= runtimeLimits.max) ||
+                `Choose a whole number from ${runtimeLimits.min} to ${runtimeLimits.max} GB. Disks can only grow.`,
+            }
+          : undefined
+      }
       render={({ field, fieldState: { isDirty } }) => (
         <FormItemLayout
           label="Disk size"
@@ -90,13 +108,13 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
           id={field.name}
           description={
             <div className="flex flex-col gap-y-3">
-              {includedDiskGB > 0 && org?.plan.id && (
+              {!runtimeLimits && includedDiskGB > 0 && org?.plan.id && (
                 <p>
                   Your plan includes up to {includedDiskGB} GB of {watchedStorageType} storage.
                 </p>
               )}
 
-              {canShowRightSizingNote && (
+              {!runtimeLimits && canShowRightSizingNote && (
                 <p>
                   Disk size doesn't shrink automatically. Upgrade Postgres to reduce disk size.{' '}
                   <InlineLink href={`${DOCS_URL}/guides/platform/database-size#reducing-disk-size`}>
@@ -105,20 +123,28 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
                 </p>
               )}
 
-              <DiskTypeRecommendationSection
-                form={form}
-                actions={
-                  <Button
-                    onClick={() => {
-                      setValue('storageType', 'io2', { shouldDirty: true })
-                      trigger('provisionedIOPS')
-                      trigger('totalSize')
-                    }}
-                  >
-                    Change to High Performance SSD
-                  </Button>
-                }
-              />
+              {runtimeLimits && (
+                <p>
+                  Local test storage supports up to {runtimeLimits.max} GB. Disks can only grow.
+                  Additional cost: $0/month. IOPS and throughput tuning are unavailable.
+                </p>
+              )}
+              {!runtimeLimits && (
+                <DiskTypeRecommendationSection
+                  form={form}
+                  actions={
+                    <Button
+                      onClick={() => {
+                        setValue('storageType', 'io2', { shouldDirty: true })
+                        trigger('provisionedIOPS')
+                        trigger('totalSize')
+                      }}
+                    >
+                      Change to High Performance SSD
+                    </Button>
+                  }
+                />
+              )}
 
               {isProjectNew ? (
                 <FormMessage
@@ -133,17 +159,19 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
                 )
               )}
 
-              <DiskManagementDiskSizeReadReplicas
-                isDirty={
-                  dirtyFields.totalSize !== undefined ||
-                  watchedStorageType !== defaultValues?.storageType
-                }
-                totalSize={(defaultValues?.totalSize || 0) * 1.25}
-                usedSize={mainDiskUsed}
-                newTotalSize={watchedTotalSize * 1.25}
-                oldStorageType={defaultValues?.storageType as DiskType}
-                newStorageType={watchedStorageType as DiskType}
-              />
+              {!runtimeLimits && (
+                <DiskManagementDiskSizeReadReplicas
+                  isDirty={
+                    dirtyFields.totalSize !== undefined ||
+                    watchedStorageType !== defaultValues?.storageType
+                  }
+                  totalSize={(defaultValues?.totalSize || 0) * 1.25}
+                  usedSize={mainDiskUsed}
+                  newTotalSize={watchedTotalSize * 1.25}
+                  oldStorageType={defaultValues?.storageType as DiskType}
+                  newStorageType={watchedStorageType as DiskType}
+                />
+              )}
             </div>
           }
         >
@@ -166,7 +194,8 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
                   trigger('provisionedIOPS')
                   trigger('throughput')
                 }}
-                min={includedDiskGB}
+                min={runtimeLimits?.min ?? includedDiskGB}
+                max={runtimeLimits?.max}
               />
               <InputGroupAddon align="inline-end">
                 <InputGroupText>GB</InputGroupText>
@@ -177,6 +206,7 @@ export function DiskSizeField({ form, disableInput }: DiskSizeFieldProps) {
                     size="tiny"
                     className="px-2 text-foreground-light"
                     aria-label="Reset disk size"
+                    disabled={disableInput || isError}
                     onClick={() => {
                       resetField('totalSize')
                       trigger('provisionedIOPS')

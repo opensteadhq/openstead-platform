@@ -2643,7 +2643,7 @@ test('F016 overview exposes real scoped metadata, connection details, metrics an
     assert.equal(infra.status, 200, await infra.clone().text())
     const snapshot = await infra.json()
     assert.ok(Number.isFinite(snapshot.series.avg_cpu_usage.totalAverage))
-    assert.ok(snapshot.errors.disk_fs_size)
+    assert.ok(snapshot.series.disk_fs_size || snapshot.errors.disk_fs_size)
     assert.equal(
       (
         await request('/pg-meta/' + ref + '/query?key=migrations', outsider.access_token, 'POST', {
@@ -2966,11 +2966,13 @@ test('F018 infrastructure topology and retained metrics reflect the scoped runti
     assert.ok(metrics.series.ram_usage.total >= 0)
     assert.ok(metrics.series.pg_database_size.total > 0)
     assert.ok(metrics.series.pg_stat_database_num_backends.total >= 1)
-    assert.equal(
-      metrics.series.disk_fs_size,
-      undefined,
-      'host filesystem capacity is not represented as project disk capacity'
-    )
+    const { blockStorageEnabled } = await import('../src/project-block-storage.ts')
+    if (blockStorageEnabled)
+      assert.ok(
+        metrics.series.disk_fs_size.total < 1024 ** 3,
+        'only the project filesystem capacity is reported'
+      )
+    else assert.equal(metrics.series.disk_fs_size, undefined)
     const [sample] =
       await sql`select * from openstead.project_resource_metrics where project_ref=${ref} order by sampled_at desc limit 1`
     assert.equal(Number(sample.database_bytes), metrics.series.pg_database_size.total)
@@ -2991,10 +2993,12 @@ test('F018 infrastructure topology and retained metrics reflect the scoped runti
     assert.equal(history.status, 200)
     const historical = await history.json()
     assert.ok(historical.data.length >= 2)
-    assert.equal(
-      historical.errors.disk_fs_size.message,
-      'This runtime does not expose this metric.'
-    )
+    if (blockStorageEnabled) assert.ok(historical.series.disk_fs_size.total > 0)
+    else
+      assert.equal(
+        historical.errors.disk_fs_size.message,
+        'This runtime does not expose this metric.'
+      )
     assert.equal(historical.series.pg_database_size, undefined)
     assert.equal(
       (await request(endpoint + '?databaseIdentifier=another-project', owner.access_token)).status,
@@ -3149,6 +3153,188 @@ test('F019 compute resize applies quotas, preserves data and recovers failed job
     await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
     assert.equal((await request(endpoint, owner.access_token, 'POST', body('micro'))).status, 403)
     await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})
+
+test('F020 block disks grow the mounted filesystem, retain data and recover retryable failures', async (t) => {
+  const { runtimeApiKey } = await import('../src/project-gateway.ts')
+  const { blockStorageEnabled, readProjectDisk, localVolume } =
+    await import('../src/project-block-storage.ts')
+  if (!blockStorageEnabled) {
+    t.skip('Local block storage is not configured')
+    return
+  }
+  const { removeProjectRuntime, docker, openRuntimeSecrets } =
+    await import('../src/project-runtime.ts')
+  const owner = await createAccount('f020-owner'),
+    reader = await createAccount('f020-reader'),
+    outsider = await createAccount('f020-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-disk',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const creation = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F020 Disk',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F020-Database-Strong-42!',
+    db_sql:
+      "create table public.f020_probe(id int, value text); insert into public.f020_probe values(20,'preserved');",
+  })
+  assert.equal(creation.status, 201, await creation.clone().text())
+  const { ref } = await creation.json()
+  const endpoint = '/projects/' + ref + '/disk'
+  const body = (size: number) => ({
+    attributes: { type: 'gp3', size_gb: size, iops: 0, throughput_mbps: 0 },
+  })
+  async function ready() {
+    for (let i = 0; i < 200; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') return p
+      if (p.status === 'INIT_FAILED') throw Error(p.initialization_error)
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Disk project readiness deadline')
+  }
+  async function finished() {
+    for (let i = 0; i < 160; i++) {
+      const disk = await (await request(endpoint, owner.access_token)).json()
+      if (disk.operation?.status !== 'pending') return disk
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    throw Error('Disk resize deadline')
+  }
+  try {
+    await ready()
+    const initial = await readProjectDisk(ref)
+    assert.equal(initial.deviceBytes, 1024 ** 3)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const key = await runtimeApiKey(ref, 'anon', openRuntimeSecrets(p.runtime_secrets).jwtSecret)
+    async function preserved() {
+      const response = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f020_probe', {
+        headers: { apikey: key },
+      })
+      assert.deepEqual(await response.json(), [{ id: 20, value: 'preserved' }])
+    }
+    await preserved()
+    assert.equal((await request(endpoint, reader.access_token)).status, 200)
+    assert.equal((await request(endpoint, reader.access_token, 'POST', body(2))).status, 403)
+    assert.equal((await request(endpoint, outsider.access_token)).status, 404)
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(5))).status, 400)
+    assert.equal(
+      (
+        await request(endpoint, owner.access_token, 'POST', {
+          attributes: { ...body(2).attributes, iops: 3000 },
+        })
+      ).status,
+      400
+    )
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(2))).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    const held = await sql.reserve()
+    await held`select pg_advisory_lock(714015)`
+    try {
+      const accepted = await request(endpoint, owner.access_token, 'POST', body(2))
+      assert.equal(accepted.status, 202, await accepted.clone().text())
+      const job = await accepted.json()
+      assert.equal(
+        (await (await request(endpoint, owner.access_token, 'POST', body(2))).json()).operation_id,
+        job.operation_id
+      )
+      assert.equal((await request(endpoint, owner.access_token, 'POST', body(3))).status, 409)
+      assert.equal(
+        (await request('/projects/' + ref + '/pause', owner.access_token, 'POST', {})).status,
+        409
+      )
+      assert.equal(
+        (
+          await request('/projects/' + ref + '/billing/addons', owner.access_token, 'POST', {
+            addon_type: 'compute_instance',
+            addon_variant: 'ci_micro',
+          })
+        ).status,
+        409
+      )
+    } finally {
+      await held`select pg_advisory_unlock(714015)`
+      held.release()
+    }
+    const done = await finished()
+    assert.equal(done.operation.status, 'succeeded', JSON.stringify(done))
+    const grown = await readProjectDisk(ref)
+    assert.equal(grown.deviceBytes, 2 * 1024 ** 3)
+    assert.ok(grown.capacity > initial.capacity * 1.8)
+    await preserved()
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(1))).status, 400)
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(2))).status, 200)
+    assert.equal(
+      (await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await ready()
+    assert.equal((await readProjectDisk(ref)).deviceBytes, 2 * 1024 ** 3)
+    await preserved()
+    // An inaccessible owned backing file must fail visibly, never be reformatted or replaced.
+    await docker([
+      'exec',
+      'openstead-project-' + ref + '-db',
+      'mv',
+      '/openstead-disk/owner',
+      '/openstead-disk/owner.saved',
+    ])
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(3))).status, 202)
+    const failure = await finished()
+    assert.equal(failure.operation.status, 'failed')
+    assert.equal(failure.attributes.size_gb, 2)
+    assert.equal(
+      await docker([
+        'exec',
+        'openstead-project-' + ref + '-db',
+        'psql',
+        '-U',
+        'openstead_admin',
+        '-d',
+        'postgres',
+        '-Atc',
+        'select value from public.f020_probe where id=20',
+      ]),
+      'preserved'
+    )
+    await docker([
+      'exec',
+      'openstead-project-' + ref + '-db',
+      'mv',
+      '/openstead-disk/owner.saved',
+      '/openstead-disk/owner',
+    ])
+    assert.equal(
+      (await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {})).status,
+      202
+    )
+    await ready()
+    const [lostMetadata] =
+      await sql`select volume_id from openstead.project_disks where project_ref=${ref}`
+    await localVolume('DeleteVolume', { VolumeId: lostMetadata.volume_id })
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body(3))).status, 202)
+    assert.equal((await finished()).operation.status, 'succeeded')
+    assert.equal((await readProjectDisk(ref)).deviceBytes, 3 * 1024 ** 3)
+    await preserved()
+    const usage = await (await request(endpoint + '/util', owner.access_token)).json()
+    assert.ok(usage.metrics.fs_size_bytes > 2 * 1024 ** 3)
+    assert.ok(usage.metrics.fs_used_bytes > 0)
+    assert.ok(usage.metrics.fs_avail_bytes > 0)
+    const audit =
+      await sql`select action from openstead.audit_events where organization_id=${org.id} and action like 'project.disk_resize_%'`
+    assert.ok(audit.some((e) => e.action === 'project.disk_resize_completed'))
+    assert.ok(audit.some((e) => e.action === 'project.disk_resize_failed'))
   } finally {
     await removeProjectRuntime(ref)
     await sql`delete from openstead.projects where ref=${ref}`

@@ -244,3 +244,23 @@ The worker serializes with project lifecycle/provisioning/configuration changes,
 Brave acceptance covered supported resource/cost labels, selection, review cancellation, successful upgrade, disabled in-progress controls, a disposable injected failure with rollback to the previous size, and successful downgrade retry. The seeded database row survived all browser operations and was verified before cleanup. The normal account session was restored. SSO and Stripe partner onboarding remain pending.
 
 Validation: the full 23-test platform integration suite passes. Creation and compute acceptance were rechecked after tightening transactional capacity reads. The 98 focused compute, cost-review, chart and metric tests pass; platform and dashboard typechecks pass. Targeted lint reports no errors and two existing upstream style warnings. Monitoring queries refresh after a resize finishes, and polling reuses stable query keys with current collection windows.
+
+## F020 local block disks
+
+Opt in with `OPENSTEAD_BLOCK_STORAGE=localstack` and `OPENSTEAD_LOCALSTACK_ENDPOINT=http://127.0.0.1:4566` in the ignored platform `.env`. The endpoint is restricted to local HTTP, uses test resources only, and cannot fall through to AWS. Start an authenticated LocalStack instance separately, and build the runtime image before provisioning projects:
+
+```sh
+docker --context desktop-linux build -t openstead-local-block-postgres:17 apps/platform/runtime/block-disk
+```
+
+Use the context configured by `OPENSTEAD_DOCKER_CONTEXT`. This remains a development adapter, rejected in production. LocalStack supplies emulated EBS volume identities and control operations. The Openstead adapter owns the physical backing file: a separate ext4 image inside each project's named volume, mounted exclusively for that project's PostgreSQL data. This does not use or resize the Docker host filesystem and is not hosted AWS storage. The trusted local runtime requires privileged mounting; customer database roles remain non-superusers. No Docker socket is exposed inside project containers.
+
+New projects receive a 1 GiB disk and support growth up to 4 GiB. The original Disk section, numeric size field, review breakdown and confirmation dialog show the supported range and zero local cost. IOPS, throughput tuning, autoscaling, shrinking and provider performance guarantees are unavailable. Existing projects with legacy directory volumes are not reformatted or silently migrated; their disk controls report that resizing is unavailable.
+
+Disk updates enforce current ownership/admin permissions, organization MFA and lifecycle serialization. A durable job is committed before resizing. Duplicate pending requests reuse its ID, conflicting project operations are rejected, and page reloads recover operation state. The worker updates the emulator, expands the owned image, refreshes its loop device and runs online ext4 growth. Completion requires measured backing-file and mounted-filesystem sizes, not an emulator success response. Restart mounts the existing filesystem without formatting it. Failures retain the data, expose a failed operation and allow retrying the requested size after runtime recovery; there is no shrink or claimed rollback after irreversible growth. Missing emulator metadata can be recreated without replacing the filesystem. Deleting the project also removes its emulated volume identity.
+
+Project-scoped filesystem, WAL and remaining disk usage now join retained CPU, RAM, database-size and connection readings. Missing historical disk samples stay missing. Unsupported disk IO-budget metrics remain explicitly unavailable. Request, success and failure audit events distinguish the stages of disk resizing. SSO and Stripe partner onboarding remain pending.
+
+Brave acceptance verified the original disk field and review dialog, cancellation without allocation, rejection of shrinking, an online 1-to-2 GiB resize, persisted configuration after reload, a disposable injected disk-access failure, recovery through the original Restart dialog, and a successful retry to 3 GiB. The seeded row remained visible through the Data API after resizing, restart and retry. The private test window and disposable account, organization and project were removed; the normal browser session was preserved.
+
+Validation: the full 24-test platform suite passes, including measured filesystem growth, data preservation, restart, retry, permission/MFA checks, duplicate requests and conflicting-operation rejection. The 109 focused disk/compute/chart tests and both typechecks pass. Targeted dashboard lint has no errors and two existing upstream style warnings. The emulation does not enable production cloud storage or charge a payment method.

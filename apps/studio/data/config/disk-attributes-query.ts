@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useMemo } from 'react'
+import { z } from 'zod'
 
 import { COOLDOWN_DURATION } from './disk-attributes-update-mutation'
 import { configKeys } from './keys'
@@ -24,7 +25,28 @@ export async function getDiskAttributes(
   })
 
   if (error) handleError(error)
-  return data
+  return {
+    ...data,
+    runtime:
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? z
+            .object({
+              capabilities: z.object({
+                min_size_gb: z.number().int().positive(),
+                max_size_gb: z.number().int().positive(),
+              }),
+              operation: z
+                .object({
+                  id: z.string(),
+                  status: z.enum(['pending', 'succeeded', 'failed']),
+                  target_size: z.number(),
+                  error: z.string().nullable(),
+                })
+                .nullable(),
+            })
+            .parse(data)
+        : undefined,
+  }
 }
 
 export type DiskAttributesData = Awaited<ReturnType<typeof getDiskAttributes>>

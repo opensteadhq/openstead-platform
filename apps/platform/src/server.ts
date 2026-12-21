@@ -1,3 +1,4 @@
+import { runDiskResizing } from './project-disk.ts'
 import { runComputeResizing } from './project-compute.ts'
 import { collectProjectMetrics } from './project-metrics.ts'
 import { reconcileApiConfigs } from './project-api-config.ts'
@@ -59,6 +60,7 @@ const projectTimer = setInterval(
   () =>
     void runProjectLifecycle()
       .then(() => runComputeResizing())
+      .then(() => runDiskResizing())
       .then(() => runProjectProvisioning())
       .catch(() =>
         console.error('Project provisioning worker failed; queued work will be retried.')

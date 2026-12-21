@@ -1,3 +1,4 @@
+import { allocateProjectDisk, BLOCK_IMAGE, deleteProjectDisk } from './project-block-storage.ts'
 import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -91,8 +92,9 @@ export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
   for (const name of [n.rest, n.db])
-    if (containers.includes(name)) await docker(['rm', '--force', name])
+    if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
+  await deleteProjectDisk(ref)
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
   const networks = (await docker(['network', 'ls', '--format', '{{.Name}}'])).split('\n')
   if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
@@ -134,6 +136,7 @@ async function initialize(project: RuntimeProject) {
       ])
     if (!(await exists('volume', n.volume)))
       await docker(['volume', 'create', '--label', 'openstead.managed=project', n.volume])
+    const blockDisk = await allocateProjectDisk(project.ref)
     const dbEnv = join(temp, 'database.env')
     await writeFile(
       dbEnv,
@@ -158,15 +161,14 @@ async function initialize(project: RuntimeProject) {
         '128',
         '--restart',
         'unless-stopped',
-        '--security-opt',
-        'no-new-privileges',
+        ...(blockDisk ? ['--privileged'] : ['--security-opt', 'no-new-privileges']),
         '--env-file',
         dbEnv,
         '-v',
-        `${n.volume}:/var/lib/postgresql/data`,
+        `${n.volume}:${blockDisk ? '/openstead-disk' : '/var/lib/postgresql/data'}`,
         '-p',
         '127.0.0.1::5432',
-        'postgres:17-alpine',
+        blockDisk ? BLOCK_IMAGE : 'postgres:17-alpine',
         '-c',
         'max_connections=40',
         '-c',
@@ -302,8 +304,7 @@ async function initialize(project: RuntimeProject) {
         'unless-stopped',
         '--cap-drop',
         'ALL',
-        '--security-opt',
-        'no-new-privileges',
+        ...(blockDisk ? ['--privileged'] : ['--security-opt', 'no-new-privileges']),
         '--env-file',
         restEnv,
         '-p',

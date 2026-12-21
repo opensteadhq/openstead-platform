@@ -32,7 +32,8 @@ export function shouldShowComputeBillingBadge({
 
 export function useDiskManagementReviewChanges(
   form: UseFormReturn<DiskStorageSchemaType>,
-  numReplicas: number
+  numReplicas: number,
+  runtimeDisk = false
 ) {
   const [
     computeSize,
@@ -61,7 +62,8 @@ export function useDiskManagementReviewChanges(
   const { data: project } = useSelectedProjectQuery()
   const { data: org } = useSelectedOrganizationQuery()
   const isAws = useIsAwsCloudProvider()
-  const isDiskConfigSupported = useIsDiskConfigurationSupported()
+  const isCloudDiskConfigSupported = useIsDiskConfigurationSupported()
+  const isDiskConfigSupported = isCloudDiskConfigSupported || runtimeDisk
   const { data: addons } = useProjectAddonsQuery({ projectRef: project?.ref })
 
   const planId = org?.plan.id ?? 'free'
@@ -80,14 +82,16 @@ export function useDiskManagementReviewChanges(
     newComputeSize: computeSize,
     plan: planId,
   })
-  const diskSizePrice = calculateDiskSizePrice({
-    planId,
-    oldSize: defaultValues?.totalSize || 0,
-    oldStorageType: defaultValues?.storageType as DiskType,
-    newSize: totalSize,
-    newStorageType: storageType as DiskType,
-    numReplicas,
-  })
+  const diskSizePrice = runtimeDisk
+    ? { oldPrice: '0.00', newPrice: '0.00' }
+    : calculateDiskSizePrice({
+        planId,
+        oldSize: defaultValues?.totalSize || 0,
+        oldStorageType: defaultValues?.storageType as DiskType,
+        newSize: totalSize,
+        newStorageType: storageType as DiskType,
+        numReplicas,
+      })
   const iopsPrice = calculateIOPSPrice({
     oldStorageType: defaultValues?.storageType as DiskType,
     oldProvisionedIOPS: defaultValues?.provisionedIOPS || 0,
