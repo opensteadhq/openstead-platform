@@ -1,5 +1,5 @@
 import type { Table } from '@tanstack/react-table'
-import { CopyIcon, XIcon } from 'lucide-react'
+import { CopyIcon, DownloadIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { copyToClipboard } from 'ui'
@@ -22,6 +22,19 @@ export const AuditLogsSelectionHeader = ({ table }: AuditLogsSelectionHeaderProp
     })
   }
 
+  const handleDownload = () => {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(selectedRows, null, 2)], { type: 'application/json' })
+    )
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'openstead-audit-logs.json'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <AnimatePresence>
       {hasSelection && (
@@ -40,8 +53,17 @@ export const AuditLogsSelectionHeader = ({ table }: AuditLogsSelectionHeaderProp
           <div className="flex items-center justify-center gap-x-2">
             <ButtonTooltip
               size="tiny"
+              icon={<DownloadIcon size={12} />}
+              aria-label="Download selected logs"
+              className="w-7"
+              onClick={handleDownload}
+              tooltip={{ content: { side: 'bottom', text: 'Download selected logs' } }}
+            />
+            <ButtonTooltip
+              size="tiny"
               icon={<CopyIcon size={12} />}
               className="w-7"
+              aria-label="Copy selected logs"
               onClick={handleCopy}
               tooltip={{ content: { side: 'bottom', text: 'Copy selected logs' } }}
             />
@@ -50,6 +72,7 @@ export const AuditLogsSelectionHeader = ({ table }: AuditLogsSelectionHeaderProp
               variant="text"
               icon={<XIcon />}
               className="px-1"
+              aria-label="Clear selection"
               onClick={() => table.resetRowSelection()}
               tooltip={{ content: { side: 'bottom', text: 'Clear selection' } }}
             />

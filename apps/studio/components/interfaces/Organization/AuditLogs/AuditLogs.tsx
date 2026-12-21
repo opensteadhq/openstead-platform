@@ -102,8 +102,11 @@ export const AuditLogs = () => {
     FGA_PERMISSIONS.ORGANIZATION.AUDIT_LOGS_READ
   )
 
-  const { hasAccess: hasAccessToAuditLogs, isLoading: isLoadingEntitlements } =
-    useCheckEntitlements('security.audit_logs_days')
+  const {
+    hasAccess: hasAccessToAuditLogs,
+    isLoading: isLoadingEntitlements,
+    error: entitlementsError,
+  } = useCheckEntitlements('security.audit_logs_days', slug)
 
   const {
     data,
@@ -121,7 +124,7 @@ export const AuditLogs = () => {
       iso_timestamp_end: dateRange.to,
     },
     {
-      enabled: canReadAuditLogs,
+      enabled: canReadAuditLogs && hasAccessToAuditLogs,
       retry: false,
       placeholderData: (previousData, previousQuery) =>
         previousQuery?.queryKey[1] === slug ? previousData : undefined,
@@ -133,7 +136,7 @@ export const AuditLogs = () => {
 
   const isLogsNotAvailableBasedOnPlan = isError && !hasAccessToAuditLogs
   const isRangeExceededError = isError && error.message.includes('range exceeded')
-  const showFilters = !isLoading && !isLogsNotAvailableBasedOnPlan
+  const showFilters = isSuccess && canReadAuditLogs && !isLogsNotAvailableBasedOnPlan
 
   const { data: projectsData, isPending: isLoadingProjects } = useOrgProjectsInfiniteQuery(
     { slug },
@@ -249,6 +252,16 @@ export const AuditLogs = () => {
     return () => clearInterval(interval)
   }, [dateRange.from, dateRange.to])
 
+  if (entitlementsError) {
+    return (
+      <PageContainer>
+        <PageSection>
+          <AlertError error={entitlementsError} subject="Failed to retrieve audit log access" />
+        </PageSection>
+      </PageContainer>
+    )
+  }
+
   if (isLogsNotAvailableBasedOnPlan) {
     return (
       <PageContainer>
@@ -302,6 +315,10 @@ export const AuditLogs = () => {
 
           {isSuccess && (
             <>
+              <p className="px-6 pb-2 text-xs text-foreground-light">
+                Audit events are retained for {data.retention_period} days. Select rows to copy or
+                download them.
+              </p>
               {showFilters && (
                 <div className="border-t py-2 pl-1 pr-4 flex flex-col md:flex-row justify-between">
                   <FilterBar

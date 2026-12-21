@@ -1636,3 +1636,91 @@ test('F010 application registration, PKCE consent, refresh, secret rotation and 
   )
   assert.deepEqual(await (await request(path + '?type=authorized', owner.access_token)).json(), [])
 })
+
+test('F011 organization audit history enforces isolation, ranges, retention and truthful event details', async () => {
+  const owner = await createAccount('audit-owner')
+  const reader = await createAccount('audit-reader')
+  const stranger = await createAccount('audit-stranger')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-audit',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  await request(`/organizations/${org.slug}`, owner.access_token, 'PATCH', {
+    name: prefix + '-audit-updated',
+  })
+  await sql`insert into openstead.audit_events(user_id,organization_id,action,created_at,method,route,status)
+    values(${reader.user.id},${org.id},'test.audit_failure',now(),'PATCH','/platform/organizations/{slug}',403),
+    (${owner.user.id},${org.id},'test.expired',now()-interval '31 days','','',200)`
+  const query = new URLSearchParams({
+    iso_timestamp_start: new Date(Date.now() - 86400000).toISOString(),
+    iso_timestamp_end: new Date(Date.now() + 60000).toISOString(),
+  })
+  const path = `/organizations/${org.slug}/audit?${query}`
+  assert.equal((await request(path)).status, 401)
+  assert.equal((await request(path, reader.access_token)).status, 403)
+  assert.equal((await request(path, stranger.access_token)).status, 404)
+  const response = await request(path, owner.access_token)
+  assert.equal(response.status, 200, await response.clone().text())
+  const logs = await response.json()
+  assert.equal(logs.retention_period, 30)
+  assert.ok(
+    logs.result.some((e: { action: { name: string } }) => e.action.name === 'organization.updated')
+  )
+  const event = logs.result.find(
+    (e: { action: { name: string } }) => e.action.name === 'test.audit_failure'
+  )
+  assert.equal(event.actor.user_id, reader.user.id)
+  assert.equal(event.actor.email, reader.email)
+  assert.equal(event.action.status, 403)
+  assert.equal(event.action.method, 'PATCH')
+  assert.ok(event.timestamp > Date.now() * 1000 - 60000000)
+  assert.ok(
+    !logs.result.some((e: { action: { name: string } }) => e.action.name === 'test.expired')
+  )
+  const accountLogs = await (await request('/profile/audit?' + query, owner.access_token)).json()
+  assert.ok(
+    !accountLogs.result.some(
+      (e: { action: { name: string } }) => e.action.name === 'test.audit_failure'
+    ),
+    'account audit excludes other members activity'
+  )
+  const reversed = new URLSearchParams({
+    iso_timestamp_start: new Date().toISOString(),
+    iso_timestamp_end: new Date(Date.now() - 1000).toISOString(),
+  })
+  assert.equal(
+    (await request(`/organizations/${org.slug}/audit?${reversed}`, owner.access_token)).status,
+    400
+  )
+  const wide = new URLSearchParams({
+    iso_timestamp_start: new Date(Date.now() - 40 * 86400000).toISOString(),
+    iso_timestamp_end: new Date().toISOString(),
+  })
+  assert.equal(
+    (await request(`/organizations/${org.slug}/audit?${wide}`, owner.access_token)).status,
+    400
+  )
+  const future = new URLSearchParams({
+    iso_timestamp_start: new Date(Date.now() + 86400000).toISOString(),
+    iso_timestamp_end: new Date(Date.now() + 2 * 86400000).toISOString(),
+  })
+  assert.deepEqual(
+    (await (await request(`/organizations/${org.slug}/audit?${future}`, owner.access_token)).json())
+      .result,
+    []
+  )
+  const { purgeExpiredAuditEvents } = await import('../src/audit.ts')
+  await purgeExpiredAuditEvents()
+  assert.equal(
+    (
+      await sql`select id from openstead.audit_events where organization_id=${org.id} and action='test.expired'`
+    ).length,
+    0
+  )
+  assert.ok(
+    (await sql`select id from openstead.audit_events where organization_id=${org.id}`).length > 0
+  )
+})

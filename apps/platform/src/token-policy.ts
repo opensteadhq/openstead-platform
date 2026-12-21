@@ -75,6 +75,7 @@ export const tokenEndpoints = [
     path: '/platform/organizations/{slug}/audit-logs',
     permission: 'audit_logs_read',
   },
+  { method: 'GET', path: '/platform/organizations/{slug}/audit', permission: 'audit_logs_read' },
   { method: 'GET', path: '/platform/projects', permission: 'projects_read' },
 ] as const
 export const roleScopes = {

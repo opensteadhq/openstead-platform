@@ -194,6 +194,10 @@ export const AuditLogs = () => {
 
           {isSuccess && (
             <>
+              <p className="px-6 pb-2 text-xs text-foreground-light">
+                Audit events are retained for {data.retention_period} days. Select rows to copy or
+                download them.
+              </p>
               <div className="border-t py-2 pl-1 pr-4 flex flex-col md:flex-row md:items-center justify-between">
                 <FilterBar
                   supportsOperators

@@ -1,3 +1,4 @@
+import { purgeExpiredAuditEvents } from './audit.ts'
 import { runAccountMaintenance } from './account-deletion.ts'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
@@ -14,6 +15,7 @@ const maintenance = async () => {
   maintenanceRunning = true
   try {
     await runAccountMaintenance()
+    await purgeExpiredAuditEvents()
   } catch {
     console.error('Account maintenance failed; queued work will be retried.')
   } finally {

@@ -5,7 +5,26 @@
   "dashboard_auth:custom_providers": null,
   "dashboard_auth:logo_link_url": "https://openstead.tech",
   "docs:row_level_security_guide_path": "/guides/auth/row-level-security",
-  "organization:legal_documents": null,
+  "organization:legal_documents": [
+    {
+      "id": "terms",
+      "name": "Terms of Service",
+      "description": "Read the terms published on the Openstead website.",
+      "action": {
+        "text": "View terms",
+        "url": "https://openstead.tech/terms"
+      }
+    },
+    {
+      "id": "privacy",
+      "name": "Privacy Policy",
+      "description": "Read the privacy policy published on the Openstead website.",
+      "action": {
+        "text": "View privacy policy",
+        "url": "https://openstead.tech/privacy"
+      }
+    }
+  ],
   "project_homepage:client_libraries": [
     {
       "language": "JavaScript",

@@ -90,6 +90,11 @@ export async function migrate() {
       organization_id bigint references openstead.organizations(id) on delete set null,
       action text not null, created_at timestamptz not null default now()
     )`
+    await tx`alter table openstead.audit_events add column if not exists method text not null default ''`
+    await tx`alter table openstead.audit_events add column if not exists route text not null default ''`
+    await tx`alter table openstead.audit_events add column if not exists status integer not null default 200`
+    await tx`create index if not exists audit_events_org_date_idx on openstead.audit_events(organization_id,created_at desc,id desc)`
+    await tx`create index if not exists audit_events_user_date_idx on openstead.audit_events(user_id,created_at desc,id desc)`
     await migrateOAuth(tx)
   })
 }

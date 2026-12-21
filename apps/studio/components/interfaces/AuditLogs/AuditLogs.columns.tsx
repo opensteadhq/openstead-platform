@@ -37,6 +37,7 @@ export function getAuditLogColumns({
       id: 'select',
       header: ({ table }) => (
         <Checkbox
+          aria-label="Select all audit logs"
           checked={
             table.getIsAllRowsSelected() ||
             (table.getIsSomeRowsSelected() ? 'indeterminate' : false)
@@ -47,6 +48,7 @@ export function getAuditLogColumns({
       ),
       cell: ({ row, table }) => (
         <Checkbox
+          aria-label={`Select audit log ${row.original.request_id}`}
           checked={row.getIsSelected()}
           onClick={(e) => {
             e.stopPropagation()

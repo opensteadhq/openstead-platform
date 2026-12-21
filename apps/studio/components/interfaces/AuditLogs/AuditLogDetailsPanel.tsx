@@ -59,6 +59,7 @@ export const AuditLogDetailsPanel = ({ selectedLog, onClose }: AuditLogDetailsPa
             <div className="sticky top-2 z-10 flex justify-end px-2 -mb-9 pointer-events-none">
               <FloatingPlate className="pointer-events-auto">
                 <Button
+                  aria-label="Copy audit log JSON"
                   size="tiny"
                   className="px-1.5"
                   icon={copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
