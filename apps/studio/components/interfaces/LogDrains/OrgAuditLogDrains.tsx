@@ -1,4 +1,4 @@
-import { IS_PLATFORM, useParams } from 'common'
+import { useParams } from 'common'
 import { ChevronDownIcon } from 'lucide-react'
 import { cloneElement, useState } from 'react'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { LogDrainDestinationSheetForm } from './LogDrainDestinationSheetForm'
 import { LogDrainType } from './LogDrains.constants'
 import { LogDrainsList } from './LogDrainsList'
 import { useEnabledLogDrainTypes } from './useEnabledLogDrainTypes'
+import { AlertError } from '@/components/ui/AlertError'
 import { Shortcut } from '@/components/ui/Shortcut'
 import { UpgradePlanButton } from '@/components/ui/UpgradePlanButton'
 import { useAuditLogDrainsQuery } from '@/data/log-drains/audit-log-drains-query'
@@ -39,13 +40,14 @@ export function OrgAuditLogDrains() {
   const track = useTrack()
 
   const { can: canManageLogDrains, isLoading: isLoadingPermissions } = useAsyncCheckPermissionsV2(
-    FGA_PERMISSIONS.PROJECT.ANALYTICS_CONFIG_WRITE
+    FGA_PERMISSIONS.ORGANIZATION.CONFIG_WRITE
   )
 
-  const { hasAccess: hasAccessToLogDrains, isLoading: isLoadingEntitlement } = useCheckEntitlements(
-    'audit_log_drains',
-    slug
-  )
+  const {
+    hasAccess: hasAccessToLogDrains,
+    isLoading: isLoadingEntitlement,
+    error: entitlementError,
+  } = useCheckEntitlements('audit_log_drains', slug)
 
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'create' | 'update'>('create')
@@ -54,14 +56,23 @@ export function OrgAuditLogDrains() {
   const [pendingLogDrainValues, setPendingLogDrainValues] =
     useState<AuditLogDrainCreateVariables | null>(null)
 
-  const enabledDrainTypes = useEnabledLogDrainTypes()
+  const enabledDrainTypes = useEnabledLogDrainTypes(['webhook'])
 
   const {
     data: logDrains,
     isPending: isLoadingDrains,
     error,
     isError,
-  } = useAuditLogDrainsQuery({ slug }, { enabled: !isLoadingEntitlement && hasAccessToLogDrains })
+  } = useAuditLogDrainsQuery(
+    { slug },
+    {
+      enabled:
+        !isLoadingPermissions &&
+        canManageLogDrains &&
+        !isLoadingEntitlement &&
+        hasAccessToLogDrains,
+    }
+  )
 
   const { mutate: createLogDrain, isPending: createLoading } = useCreateAuditLogDrainMutation({
     onSuccess: () => {
@@ -70,9 +81,6 @@ export function OrgAuditLogDrains() {
       setIsCreateConfirmModalOpen(false)
       setOpen(false)
     },
-    onError: () => {
-      toast.error('Failed to create audit log drain')
-    },
   })
 
   const { mutate: updateLogDrain, isPending: updateLoading } = useUpdateAuditLogDrainMutation({
@@ -80,19 +88,11 @@ export function OrgAuditLogDrains() {
       toast.success('Audit log drain updated')
       setOpen(false)
     },
-    onError: () => {
-      setOpen(false)
-      toast.error('Failed to update audit log drain')
-    },
   })
 
-  const { mutate: deleteLogDrain, isPending: isDeleting } = useDeleteAuditLogDrainMutation({
-    onError: () => {
-      toast.error('Failed to delete audit log drain')
-    },
-  })
+  const { mutate: deleteLogDrain, isPending: isDeleting } = useDeleteAuditLogDrainMutation()
 
-  const { mutate: testLogDrain } = useTestAuditLogDrainMutation({
+  const { mutate: testLogDrain, isPending: isTesting } = useTestAuditLogDrainMutation({
     onSuccess: () => {
       toast.success('Audit log drain connection test succeeded')
     },
@@ -115,6 +115,9 @@ export function OrgAuditLogDrains() {
   if (isLoadingPermissions || isLoadingEntitlement) {
     return <GenericSkeletonLoader />
   }
+
+  if (entitlementError)
+    return <AlertError error={entitlementError} subject="Failed to retrieve audit drain access" />
 
   if (!hasAccessToLogDrains) {
     return (
@@ -141,6 +144,11 @@ export function OrgAuditLogDrains() {
 
   return (
     <div className="flex flex-col gap-6">
+      <Alert variant="default">
+        New organization audit events are delivered as JSON arrays. Failed deliveries retry for up
+        to 30 days. Receivers should deduplicate by request_id. Public HTTPS destinations are
+        required.
+      </Alert>
       {!!logDrains?.length && (
         <div className="flex items-center justify-end">
           <div className="flex items-center">
@@ -165,7 +173,7 @@ export function OrgAuditLogDrains() {
                 <Button
                   variant="primary"
                   aria-label="Choose destination type"
-                  className="shrink-0 rounded-l-none px-[4px] py-[5px] -ml-px focus-visible:z-10 focus-visible:rounded-l-sm"
+                  className="shrink-0 rounded-l-none px-1 py-1.25 -ml-px focus-visible:z-10 focus-visible:rounded-l-sm"
                   icon={<ChevronDownIcon />}
                 />
               </DropdownMenuTrigger>
@@ -179,9 +187,6 @@ export function OrgAuditLogDrains() {
                       {cloneElement(drainType.icon, { height: 16, width: 16 })}
                       <div className="space-y-1">
                         <p className="block text-foreground">{drainType.name}</p>
-                        {IS_PLATFORM && (
-                          <p className="text-xs text-foreground-lighter">Additional $60</p>
-                        )}
                       </div>
                     </div>
                   </DropdownMenuItem>
@@ -193,6 +198,8 @@ export function OrgAuditLogDrains() {
       )}
 
       <LogDrainDestinationSheetForm
+        allowedTypes={['webhook']}
+        showPricing={false}
         mode={mode}
         open={open}
         onOpenChange={(v) => {
@@ -235,6 +242,14 @@ export function OrgAuditLogDrains() {
       />
 
       <LogDrainsList
+        allowedTypes={['webhook']}
+        showPricing={false}
+        isTesting={isTesting}
+        onEditDrain={(drain) => {
+          setSelectedLogDrain(drain)
+          setMode('update')
+          setOpen(true)
+        }}
         logDrains={logDrains}
         isLoading={isLoadingDrains}
         isError={isError}
@@ -269,12 +284,6 @@ export function OrgAuditLogDrains() {
             You are about to create a new audit log drain destination:{' '}
             <span className="text-foreground">{pendingLogDrainValues?.name}</span>
           </p>
-          {IS_PLATFORM && (
-            <p>
-              This will incur an additional <span className="text-foreground">$60 per month</span>{' '}
-              charge to your subscription.
-            </p>
-          )}
           <p>Are you sure you want to proceed?</p>
         </div>
       </ConfirmationModal>

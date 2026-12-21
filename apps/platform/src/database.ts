@@ -95,6 +95,20 @@ export async function migrate() {
     await tx`alter table openstead.audit_events add column if not exists status integer not null default 200`
     await tx`create index if not exists audit_events_org_date_idx on openstead.audit_events(organization_id,created_at desc,id desc)`
     await tx`create index if not exists audit_events_user_date_idx on openstead.audit_events(user_id,created_at desc,id desc)`
+    await tx`create table if not exists openstead.audit_drains (
+      id integer generated always as identity primary key,
+      organization_id bigint not null references openstead.organizations(id) on delete cascade,
+      token uuid not null unique, name text not null, description text not null default '',
+      config_encrypted text not null, created_at timestamptz not null default now(),
+      unique(organization_id,name)
+    )`
+    await tx`create table if not exists openstead.audit_drain_deliveries (
+      drain_id integer not null references openstead.audit_drains(id) on delete cascade,
+      event_id bigint not null references openstead.audit_events(id) on delete cascade,
+      attempts integer not null default 0, next_attempt_at timestamptz not null default now(),
+      delivered_at timestamptz, last_error text, primary key(drain_id,event_id)
+    )`
+    await tx`create index if not exists audit_drain_pending_idx on openstead.audit_drain_deliveries(drain_id,next_attempt_at) where delivered_at is null`
     await migrateOAuth(tx)
   })
 }

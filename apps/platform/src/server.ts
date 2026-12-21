@@ -1,3 +1,4 @@
+import { runAuditDrainDelivery } from './audit-drains.ts'
 import { purgeExpiredAuditEvents } from './audit.ts'
 import { runAccountMaintenance } from './account-deletion.ts'
 import { serve } from '@hono/node-server'
@@ -25,7 +26,21 @@ const maintenance = async () => {
 void maintenance()
 const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
 maintenanceTimer.unref()
+let drainsRunning = false
+const drainTimer = setInterval(async () => {
+  if (drainsRunning) return
+  drainsRunning = true
+  try {
+    await runAuditDrainDelivery()
+  } catch {
+    console.error('Audit delivery worker failed; pending events will be retried.')
+  } finally {
+    drainsRunning = false
+  }
+}, 5000)
+drainTimer.unref()
 async function shutdown() {
+  clearInterval(drainTimer)
   clearInterval(maintenanceTimer)
   server.close()
   await sql.end()

@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
 import { config } from './config.ts'
 import { cli } from './cli.ts'
+import { auditDrains } from './audit-drains.ts'
 import { organizationAudit } from './audit.ts'
 import { accountAudit } from './account-audit.ts'
 import { accountDeletion } from './account-deletion.ts'
@@ -88,6 +89,7 @@ app.route('/platform', oauthConsent)
 app.route('/v1/oauth', oauthProtocol)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', organizationAudit)
+app.route('/platform/organizations', auditDrains)
 app.route('/platform/organizations', members)
 app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', oauthApps)
@@ -106,6 +108,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   await membership(c.get('account').id, c.req.param('slug'))
   return c.json({
     entitlements: [
+      {
+        feature: { key: 'audit_log_drains', type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      },
       {
         feature: { key: 'security.audit_logs_days', type: 'numeric' },
         hasAccess: true,

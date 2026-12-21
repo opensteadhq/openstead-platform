@@ -1,5 +1,5 @@
 import { IS_PLATFORM } from 'common'
-import { MoreHorizontalIcon, PlugZapIcon, TrashIcon } from 'lucide-react'
+import { MoreHorizontalIcon, PencilIcon, PlugZapIcon, TrashIcon } from 'lucide-react'
 import { cloneElement, useEffect, useRef, useState } from 'react'
 import {
   Button,
@@ -36,7 +36,15 @@ export function LogDrainsList({
   onNewDrainClick,
   onDeleteDrain,
   onTestDrain,
+  onEditDrain,
+  allowedTypes,
+  showPricing = IS_PLATFORM,
+  isTesting = false,
 }: {
+  onEditDrain?: (drain: LogDrainData) => void
+  allowedTypes?: readonly LogDrainType[]
+  showPricing?: boolean
+  isTesting?: boolean
   logDrains: readonly LogDrainData[] | undefined
   isLoading: boolean
   isError: boolean
@@ -49,7 +57,7 @@ export function LogDrainsList({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [selectedLogDrain, setSelectedLogDrain] = useState<LogDrainData | null>(null)
 
-  const enabledDrainTypes = useEnabledLogDrainTypes()
+  const enabledDrainTypes = useEnabledLogDrainTypes(allowedTypes)
   const hasLogDrains = !!logDrains?.length
 
   const wasDeleting = useRef(false)
@@ -83,14 +91,14 @@ export function LogDrainsList({
               title={src.name}
               description={src.description}
               icon={src.icon}
-              rightLabel={IS_PLATFORM ? 'Additional $60' : undefined}
+              rightLabel={showPricing ? 'Additional $60' : undefined}
               onClick={() => {
                 onNewDrainClick(src.value)
               }}
             />
           ))}
         </div>
-        <VoteLink />
+        {showPricing && <VoteLink />}
       </>
     )
   }
@@ -153,8 +161,14 @@ export function LogDrainsList({
                         />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent className="max-w-[160px]" align="end">
+                        {onEditDrain && (
+                          <DropdownMenuItem onClick={() => onEditDrain(drain)}>
+                            <PencilIcon className="h-4 w-4 mr-2" />
+                            Edit
+                          </DropdownMenuItem>
+                        )}
                         {onTestDrain && (
-                          <DropdownMenuItem onClick={() => onTestDrain(drain)}>
+                          <DropdownMenuItem disabled={isTesting} onClick={() => onTestDrain(drain)}>
                             <PlugZapIcon className="h-4 w-4 mr-2" />
                             Test connection
                           </DropdownMenuItem>

@@ -1724,3 +1724,182 @@ test('F011 organization audit history enforces isolation, ranges, retention and 
     (await sql`select id from openstead.audit_events where organization_id=${org.id}`).length > 0
   )
 })
+
+test('F012 audit drains encrypt credentials, isolate owners, retry delivery and remove queued work', async () => {
+  const { createServer } = await import('node:http')
+  const { gunzipSync } = await import('node:zlib')
+  const { runAuditDrainDelivery } = await import('../src/audit-drains.ts')
+  let rejectDelivery = true
+  const received: {
+    headers: import('node:http').IncomingHttpHeaders
+    events: { request_id: string; organization_slug: string; action: { name: string } }[]
+  }[] = []
+  const receiver = createServer(async (req, res) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(Buffer.from(chunk))
+    const raw = Buffer.concat(chunks)
+    received.push({
+      headers: req.headers,
+      events: JSON.parse(
+        (req.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString()
+      ),
+    })
+    res.writeHead(rejectDelivery ? 503 : 204).end()
+  })
+  await new Promise<void>((resolve) => receiver.listen(8094, '127.0.0.1', resolve))
+  try {
+    const owner = await createAccount('drain-owner'),
+      reader = await createAccount('drain-reader'),
+      stranger = await createAccount('drain-stranger')
+    const org = await (
+      await request('/organizations', owner.access_token, 'POST', {
+        name: prefix + '-drains',
+        tier: 'tier_free',
+      })
+    ).json()
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    const path = `/organizations/${org.slug}/analytics/audit-log-drains`
+    const payload = {
+      name: 'Audit receiver',
+      description: 'Disposable receiver',
+      type: 'webhook',
+      config: {
+        url: 'http://127.0.0.1:8094/events',
+        http: 'http1',
+        gzip: true,
+        headers: { Authorization: 'Bearer f012-test-secret' },
+      },
+    }
+    assert.equal((await request(path)).status, 401)
+    assert.equal((await request(path, reader.access_token)).status, 403)
+    assert.equal((await request(path, stranger.access_token)).status, 404)
+    for (const url of [
+      'http://127.0.0.1:8083/health',
+      'https://169.254.169.254/',
+      'https://10.0.0.1/',
+      'https://user:pass@example.com/',
+      'http://example.com/',
+      'https://[::1]/',
+    ]) {
+      assert.equal(
+        (
+          await request(path, owner.access_token, 'POST', {
+            ...payload,
+            config: { ...payload.config, url },
+          })
+        ).status,
+        400,
+        url
+      )
+    }
+    assert.equal(
+      (
+        await request(path, owner.access_token, 'POST', {
+          ...payload,
+          config: { ...payload.config, headers: { Host: 'internal' } },
+        })
+      ).status,
+      400
+    )
+    assert.equal(
+      (await request(path, owner.access_token, 'POST', { ...payload, type: 's3' })).status,
+      400
+    )
+    const response = await request(path, owner.access_token, 'POST', payload)
+    assert.equal(response.status, 201, await response.clone().text())
+    const drain = await response.json()
+    assert.equal(drain.config.headers.Authorization, '********')
+    const [stored] =
+      await sql`select config_encrypted from openstead.audit_drains where id=${drain.id}`
+    assert.ok(!stored.config_encrypted.includes('f012-test-secret'))
+    assert.equal((await request(path, owner.access_token, 'POST', payload)).status, 400)
+    assert.equal(
+      (await request(path + '/' + drain.token + '/test', owner.access_token, 'POST')).status,
+      502
+    )
+    await runAuditDrainDelivery()
+    const failed =
+      await sql`select * from openstead.audit_drain_deliveries where drain_id=${drain.id}`
+    assert.ok(
+      failed.length > 0 &&
+        failed.some((row) => row.attempts > 0 && row.delivered_at === null && row.last_error)
+    )
+    rejectDelivery = false
+    const updated = await request(path + '/' + drain.token, owner.access_token, 'PUT', {
+      ...payload,
+      name: 'Updated destination',
+      config: { ...payload.config, headers: drain.config.headers },
+    })
+    assert.equal(updated.status, 200, await updated.clone().text())
+    assert.equal(
+      (await request(path + '/' + drain.token + '/test', reader.access_token, 'POST')).status,
+      403
+    )
+    assert.equal(
+      (await request(path + '/' + drain.token + '/test', owner.access_token, 'POST')).status,
+      200
+    )
+    await sql`update openstead.audit_drain_deliveries set next_attempt_at=now() where drain_id=${drain.id}`
+    await runAuditDrainDelivery()
+    const delivered =
+      await sql`select * from openstead.audit_drain_deliveries where drain_id=${drain.id}`
+    assert.ok(delivered.length > 0 && delivered.every((row) => row.delivered_at !== null))
+    assert.ok(received.every((batch) => batch.headers.authorization === 'Bearer f012-test-secret'))
+    assert.ok(
+      received.every((batch) => batch.events.every((e) => e.organization_slug === org.slug))
+    )
+    assert.ok(
+      received.some((batch) => batch.events.some((e) => e.action.name === 'audit_drain.created'))
+    )
+    const count = received.length
+    await runAuditDrainDelivery()
+    assert.equal(received.length, count, 'successful deliveries are not resent')
+    assert.equal(
+      (await request(path + '/' + drain.token, reader.access_token, 'DELETE')).status,
+      403
+    )
+    assert.equal(
+      (await request(path + '/' + drain.token, owner.access_token, 'DELETE')).status,
+      200
+    )
+    assert.equal(
+      (await sql`select * from openstead.audit_drain_deliveries where drain_id=${drain.id}`).length,
+      0
+    )
+    assert.equal(
+      (await request(path + '/' + drain.token + '/test', owner.access_token, 'POST')).status,
+      404
+    )
+    assert.deepEqual(await (await request(path, owner.access_token)).json(), [])
+    await runAuditDrainDelivery()
+    assert.equal(received.length, count)
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      receiver.close((error) => (error ? reject(error) : resolve()))
+    )
+  }
+  const { createServer: createH2Server } = await import('node:http2')
+  const { deliverAuditBatch } = await import('../src/audit-drain-delivery.ts')
+  const h2 = createH2Server()
+  let h2Body = ''
+  h2.on('request', (req, res) => {
+    req.on('data', (chunk) => {
+      h2Body += chunk.toString()
+    })
+    req.on('end', () => {
+      res.writeHead(204)
+      res.end()
+    })
+  })
+  await new Promise<void>((resolve) => h2.listen(8094, '127.0.0.1', resolve))
+  try {
+    await deliverAuditBatch(
+      { url: 'http://127.0.0.1:8094/events', http: 'http2', gzip: false, headers: {} },
+      [{ name: 'http2-test' }],
+      'http2-check'
+    )
+    assert.deepEqual(JSON.parse(h2Body), [{ name: 'http2-test' }])
+  } finally {
+    await new Promise<void>((resolve) => h2.close(() => resolve()))
+  }
+})

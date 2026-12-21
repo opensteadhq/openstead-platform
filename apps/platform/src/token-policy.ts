@@ -76,6 +76,31 @@ export const tokenEndpoints = [
     permission: 'audit_logs_read',
   },
   { method: 'GET', path: '/platform/organizations/{slug}/audit', permission: 'audit_logs_read' },
+  {
+    method: 'GET',
+    path: '/platform/organizations/{slug}/analytics/audit-log-drains',
+    permission: 'organization_config_read',
+  },
+  {
+    method: 'POST',
+    path: '/platform/organizations/{slug}/analytics/audit-log-drains',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'PUT',
+    path: '/platform/organizations/{slug}/analytics/audit-log-drains/{token}',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/platform/organizations/{slug}/analytics/audit-log-drains/{token}',
+    permission: 'organization_config_write',
+  },
+  {
+    method: 'POST',
+    path: '/platform/organizations/{slug}/analytics/audit-log-drains/{token}/test',
+    permission: 'organization_config_write',
+  },
   { method: 'GET', path: '/platform/projects', permission: 'projects_read' },
 ] as const
 export const roleScopes = {

@@ -130,7 +130,10 @@ const FeatureFlagProviderWithOrgContext = ({
       if (selectedOrganization?.slug) customAttributes.organization_slug = selectedOrganization.slug
       const createdAtUnixSeconds = toUnixSecondsString(organizationCreatedAt)
       if (createdAtUnixSeconds) customAttributes.organization_created_at = createdAtUnixSeconds
-      return getFlags(userEmail, customAttributes)
+      return getFlags(userEmail, customAttributes).then((flags) => [
+        ...flags.filter((flag) => flag.settingKey !== 'auditLogsLogDrain'),
+        { settingKey: 'auditLogsLogDrain', settingValue: true },
+      ])
     },
     [
       cloudProvider,
