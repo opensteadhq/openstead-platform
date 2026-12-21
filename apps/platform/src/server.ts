@@ -20,6 +20,7 @@ const maintenance = async () => {
   try {
     await runAccountMaintenance()
     await purgeExpiredAuditEvents()
+    await sql`delete from openstead.project_api_metrics where bucket<now()-interval '7 days'`
   } catch {
     console.error('Account maintenance failed; queued work will be retried.')
   } finally {

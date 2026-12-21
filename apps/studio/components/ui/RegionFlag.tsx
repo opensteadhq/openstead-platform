@@ -1,3 +1,4 @@
+import { ServerIcon } from 'lucide-react'
 import type { ImgHTMLAttributes } from 'react'
 
 import { BASE_PATH } from '@/lib/constants'
@@ -12,12 +13,15 @@ export const RegionFlag = ({
   className,
   region,
   ...props
-}: RegionFlagProps) => (
-  <img
-    alt={alt}
-    aria-hidden={ariaHidden ?? alt === ''}
-    className={`rounded-xs border border-foreground-muted/20 ${className ?? ''}`}
-    src={`${BASE_PATH}/img/regions/${region}.svg`}
-    {...props}
-  />
-)
+}: RegionFlagProps) =>
+  region === 'local' ? (
+    <ServerIcon className={className} aria-label={alt || 'Development runtime'} />
+  ) : (
+    <img
+      alt={alt}
+      aria-hidden={ariaHidden ?? alt === ''}
+      className={`rounded-xs border border-foreground-muted/20 ${className ?? ''}`}
+      src={`${BASE_PATH}/img/regions/${region}.svg`}
+      {...props}
+    />
+  )

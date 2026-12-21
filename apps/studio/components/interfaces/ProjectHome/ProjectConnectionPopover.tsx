@@ -55,10 +55,10 @@ const getPublishableKeyDisplay = ({
   isLoadingKeys: boolean
   publishableKey?: string
 }) => {
-  if (grantStatus === 'loading' || isLoadingKeys) return 'Loading publishable key...'
+  if (grantStatus === 'loading' || isLoadingKeys) return 'Loading public API key...'
   if (grantStatus === 'denied') return "You don't have permission to view API keys."
   if (grantStatus === 'error') return 'Failed to check API key permissions'
-  return publishableKey ?? 'Publishable key unavailable'
+  return publishableKey ?? 'Public API key unavailable'
 }
 
 interface ProjectConnectionPopoverProps {
@@ -84,7 +84,7 @@ export const ProjectConnectionPopover = ({ projectRef }: ProjectConnectionPopove
       { enabled: open, select: getKeys }
     )
   )
-  const { publishableKey } = data ?? {}
+  const publishableKey = data?.publishableKey ?? data?.anonKey
 
   const { data: databases, isLoading: isLoadingDatabases } = useReadReplicasQuery(
     { projectRef },
@@ -111,17 +111,12 @@ export const ProjectConnectionPopover = ({ projectRef }: ProjectConnectionPopove
   }, [primaryDatabase, projectRef, isHighAvailability])
 
   const cliCommands = useMemo(
-    () =>
-      [
-        'supabase login',
-        'supabase init',
-        `supabase link --project-ref ${projectRef ?? 'PROJECT_REF_UNAVAILABLE'}`,
-      ].join('\n'),
-    [projectRef]
+    () => [`psql '${directConnectionString}'`].join('\n'),
+    [directConnectionString]
   )
 
-  // Self-hosted projects may not have a publishable key configured. Rather
-  // than show a permanently-disabled "Publishable key unavailable" row, hide
+  // Self-hosted projects may not have a public API key configured. Rather
+  // than show a permanently-disabled "Public API key unavailable" row, hide
   // the entry entirely on !IS_PLATFORM when the key isn't available. Platform
   // behavior is unchanged.
   const showPublishableKey = IS_PLATFORM || !!publishableKey?.api_key
@@ -150,7 +145,7 @@ export const ProjectConnectionPopover = ({ projectRef }: ProjectConnectionPopove
       ...(showPublishableKey
         ? [
             {
-              label: 'Publishable key',
+              label: 'Public API key',
               credentialType: 'publishable_key' as const,
               value: publishableKey?.api_key ?? '',
               displayValue: getPublishableKeyDisplay({
@@ -184,7 +179,7 @@ export const ProjectConnectionPopover = ({ projectRef }: ProjectConnectionPopove
               credentialType: 'cli_setup' as const,
               value: cliCommands,
               displayValue: cliCommands.replace(/\n/g, ' - '),
-              disabled: !projectRef,
+              disabled: !directConnectionString,
               icon: TerminalIcon,
             },
           ]
@@ -199,7 +194,6 @@ export const ProjectConnectionPopover = ({ projectRef }: ProjectConnectionPopove
       isLoadingDatabases,
       isLoadingKeys,
       isLoadingPermissions,
-      projectRef,
       projectUrl,
       publishableKey?.api_key,
       showPublishableKey,

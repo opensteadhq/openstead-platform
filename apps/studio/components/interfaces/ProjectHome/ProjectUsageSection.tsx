@@ -56,10 +56,11 @@ export const ProjectUsageSection = () => {
   const { ref: projectRef } = useParams()
   const { data: organization } = useSelectedOrganizationQuery()
   const track = useTrack()
-  const { projectAuthAll: authEnabled, projectStorageAll: storageEnabled } = useIsFeatureEnabled([
-    'project_auth:all',
-    'project_storage:all',
-  ])
+  const {
+    projectAuthAll: authEnabled,
+    projectStorageAll: storageEnabled,
+    realtimeAll: realtimeEnabled,
+  } = useIsFeatureEnabled(['project_auth:all', 'project_storage:all', 'realtime:all'])
   const { getEntitlementMax } = useCheckEntitlements('log.retention_days')
   const retentionDays = getEntitlementMax()
   const { isEnabled: isUnifiedLogsEnabled } = useUnifiedLogsPreview()
@@ -147,10 +148,10 @@ export const ProjectUsageSection = () => {
         href: `/project/${projectRef}/realtime/inspector`,
         route: '/logs/realtime-logs',
         logType: 'realtime',
-        enabled: true,
+        enabled: realtimeEnabled,
       },
     ],
-    [projectRef, authEnabled, storageEnabled]
+    [projectRef, authEnabled, storageEnabled, realtimeEnabled]
   )
 
   const services: ServiceComputed[] = useMemo(

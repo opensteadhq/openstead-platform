@@ -13,5 +13,6 @@ export async function migrateProjects(tx: TransactionSql) {
   await tx`alter table openstead.projects add column if not exists paused_at timestamptz`
   await tx`create table if not exists openstead.project_lifecycle_jobs(id uuid primary key default gen_random_uuid(),project_ref text not null references openstead.projects(ref) on delete cascade,action text not null check(action in ('pause','resume','restart','delete')),previous_status text not null,actor_id uuid references auth.users(id) on delete set null,status text not null default 'pending' check(status in ('pending','succeeded','failed')),created_at timestamptz not null default now(),finished_at timestamptz)`
   await tx`create unique index if not exists project_one_pending_job on openstead.project_lifecycle_jobs(project_ref) where status='pending'`
+  await tx`create table if not exists openstead.project_api_metrics(project_ref text not null references openstead.projects(ref) on delete cascade,bucket timestamptz not null,ok_count bigint not null default 0,warning_count bigint not null default 0,error_count bigint not null default 0,primary key(project_ref,bucket))`
   await tx`create index if not exists project_organization_idx on openstead.projects(organization_id)`
 }

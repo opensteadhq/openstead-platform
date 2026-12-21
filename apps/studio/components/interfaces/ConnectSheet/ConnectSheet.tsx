@@ -130,7 +130,7 @@ export const ConnectSheet = () => {
       >
         <SheetHeader className={cn('text-left border-b shrink-0 py-6 px-8')}>
           <SheetTitle>Connect to your project</SheetTitle>
-          <SheetDescription>Choose how you want to use Supabase</SheetDescription>
+          <SheetDescription>Choose how you want to connect to Openstead</SheetDescription>
         </SheetHeader>
 
         <ScrollRoot className="flex min-h-0 min-w-0 flex-1 flex-col">

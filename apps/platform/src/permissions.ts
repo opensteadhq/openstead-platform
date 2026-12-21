@@ -19,6 +19,13 @@ permissionRoutes.get('/v2', async (c) => {
     'database_read',
     'api_gateway_keys_read',
     'data_api_config_read',
+    'infra_read_replicas_read',
+    'analytics_usage_read',
+    'analytics_logs_read',
+    'backups_read',
+    'database_migrations_read',
+    'branching_development_read',
+    'branching_production_read',
   ]
   const write = ['database_write']
   return c.json({

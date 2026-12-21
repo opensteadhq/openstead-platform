@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { recordApiMetric } from './project-overview.ts'
 import { Hono } from 'hono'
 import { jwtVerify, SignJWT } from 'jose'
 import { HTTPException } from 'hono/http-exception'
@@ -78,14 +80,17 @@ projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
     throw new HTTPException(403, {
       message: 'Only owners and administrators can reveal server credentials.',
     })
-  const roles = reveal ? (['anon', 'service_role'] as const) : (['anon'] as const)
+  const roles = ['anon', 'service_role'] as const
   return c.json(
     await Promise.all(
       roles.map(async (role) => ({
         id: role,
         name: role,
         type: 'legacy',
-        api_key: await runtimeApiKey(p.ref, role, secrets.jwtSecret),
+        api_key:
+          role === 'service_role' && !reveal
+            ? ''
+            : await runtimeApiKey(p.ref, role, secrets.jwtSecret),
         description:
           role === 'anon'
             ? 'Public Data API key. RLS policies apply.'
@@ -93,6 +98,28 @@ projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
       }))
     )
   )
+})
+projectGateway.get('/v1/projects/:ref/api-keys/:id', authenticate, async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  const role = z.enum(['anon', 'service_role']).parse(c.req.param('id'))
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  const reveal = c.req.query('reveal') === 'true'
+  if (role === 'service_role' && reveal && !['owner', 'administrator'].includes(p.role))
+    throw new HTTPException(403, {
+      message: 'Only owners and administrators can reveal server credentials.',
+    })
+  if (!p.runtime_secrets)
+    throw new HTTPException(409, { message: 'Project credentials are unavailable.' })
+  return c.json({
+    id: role,
+    name: role,
+    type: 'legacy',
+    api_key:
+      role === 'service_role' && !reveal
+        ? ''
+        : await runtimeApiKey(p.ref, role, openRuntimeSecrets(p.runtime_secrets).jwtSecret),
+  })
 })
 projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
   const [p] =
@@ -140,6 +167,7 @@ projectGateway.all('/project/:ref/rest/v1/*', async (c) => {
     redirect: 'manual',
     signal: AbortSignal.timeout(20000),
   })
+  await recordApiMetric(c.req.param('ref'), response.status)
   const output = new Headers()
   for (const name of ['content-type', 'content-range', 'range-unit', 'preference-applied']) {
     const value = response.headers.get(name)

@@ -1,3 +1,4 @@
+import { projectOverview } from './project-overview.ts'
 import { projectLifecycle } from './project-lifecycle.ts'
 import { projectGateway } from './project-gateway.ts'
 import { projects } from './projects.ts'
@@ -43,6 +44,8 @@ const dashboardCors = cors({
     'Version',
     'X-Request-Id',
     'X-Client-Info',
+    'X-Pg-Application-Name',
+    'X-Connection-Encrypted',
     'X-Supabase-Client-Platform',
     'X-Supabase-Client-Platform-Version',
   ],
@@ -85,6 +88,7 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff')
 })
 app.route('/platform/projects', projectLifecycle)
+app.route('/', projectOverview)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {

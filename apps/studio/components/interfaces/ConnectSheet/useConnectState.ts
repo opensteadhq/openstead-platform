@@ -120,11 +120,12 @@ function getFieldOptionsFromSource({
 
     case 'connectionMethods': {
       const all = Object.values(connectionStringMethodOptions)
-      const allowed: string[] = deploymentMode.isCli
-        ? ['direct']
-        : deploymentMode.isSelfHosted
-          ? ['session', 'transaction', 'direct']
-          : ['direct', 'transaction', 'session']
+      const allowed: string[] =
+        deploymentMode.isCli || databases.some((db) => db.region === 'local')
+          ? ['direct']
+          : deploymentMode.isSelfHosted
+            ? ['session', 'transaction', 'direct']
+            : ['direct', 'transaction', 'session']
       const filtered = allowed
         .map((value) => all.find((m) => m.value === value))
         .filter((m): m is (typeof all)[number] => !!m)
@@ -411,7 +412,10 @@ export function useConnectState(initialState?: Partial<ConnectState>): UseConnec
     return fields
   }, [resolvedState, hasDedicatedPooler, isHighAvailability, deploymentMode.isPlatform])
 
-  const resolvedSteps = useMemo(() => resolveSteps(connectSchema, resolvedState), [resolvedState])
+  const resolvedSteps = useMemo(
+    () => resolveSteps(connectSchema, resolvedState).filter((step) => step.id !== 'install-skills'),
+    [resolvedState]
+  )
 
   const getFieldOptions = useCallback(
     (fieldId: string): FieldOption[] => {

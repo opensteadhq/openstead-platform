@@ -235,7 +235,8 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
   const isHighAvailability = useIsHighAvailability()
   const connectionStringPooler = useConnectionStringPooler(deploymentMode)
 
-  const { projectAddonsDedicatedIpv4Address } = useIsFeatureEnabled([
+  const { projectAuthAll, projectAddonsDedicatedIpv4Address } = useIsFeatureEnabled([
+    'project_auth:all',
     'project_addons:dedicated_ipv4_address',
   ])
 
@@ -285,6 +286,19 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
     isPending: isDataApiConfigPending,
     isError: isDataApiConfigError,
   })
+  if (
+    (state.mode === 'mcp' && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') ||
+    (!projectAuthAll && state.mode === 'server')
+  ) {
+    return (
+      <Admonition
+        className="m-8"
+        type="note"
+        title="This connection method is not configured"
+        description="Use Direct or a client library to connect to the database and Data API. Server authentication and MCP access require additional project services."
+      />
+    )
+  }
   if (steps.length === 0) return null
 
   return (

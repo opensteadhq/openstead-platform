@@ -95,21 +95,21 @@ const frameworkNextJsFilesStep: StepDefinition = {
   id: 'configure-nextjs',
   title: 'Add files',
   description:
-    'Add env variables, create Supabase client helpers, and set up middleware to keep sessions refreshed.',
+    'Add env variables, create compatible client helpers, and set up middleware to keep sessions refreshed.',
   content: '{{framework}}/{{frameworkVariant}}/{{library}}',
 }
 
 const frameworkReactFilesStep: StepDefinition = {
   id: 'configure-react',
   title: 'Add files',
-  description: 'Add env variables, create a Supabase client, and use it in your app to query data.',
+  description: 'Add env variables, create a client, and use it in your app to query data.',
   content: '{{framework}}/{{frameworkVariant}}/{{library}}',
 }
 
 const frameworkShadcnStep: StepDefinition = {
   id: 'shadcn-add',
-  title: 'Add Supabase Library blocks',
-  description: 'Install Supabase Library blocks via the shadcn registry.',
+  title: 'Add UI Library blocks',
+  description: 'Install compatible Library blocks via the shadcn registry.',
   content: 'steps/shadcn/command',
 }
 
@@ -346,7 +346,7 @@ export const connectSchema: ConnectSchema = {
       id: 'frameworkUi',
       type: 'switch',
       label: 'Shadcn',
-      description: 'Install Supabase Library blocks with shadcn.',
+      description: 'Install compatible Library blocks with shadcn.',
       defaultValue: false,
       dependsOn: { framework: ['nextjs', 'react'] },
     },

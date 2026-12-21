@@ -60,10 +60,14 @@ export const client = createClient<paths>({
 })
 
 export function isValidConnString(connString?: string | null) {
-  // If there is no `connectionString` on platform, pg-meta will necessarily fail to connect to the target database.
+  // Openstead resolves the target from the authenticated project reference. Other platform APIs require a connection header.
   // This only applies if IS_PLATFORM is true; otherwise (test/local-dev), pg-meta won't need this parameter
   // and will connect to the locally running DB_URL instead.
-  return IS_PLATFORM ? Boolean(connString) : true
+  return (
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ||
+    !IS_PLATFORM ||
+    Boolean(connString)
+  )
 }
 
 export async function constructHeaders(headersInit?: HeadersInit | undefined) {

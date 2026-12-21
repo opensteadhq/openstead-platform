@@ -2529,3 +2529,175 @@ test('F015 lifecycle preserves data, isolates ownership, serializes operations a
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F016 overview exposes real scoped metadata, connection details, metrics and guarded credentials', async (t) => {
+  const { runtimeSettings, removeProjectRuntime } = await import('../src/project-runtime.ts')
+  if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') {
+    t.skip('Development runtime is not configured')
+    return
+  }
+  const owner = await createAccount('f016-owner'),
+    reader = await createAccount('f016-reader'),
+    outsider = await createAccount('f016-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-overview',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const password = 'F016-Database-Strong-42!'
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'Overview acceptance',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: password,
+    db_sql:
+      "create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text primary key,name text); insert into supabase_migrations.schema_migrations values('20261221','overview_check'); create table public.f016_probe(id integer primary key); insert into public.f016_probe values(1);",
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json()
+  async function get(path: string, token = owner.access_token) {
+    return fetch('http://localhost:8083' + path, { headers: { Authorization: 'Bearer ' + token } })
+  }
+  try {
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') break
+      if (p.status === 'INIT_FAILED') throw Error('Initialization failed')
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    const settings = await (
+      await request('/projects/' + ref + '/settings', owner.access_token)
+    ).json()
+    assert.equal(settings.app_config.protocol, 'http')
+    assert.ok(!JSON.stringify(settings).includes(password))
+    const databases = await (
+      await request('/projects/' + ref + '/databases', owner.access_token)
+    ).json()
+    const dbInfo = databases[0]
+    const postgres = (await import('postgres')).default
+    const db = postgres({
+      host: dbInfo.db_host,
+      port: dbInfo.db_port,
+      database: dbInfo.db_name,
+      username: dbInfo.db_user,
+      password,
+      max: 1,
+    })
+    try {
+      assert.equal((await db`select count(*)::int as count from public.f016_probe`)[0].count, 1)
+    } finally {
+      await db.end()
+    }
+    const keys = await (await get('/v1/projects/' + ref + '/api-keys')).json()
+    assert.ok(keys.find((k: { name: string }) => k.name === 'anon').api_key)
+    assert.equal(keys.find((k: { name: string }) => k.name === 'service_role').api_key, '')
+    assert.equal(
+      (await get('/v1/projects/' + ref + '/api-keys/service_role?reveal=true', reader.access_token))
+        .status,
+      403
+    )
+    assert.equal(
+      (
+        await get(
+          '/v1/projects/' + ref + '/api-keys/service_role?reveal=true',
+          outsider.access_token
+        )
+      ).status,
+      404
+    )
+    assert.ok(
+      (await (await get('/v1/projects/' + ref + '/api-keys/service_role?reveal=true')).json())
+        .api_key
+    )
+    const key = keys.find((k: { name: string }) => k.name === 'anon').api_key
+    const response = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f016_probe', {
+      headers: { apikey: key },
+    })
+    assert.equal(response.status, 200)
+    const metrics = await (
+      await request(
+        '/projects/' + ref + '/analytics/endpoints/usage.api-counts?interval=1hr',
+        owner.access_token
+      )
+    ).json()
+    assert.equal(
+      metrics.result.reduce(
+        (sum: number, r: { total_rest_requests: number }) => sum + r.total_rest_requests,
+        0
+      ),
+      1
+    )
+    assert.equal(
+      (
+        await request(
+          '/projects/' + ref + '/analytics/endpoints/usage.api-counts?interval=1hr',
+          outsider.access_token
+        )
+      ).status,
+      404
+    )
+    const infra = await request('/projects/' + ref + '/infra-monitoring', owner.access_token)
+    assert.equal(infra.status, 200, await infra.clone().text())
+    const snapshot = await infra.json()
+    assert.ok(Number.isFinite(snapshot.series.avg_cpu_usage.totalAverage))
+    assert.ok(snapshot.errors.disk_fs_size)
+    assert.equal(
+      (
+        await request('/pg-meta/' + ref + '/query?key=migrations', outsider.access_token, 'POST', {
+          query: 'ignored',
+        })
+      ).status,
+      404
+    )
+    const migrations = await request(
+      '/pg-meta/' + ref + '/query?key=migrations',
+      owner.access_token,
+      'POST',
+      { query: 'drop table public.f016_probe;' }
+    )
+    assert.deepEqual(await migrations.json(), [{ version: '20261221', name: 'overview_check' }])
+    const legacyDb = postgres({
+      host: dbInfo.db_host,
+      port: dbInfo.db_port,
+      database: dbInfo.db_name,
+      username: dbInfo.db_user,
+      password,
+      max: 1,
+    })
+    try {
+      await legacyDb`alter table supabase_migrations.schema_migrations drop column name`
+    } finally {
+      await legacyDb.end()
+    }
+    const legacyMigrations = await request(
+      '/pg-meta/' + ref + '/query?key=migrations',
+      owner.access_token,
+      'POST',
+      { query: 'ignored' }
+    )
+    assert.deepEqual(await legacyMigrations.json(), [{ version: '20261221', name: null }])
+
+    const retained = await fetch('http://localhost:8083/project/' + ref + '/rest/v1/f016_probe', {
+      headers: { apikey: key },
+    })
+    assert.equal(retained.status, 200)
+    assert.equal(
+      (
+        await request('/pg-meta/' + ref + '/query?key=unconfigured', owner.access_token, 'POST', {
+          query: 'drop table public.f016_probe;',
+        })
+      ).status,
+      503
+    )
+    assert.deepEqual(await (await get('/v1/projects/' + ref + '/branches')).json(), [])
+    const backups = await (await get('/platform/database/' + ref + '/backups')).json()
+    assert.equal(backups.walg_enabled, false)
+    assert.deepEqual(backups.backups, [])
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

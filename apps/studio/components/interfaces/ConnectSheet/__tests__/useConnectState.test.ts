@@ -224,7 +224,7 @@ describe('useConnectState', () => {
     test('should resolve steps from the current state', () => {
       const { result } = renderHook(() => useConnectState())
       const stepIds = () => result.current.resolvedSteps.map((s) => s.id)
-      expect(stepIds()).toEqual(expect.arrayContaining(['install', 'install-skills']))
+      expect(stepIds()).toEqual(expect.arrayContaining(['install']))
 
       act(() => {
         result.current.updateField('frameworkUi', true)

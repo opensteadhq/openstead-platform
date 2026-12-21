@@ -77,7 +77,10 @@ export const generateNodesAndEdges = ({
     type: 'PRIMARY',
     data: {
       id: primary.identifier,
-      region: primaryRegion ?? { name: primary.region },
+      region: primaryRegion ?? {
+        name: primary.region === 'local' ? 'Openstead development runtime' : primary.region,
+        region: primary.region,
+      },
       provider: primary.cloud_provider,
       inserted_at: primary.inserted_at,
       computeSize,
