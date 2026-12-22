@@ -25,6 +25,8 @@ const mutations = new Set([
   'CreateEnumStmt',
   'AlterEnumStmt',
   'CreateFunctionStmt',
+  'intoClause',
+  'LockingClause',
 ])
 const treeSchema = z.object({
   stmts: z.array(
@@ -57,7 +59,7 @@ export const isTableQuery = (name: string) =>
   /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$)/.test(
     name
   )
-export async function planTableQuery(query: string) {
+export async function planTableQuery(query: string, mode: 'table' | 'editor' = 'table') {
   let tree: z.infer<typeof treeSchema>
   try {
     tree = treeSchema.parse(await parse(query))
@@ -80,7 +82,7 @@ export async function planTableQuery(query: string) {
         })
       continue
     }
-    if (kind === 'CreateFunctionStmt') {
+    if (kind === 'CreateFunctionStmt' && mode === 'table') {
       const helper = z
         .object({
           funcname: z.tuple([
@@ -106,7 +108,13 @@ export async function planTableQuery(query: string) {
         throw new HTTPException(400, {
           message: 'Only local role selection is allowed in table operations.',
         })
-    } else if (kind !== 'SelectStmt' && kind !== 'ExplainStmt' && !mutations.has(kind)) {
+    } else if (
+      (mode === 'table' &&
+        kind !== 'SelectStmt' &&
+        kind !== 'ExplainStmt' &&
+        !mutations.has(kind)) ||
+      ['CopyStmt', 'LoadStmt', 'AlterSystemStmt', 'CreatedbStmt', 'DropdbStmt'].includes(kind)
+    ) {
       throw new HTTPException(400, {
         message: 'This statement is unavailable in table operations.',
       })
@@ -114,7 +122,10 @@ export async function planTableQuery(query: string) {
     const start = item.stmt_location ?? 0
     statements.push({
       sql: bytes.subarray(start, item.stmt_len ? start + item.stmt_len : bytes.length).toString(),
-      write: containsWrite(item.stmt),
+      write:
+        containsWrite(item.stmt) ||
+        (mode === 'editor' &&
+          !['SelectStmt', 'ExplainStmt', 'VariableSetStmt', 'VariableShowStmt'].includes(kind)),
     })
   }
   if (statements.length > 250)

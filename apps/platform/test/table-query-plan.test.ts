@@ -89,3 +89,28 @@ test('table definitions permit only the original session-local catalog helper na
     )
   )
 })
+
+test('F024 editor planning supports project SQL while preserving write classification and unsafe statement rejection', async () => {
+  assert.equal(
+    (await planTableQuery('create view public.items_view as select 1 as id', 'editor')).write,
+    true
+  )
+  assert.equal(
+    (
+      await planTableQuery(
+        "create function public.value() returns int language sql as 'select 24'",
+        'editor'
+      )
+    ).write,
+    true
+  )
+  assert.equal((await planTableQuery('show server_version', 'editor')).write, false)
+  assert.equal((await planTableQuery('select 24 into public.copy', 'editor')).write, true)
+  assert.equal(
+    (await planTableQuery('select * from public.items for update', 'editor')).write,
+    true
+  )
+  await assert.rejects(planTableQuery("copy public.items to program 'echo blocked'", 'editor'))
+  await assert.rejects(planTableQuery('create database escaped', 'editor'))
+  await assert.rejects(planTableQuery('set session authorization openstead_admin', 'editor'))
+})

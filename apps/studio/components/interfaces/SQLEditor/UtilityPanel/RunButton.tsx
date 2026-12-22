@@ -43,7 +43,11 @@ export const SqlRunButton = ({
       className={className}
       tooltip={{ content: { side: 'bottom', text: isDisabled ? disabledReason : undefined } }}
     >
-      {hasSelection ? 'Run selected' : 'Run'}
+      {isExecuting && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? 'Cancel'
+        : hasSelection
+          ? 'Run selected'
+          : 'Run'}
     </ButtonTooltip>
   )
 }

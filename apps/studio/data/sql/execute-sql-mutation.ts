@@ -82,6 +82,7 @@ type ReadSqlFragment = SafeSqlFragment & { readonly __sqlIntent?: 'read' }
 type BaseVariables = SqlSource & {
   projectRef?: string
   connectionString?: string | null
+  executionId?: string
   queryKey?: QueryKey
   handleError?: (error: StudioError) => { result: any }
   isRoleImpersonationEnabled?: boolean
@@ -142,6 +143,7 @@ export async function executeSql<T = any>(
     connectionString,
     sql,
     sqlOrigin,
+    executionId,
     queryName,
     isUserFaultSqlState,
     grant,
@@ -167,6 +169,11 @@ export async function executeSql<T = any>(
   }
 
   let headers = new Headers(headersInit)
+  if (
+    executionId ||
+    (sqlOrigin === 'user' && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true')
+  )
+    headers.set('x-openstead-query-id', executionId ?? crypto.randomUUID())
   if (connectionString) headers.set('x-connection-encrypted', connectionString)
 
   let data
@@ -237,7 +244,7 @@ export async function executeSql<T = any>(
         query: {
           key,
           ...(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
-            ? { name: queryName }
+            ? { name: sqlOrigin === 'user' ? 'sql-editor' : queryName }
             : {}),
         },
       },

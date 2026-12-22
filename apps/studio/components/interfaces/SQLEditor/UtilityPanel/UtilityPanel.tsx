@@ -11,6 +11,7 @@ import {
 } from 'ui'
 
 import { ChartConfig } from './ChartConfig'
+import { QueryHistory } from './QueryHistory'
 import { UtilityTabResults } from './UtilityTabResults'
 import { DownloadResultsButton } from '@/components/ui/DownloadResultsButton'
 import { useContentUpsertMutation } from '@/data/content/content-upsert-mutation'
@@ -134,10 +135,15 @@ export const UtilityPanel = ({
           <TabsTrigger className="py-3 text-xs" value="chart">
             <span className="translate-y-px">Chart</span>
           </TabsTrigger>
+          {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && (
+            <TabsTrigger className="py-3 text-xs" value="history">
+              History
+            </TabsTrigger>
+          )}
         </div>
 
         <div className="flex items-center gap-4">
-          {result?.rows !== undefined && !isExecuting && (
+          {activeTab !== 'history' && result?.rows !== undefined && !isExecuting && (
             <Tooltip>
               <TooltipTrigger>
                 <p className="text-xs">
@@ -167,7 +173,7 @@ export const UtilityPanel = ({
             <DownloadResultsButton
               variant="text"
               results={result.rows as any[]}
-              fileName={`Supabase Snippet ${snippet?.name ?? 'Results'}`}
+              fileName={`Openstead Snippet ${snippet?.name ?? 'Results'}`}
               onDownloadAsCSV={() => track('sql_editor_result_download_csv_clicked')}
               onCopyAsMarkdown={() => track('sql_editor_result_copy_markdown_clicked')}
               onCopyAsJSON={() => track('sql_editor_result_copy_json_clicked')}
@@ -177,6 +183,11 @@ export const UtilityPanel = ({
         </div>
       </TabsList>
 
+      {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && (
+        <TabsContent value="history" className="mt-0 grow">
+          <QueryHistory />
+        </TabsContent>
+      )}
       <TabsContent asChild value="results" className="mt-0 grow">
         <UtilityTabResults
           id={id}

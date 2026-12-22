@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { sql } from '../src/database.ts'
 
 const api = 'http://localhost:8083/platform'
@@ -4090,5 +4090,237 @@ test('F023 table broker enforces role, project, transaction and RLS boundaries a
   } finally {
     await removeProjectRuntime(ref)
     await sql`update openstead.projects set status='REMOVED',runtime_secrets=null where ref=${ref}`
+  }
+})
+
+test('F024 SQL execution, cancellation, history, snippets and folders enforce account and project boundaries', async () => {
+  const { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f024-owner'),
+    reader = await createAccount('f024-reader'),
+    outsider = await createAccount('f024-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-sql-editor',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const createdProject = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F024 SQL',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F024-Database-42!',
+  })
+  assert.equal(createdProject.status, 201, await createdProject.clone().text())
+  const { ref } = await createdProject.json()
+  async function editor(
+    query: string,
+    token = owner.access_token,
+    id = randomUUID(),
+    name = 'sql-editor'
+  ) {
+    return fetch(api + '/pg-meta/' + ref + '/query?name=' + name, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': id,
+      },
+      body: JSON.stringify({ query }),
+    })
+  }
+  async function rows(query: string, token = owner.access_token) {
+    const r = await editor(query, token)
+    assert.equal(r.status, 200, await r.clone().text())
+    return r.json()
+  }
+  try {
+    let healthy = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        healthy = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(healthy, 'SQL test project becomes healthy')
+    assert.equal((await editor('select 1', outsider.access_token)).status, 404)
+    assert.equal((await editor('create table blocked(id int)', reader.access_token)).status, 403)
+    await rows(
+      "begin; create table f024_items(id int primary key,label text); insert into f024_items values(1,'saved'); commit;"
+    )
+    await rows('create view f024_view as select * from f024_items')
+    await rows('select 24 as value into public.f024_copy')
+    assert.deepEqual(await rows('select * from f024_copy', reader.access_token), [{ value: 24 }])
+    assert.equal(
+      (await editor('select 24 into public.blocked_copy', reader.access_token)).status,
+      403
+    )
+    assert.deepEqual(await rows('select * from f024_view', reader.access_token), [
+      { id: 1, label: 'saved' },
+    ])
+    await rows("create function public.f024_value() returns int language sql as 'select 24'")
+    assert.deepEqual(await rows('select f024_value() as value'), [{ value: 24 }])
+    assert.equal(
+      (
+        await editor(
+          "insert into f024_items values(2,'rollback'); select missing_column from f024_items"
+        )
+      ).status,
+      400
+    )
+    assert.deepEqual(await rows('select count(*)::int as count from f024_items'), [{ count: 1 }])
+    assert.equal((await editor('set session authorization openstead_admin;select 1')).status, 400)
+    assert.equal((await editor("copy f024_items to program 'echo blocked'")).status, 400)
+    assert.equal((await editor('select generate_series(1,10001)')).status, 413)
+    assert.ok((await rows('explain (format json) select * from f024_items'))[0]['QUERY PLAN'])
+    const runningId = randomUUID(),
+      running = editor('select pg_sleep(10)', owner.access_token, runningId)
+    await new Promise((r) => setTimeout(r, 500))
+    assert.equal(
+      (await editor('select 1', reader.access_token, runningId, 'cancel-editor-query')).status,
+      404
+    )
+    assert.equal(
+      (await editor('select 1', owner.access_token, runningId, 'cancel-editor-query')).status,
+      200
+    )
+    const cancelled = await running
+    assert.equal(cancelled.status, 400)
+    assert.equal((await cancelled.json()).code, '57014')
+    const historyResponse = await request('/projects/' + ref + '/sql/history', owner.access_token)
+    assert.equal(historyResponse.status, 200, await historyResponse.clone().text())
+    const history = await historyResponse.json()
+    assert.ok(history.some((r: { status: string }) => r.status === 'cancelled'))
+    assert.equal(
+      (await (await request('/projects/' + ref + '/sql/history', reader.access_token)).json()).some(
+        (r: { query: string }) => r.query.includes('pg_sleep')
+      ),
+      false
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/content?type=report', owner.access_token)).status,
+      503
+    )
+    const folder = await (
+      await request('/projects/' + ref + '/content/folders', owner.access_token, 'POST', {
+        name: 'Folder',
+      })
+    ).json()
+    assert.ok(folder.id)
+    const id = randomUUID(),
+      payload = {
+        id,
+        name: 'Private SQL',
+        type: 'sql',
+        visibility: 'user',
+        folder_id: folder.id,
+        content: { sql: 'select 24 as value;', schema_version: '1.0', content_id: randomUUID() },
+      }
+    const save = await request('/projects/' + ref + '/content', owner.access_token, 'PUT', payload)
+    assert.equal(save.status, 200, await save.clone().text())
+    assert.equal((await save.json()).owner_id, folder.owner_id)
+    assert.equal(
+      (await request('/projects/' + ref + '/content/item/' + id, reader.access_token)).status,
+      404
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/content/item/' + id, outsider.access_token)).status,
+      404
+    )
+    const folderRows = await (
+      await request('/projects/' + ref + '/content/folders/' + folder.id, owner.access_token)
+    ).json()
+    assert.equal(folderRows.data.contents[0].id, id)
+    assert.equal(
+      'content' in folderRows.data.contents[0],
+      false,
+      'Folder listings must contain metadata only so SQL is loaded through the branded content boundary'
+    )
+    const renamed = await request('/projects/' + ref + '/content', owner.access_token, 'PUT', {
+      ...payload,
+      name: 'Renamed query',
+      status: 'saved',
+      inserted_at: new Date().toISOString(),
+    })
+    assert.equal(renamed.status, 200, await renamed.clone().text())
+    assert.equal(
+      (
+        await request('/projects/' + ref + '/content', owner.access_token, 'PUT', {
+          ...payload,
+          visibility: 'project',
+          favorite: true,
+        })
+      ).status,
+      200
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/content/item/' + id, reader.access_token)).status,
+      200
+    )
+    assert.equal(
+      (await request('/projects/' + ref + '/content', reader.access_token, 'PUT', payload)).status,
+      404
+    )
+    assert.deepEqual(
+      await (
+        await request('/projects/' + ref + '/content?ids=' + id, reader.access_token, 'DELETE')
+      ).json(),
+      []
+    )
+    const count = await (
+      await request('/projects/' + ref + '/content/count', owner.access_token)
+    ).json()
+    assert.equal(count.shared, 1)
+    assert.equal(count.favorites, 1)
+    assert.equal(
+      (
+        await request(
+          '/projects/' + ref + '/content/folders/' + folder.id,
+          owner.access_token,
+          'PATCH',
+          { name: 'Renamed', parentId: folder.id }
+        )
+      ).status,
+      400
+    )
+    assert.equal(
+      (
+        await request(
+          '/projects/' + ref + '/content/folders/' + folder.id,
+          owner.access_token,
+          'PATCH',
+          { name: 'Renamed' }
+        )
+      ).status,
+      200
+    )
+    await request(
+      '/projects/' + ref + '/content/folders?ids=' + folder.id,
+      owner.access_token,
+      'DELETE'
+    )
+    assert.equal(
+      (await (await request('/projects/' + ref + '/content/item/' + id, owner.access_token)).json())
+        .folder_id,
+      null
+    )
+    assert.equal(
+      (
+        await (
+          await request('/projects/' + ref + '/content?ids=' + id, owner.access_token, 'DELETE')
+        ).json()
+      )[0].id,
+      id
+    )
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request('/projects/' + ref + '/content', owner.access_token)).status, 403)
+    assert.equal((await editor('select 1')).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
   }
 })

@@ -342,6 +342,7 @@ export const SQLEditorNav = ({ sort = 'inserted_at' }: SQLEditorNavProps) => {
     onSuccess: (_, vars) => {
       toast.success('Successfully deleted folder')
       const { ids } = vars
+      setExpandedFolderIds((current) => current.filter((folderId) => !ids.includes(folderId)))
       snapV2.removeFolder(ids[0])
       setSelectedFolderToDelete(undefined)
     },
@@ -545,6 +546,10 @@ export const SQLEditorNav = ({ sort = 'inserted_at' }: SQLEditorNavProps) => {
                 />
               ) : (
                 <TreeView
+                  key={projectSnippetsTreeState
+                    .map((node) => node.id)
+                    .sort()
+                    .join(':')}
                   data={projectSnippetsTreeState}
                   aria-label="project-level-snippets"
                   nodeRenderer={({ element, ...props }) => {
@@ -626,6 +631,10 @@ export const SQLEditorNav = ({ sort = 'inserted_at' }: SQLEditorNavProps) => {
                 />
               ) : (
                 <TreeView
+                  key={favoritesTreeState
+                    .map((node) => node.id)
+                    .sort()
+                    .join(':')}
                   data={favoritesTreeState}
                   aria-label="favorite-snippets"
                   nodeRenderer={({ element, ...props }) => {
@@ -700,8 +709,14 @@ export const SQLEditorNav = ({ sort = 'inserted_at' }: SQLEditorNavProps) => {
               multiSelect
               togglableSelect
               clickAction="EXCLUSIVE_SELECT"
+              key={privateSnippetsTreeState
+                .map((node) => node.id)
+                .sort()
+                .join(':')}
               data={privateSnippetsTreeState}
-              selectedIds={selectedSnippets.map((x) => x.id)}
+              selectedIds={selectedSnippets
+                .filter((x) => privateSnippetsTreeNodeIds.has(x.id))
+                .map((x) => x.id)}
               aria-label="private-snippets"
               onExpand={(props) => {
                 const folderId = props.element.id.toString()
@@ -712,7 +727,9 @@ export const SQLEditorNav = ({ sort = 'inserted_at' }: SQLEditorNavProps) => {
                   setExpandedFolderIds(expandedFolderIds.filter((x) => x !== folderId))
                 }
               }}
-              expandedIds={expandedFolderIds}
+              expandedIds={expandedFolderIds.filter((folderId) =>
+                privateSnippetsTreeNodeIds.has(folderId)
+              )}
               nodeRenderer={({ element, ...props }) => {
                 const isOpened = Object.values(tabs.tabsMap).some(
                   (tab) => tab.metadata?.sqlId === element.metadata?.id

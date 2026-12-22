@@ -373,7 +373,11 @@ export const UtilityActions = ({
           {isManualSaveEnabled && <SqlSaveButton id={id} className="rounded-r-none" />}
           <SqlRunButton
             hasSelection={hasSelection}
-            isDisabled={isDisabled || isExecuting || isLogsRunBlocked}
+            isDisabled={
+              isDisabled ||
+              (isExecuting && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true') ||
+              isLogsRunBlocked
+            }
             isExecuting={isExecuting}
             disabledReason={
               isLogsRunBlocked

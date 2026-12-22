@@ -1,3 +1,4 @@
+import { registerEditorJob, cancelEditorJob } from './sql-editor-jobs.ts'
 import { isTableQuery, planTableQuery } from './table-query-plan.ts'
 import { sql } from './database.ts'
 import postgres from 'postgres'
@@ -17,6 +18,12 @@ const writeKeys = new Set([
 export async function executeSettingsQuery(c: Context<Env>) {
   const key = c.req.query('key') ?? ''
   const name = c.req.query('name') ?? key
+  const editorQuery = name === 'sql-editor'
+  const cancellation = name === 'cancel-editor-query'
+  const executionId =
+    editorQuery || cancellation
+      ? z.string().uuid().parse(c.req.header('x-openstead-query-id'))
+      : undefined
   const tableQuery = isTableQuery(name) || key.includes('-infinite_tables')
   const body = z
     .object({
@@ -29,17 +36,39 @@ export async function executeSettingsQuery(c: Context<Env>) {
     key === '' &&
     body.query.trim().replace(/;$/, '').toLowerCase() ===
       'alter role authenticator reset pgrst.db_schemas'
-  if (!readKey.test(key) && !writeKeys.has(key) && !reset && !tableQuery)
+  if (
+    !readKey.test(key) &&
+    !writeKeys.has(key) &&
+    !reset &&
+    !tableQuery &&
+    !editorQuery &&
+    !cancellation
+  )
     throw new HTTPException(503, {
       message: 'This database management query is not configured yet.',
     })
-  const plan = tableQuery ? await planTableQuery(body.query) : null
+  const plan =
+    tableQuery || editorQuery
+      ? await planTableQuery(body.query, editorQuery ? 'editor' : 'table')
+      : null
   const write = writeKeys.has(key) || reset || plan?.write === true
-  const p = await projectAccess(c.get('account').id, c.req.param('ref')!, write && !tableQuery)
-  if (tableQuery && write && !['owner', 'administrator', 'developer'].includes(p.role))
+  const p = await projectAccess(
+    c.get('account').id,
+    c.req.param('ref')!,
+    write && !tableQuery && !editorQuery && !cancellation
+  )
+  if (
+    (tableQuery || editorQuery) &&
+    write &&
+    !['owner', 'administrator', 'developer'].includes(p.role)
+  )
     throw new HTTPException(403, { message: 'Your role cannot change database objects or rows.' })
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (cancellation) {
+    await cancelEditorJob(executionId!, c.get('account').id, p.ref)
+    return c.json([{ cancelled: true }])
+  }
   if (p.status !== 'ACTIVE_HEALTHY' || !p.runtime_secrets || !p.db_port)
     throw new HTTPException(409, {
       message: 'Resume the project before changing database settings.',
@@ -83,11 +112,31 @@ export async function executeSettingsQuery(c: Context<Env>) {
     },
     connect_timeout: 3,
     connection: {
-      statement_timeout: 5000,
+      application_name: editorQuery ? 'openstead/sql-editor' : 'openstead/table-editor',
+      statement_timeout: editorQuery ? 30000 : 5000,
       lock_timeout: 3000,
       default_transaction_read_only: !write,
     },
   })
+  let activeOperation: { cancel: () => Promise<void> } | undefined
+  let cancelled = false
+  const started = Date.now()
+  let status = 'error'
+  const unregister = editorQuery
+    ? registerEditorJob(executionId!, {
+        user: c.get('account').id,
+        ref: p.ref,
+        cancel: async () => {
+          cancelled = true
+          await activeOperation?.cancel()
+        },
+      })
+    : () => {}
+  const abort = () => {
+    cancelled = true
+    void activeOperation?.cancel().catch(() => {})
+  }
+  c.req.raw.signal.addEventListener('abort', abort, { once: true })
   try {
     if (reset) {
       await db`alter role authenticator reset pgrst.db_schemas`
@@ -100,23 +149,35 @@ export async function executeSettingsQuery(c: Context<Env>) {
       // Extended protocol enforces one statement for read-only members. Config writes run as the restricted project owner.
       if (plan) {
         let rows: unknown[] = []
-        const deadline = Date.now() + 15000
+        const deadline = Date.now() + (editorQuery ? 30000 : 15000)
         for (const statement of plan.statements) {
+          if (cancelled) throw new HTTPException(409, { message: 'Query cancelled.' })
           if (Date.now() > deadline)
             throw new HTTPException(408, {
               message: 'This table operation took too long. Use a smaller batch and retry.',
             })
           const operation = tx.unsafe(statement.sql, [], { prepare: true })
+          activeOperation = operation
           const timer = setTimeout(
             () => {
               void operation.cancel().catch(() => {})
             },
-            Math.min(5000, Math.max(1, deadline - Date.now()))
+            Math.min(editorQuery ? 30000 : 5000, Math.max(1, deadline - Date.now()))
           )
           try {
-            rows = await operation
+            if (editorQuery) {
+              rows = []
+              for await (const batch of operation.cursor(100)) {
+                rows.push(...batch)
+                if (rows.length > 10000)
+                  throw new HTTPException(413, {
+                    message: 'Query returned too many rows. Add a LIMIT of 10000 or less.',
+                  })
+              }
+            } else rows = await operation
           } finally {
             clearTimeout(timer)
+            activeOperation = undefined
           }
         }
         return rows
@@ -132,10 +193,11 @@ export async function executeSettingsQuery(c: Context<Env>) {
       }
     })
     if (write) await db`notify pgrst,'reload schema'`
+    status = 'success'
     return c.json(result)
   } catch (error) {
     if (error instanceof HTTPException) throw error
-    if (tableQuery && error instanceof postgres.PostgresError)
+    if ((tableQuery || editorQuery) && error instanceof postgres.PostgresError)
       return c.json({ message: error.message, code: error.code }, 400)
     throw new HTTPException(400, {
       message: write
@@ -143,6 +205,12 @@ export async function executeSettingsQuery(c: Context<Env>) {
         : 'Database settings could not be read. Retry after checking the project schema.',
     })
   } finally {
+    unregister()
+    c.req.raw.signal.removeEventListener('abort', abort)
     await db.end()
+    if (editorQuery) {
+      await sql`insert into openstead.sql_history(project_ref,user_id,query,status,duration_ms) values(${p.ref},${c.get('account').id},${body.query},${cancelled ? 'cancelled' : status},${Date.now() - started})`
+      await sql`delete from openstead.sql_history where project_ref=${p.ref} and user_id=${c.get('account').id} and id not in (select id from openstead.sql_history where project_ref=${p.ref} and user_id=${c.get('account').id} order by inserted_at desc limit 100)`
+    }
   }
 }

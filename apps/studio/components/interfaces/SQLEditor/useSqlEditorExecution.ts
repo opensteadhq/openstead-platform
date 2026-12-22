@@ -1,4 +1,4 @@
-import { type SafeSqlFragment } from '@supabase/pg-meta'
+import { safeSql, type SafeSqlFragment } from '@supabase/pg-meta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { IS_PLATFORM, useParams } from 'common'
 import { useCallback, useRef, useState } from 'react'
@@ -19,7 +19,8 @@ import { databaseEventTriggersQueryOptions } from '@/data/database-event-trigger
 import { isValidConnString, unguarded } from '@/data/fetchers'
 import { lintKeys } from '@/data/lint/keys'
 import { useReadReplicasQuery } from '@/data/read-replicas/replicas-query'
-import { useExecuteSqlMutation } from '@/data/sql/execute-sql-mutation'
+import { executeSql, useExecuteSqlMutation } from '@/data/sql/execute-sql-mutation'
+import { sqlHistoryKeys } from '@/data/sql/sql-history-query'
 import { useOrgAiOptInLevel } from '@/hooks/misc/useOrgOptedIntoAi'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { useGrant } from '@/lib/grants'
@@ -80,8 +81,11 @@ export function useSqlEditorExecution({
   // back the user may have moved the selection, and Postgres reports `LINE` relative to what ran.
   const runStartLineRef = useRef(1)
 
+  const runningQueryId = useRef<string | undefined>(undefined)
   const { mutate: execute, isPending: isExecuting } = useExecuteSqlMutation({
     onSuccess(data, vars) {
+      runningQueryId.current = undefined
+      queryClient.invalidateQueries({ queryKey: sqlHistoryKeys.list(vars.projectRef) })
       const rowCount = Array.isArray(data.result) ? data.result.length : 0
       track(
         'sql_editor_query_completed',
@@ -102,6 +106,8 @@ export function useSqlEditorExecution({
       refocusEditorAfterRunIfNeeded()
     },
     onError(error, vars) {
+      runningQueryId.current = undefined
+      queryClient.invalidateQueries({ queryKey: sqlHistoryKeys.list(vars.projectRef) })
       track(
         'sql_editor_query_completed',
         { source: 'database', result: 'error', ...getQueryErrorTelemetry(error) },
@@ -119,6 +125,27 @@ export function useSqlEditorExecution({
 
   const executeQuery = useCallback(
     async (sql: SafeSqlFragment, force: boolean = false) => {
+      if (
+        isExecuting &&
+        runningQueryId.current &&
+        project &&
+        readGrant.grant &&
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ) {
+        try {
+          await executeSql({
+            projectRef: project.ref,
+            sql: safeSql`select 1`,
+            sqlOrigin: 'studio',
+            queryName: 'cancel-editor-query',
+            executionId: runningQueryId.current,
+            grant: readGrant.grant,
+          })
+        } catch {
+          toast.error('Unable to cancel query. It may have already finished.')
+        }
+        return
+      }
       if (isDiffOpen) {
         clearPendingRunRefocus()
         return
@@ -139,6 +166,7 @@ export function useSqlEditorExecution({
       // use the latest state for the title-generation check
       const snippet = getSqlEditorV2StateSnapshot().snippets[id]
       if (
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
         shouldAutoGenerateTitle({
           aiOptInLevel,
           snippetName: snippet?.snippet.name,
@@ -163,7 +191,9 @@ export function useSqlEditorExecution({
 
       runStartLineRef.current = hasSelection ? (editor.getSelectionStartLine() ?? 1) : 1
 
+      runningQueryId.current = crypto.randomUUID()
       execute({
+        executionId: runningQueryId.current,
         ...buildExecuteParams({
           sql,
           limit,
@@ -181,6 +211,7 @@ export function useSqlEditorExecution({
     },
     [
       editor,
+      readGrant.grant,
       clearPendingRunRefocus,
       isDiffOpen,
       id,

@@ -17,6 +17,8 @@ permissionRoutes.get('/v2', async (c) => {
     'project_admin_read',
     'database_config_read',
     'database_read',
+    'project_snippets_read',
+    'project_snippets_write',
     'api_gateway_keys_read',
     'data_api_config_read',
     'infra_read_replicas_read',

@@ -1,3 +1,4 @@
+import { sqlContent } from './sql-content.ts'
 import { projectHa } from './project-ha.ts'
 import { projectReplicas } from './project-replicas.ts'
 import { projectDisk } from './project-disk.ts'
@@ -36,7 +37,11 @@ import { sql } from './database.ts'
 export const app = new Hono<Env>()
 app.use('*', (c, next) =>
   bodyLimit({
-    maxSize: c.req.path.startsWith('/platform/pg-meta/') ? 2 * 1024 * 1024 : 64 * 1024,
+    maxSize:
+      c.req.path.startsWith('/platform/pg-meta/') ||
+      c.req.path.match(/^\/platform\/projects\/[^/]+\/content/)
+        ? 2 * 1024 * 1024
+        : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
   })(c, next)
 )
@@ -48,6 +53,7 @@ const dashboardCors = cors({
     'Version',
     'X-Request-Id',
     'X-Client-Info',
+    'x-openstead-query-id',
     'X-Pg-Application-Name',
     'X-Connection-Encrypted',
     'X-Supabase-Client-Platform',
@@ -138,6 +144,7 @@ app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', oauthApps)
 app.route('/platform/organizations', oauthSecrets)
 app.route('/platform/organizations', organizations)
+app.route('/platform/projects', sqlContent)
 app.route('/platform/projects', projects)
 app.get('/platform/projects-resource-warnings', authenticate, (c) => c.json([]))
 app.get('/platform/notifications', authenticate, (c) => c.json([]))

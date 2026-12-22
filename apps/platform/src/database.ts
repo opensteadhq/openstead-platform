@@ -1,3 +1,4 @@
+import { migrateSqlEditor } from './sql-editor-schema.ts'
 import { migrateProjects } from './project-schema.ts'
 import { migrateWebhooks } from './webhook-schema.ts'
 import postgres from 'postgres'
@@ -118,5 +119,6 @@ export async function migrate() {
     await migrateOAuth(tx)
     await migrateWebhooks(tx)
     await migrateProjects(tx)
+    await migrateSqlEditor(tx)
   })
 }
