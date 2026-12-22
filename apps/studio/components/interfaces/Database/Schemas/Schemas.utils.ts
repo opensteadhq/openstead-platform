@@ -13,6 +13,18 @@ import { tryParseJson } from '@/lib/helpers'
 const NODE_SEP = 25
 const RANK_SEP = 50
 
+function relationshipKey(rel: PGTable['relationships'][number]) {
+  return JSON.stringify([
+    rel.id,
+    rel.source_schema,
+    rel.source_table_name,
+    rel.source_column_name,
+    rel.target_table_schema,
+    rel.target_table_name,
+    rel.target_column_name,
+  ])
+}
+
 export async function getGraphDataFromTables(
   ref?: string,
   schema?: PGSchema,
@@ -62,7 +74,7 @@ export async function getGraphDataFromTables(
   const currentSchema = tables[0].schema
   const uniqueRelationships = uniqBy(
     tables.flatMap((t) => t.relationships),
-    'id'
+    relationshipKey
   )
 
   // Precompute name → { tableId, columnsByName } lookup so each relationship
@@ -118,7 +130,7 @@ export async function getGraphDataFromTables(
 
       if (source) {
         edges.push({
-          id: String(rel.id),
+          id: relationshipKey(rel),
           source,
           sourceHandle,
           target: targetId,
@@ -144,7 +156,7 @@ export async function getGraphDataFromTables(
     // We do not support [external->this] flow currently.
     if (source && target) {
       edges.push({
-        id: String(rel.id),
+        id: relationshipKey(rel),
         source,
         sourceHandle,
         target,

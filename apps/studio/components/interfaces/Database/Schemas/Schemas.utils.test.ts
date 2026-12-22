@@ -1,6 +1,12 @@
+import type { PGTable, PGTableRelationship } from '@supabase/pg-meta'
 import { describe, expect, test } from 'vitest'
 
-import { getEnumsAsMarkdown, getPoliciesAsMarkdown, getSchemaAsMarkdown } from './Schemas.utils'
+import {
+  getGraphDataFromTables,
+  getEnumsAsMarkdown,
+  getPoliciesAsMarkdown,
+  getSchemaAsMarkdown,
+} from './Schemas.utils'
 
 describe('Schemas.utils', () => {
   // getSchemaAsMarkdown composes getTableDefinitionAsMarkdown per table, so this covers both
@@ -189,5 +195,87 @@ An excellent description
     ]
     const result = getPoliciesAsMarkdown('public', policies)
     expect(result).toBe('')
+  })
+})
+
+describe('schema graph relationships', () => {
+  const relationship = (sourceColumn: string, targetColumn: string): PGTableRelationship => ({
+    id: 50,
+    constraint_name: 'composite_fk',
+    source_schema: 'public',
+    source_table_name: 'child',
+    source_column_name: sourceColumn,
+    target_table_schema: 'public',
+    target_table_name: 'parent',
+    target_column_name: targetColumn,
+  })
+  const table = (
+    id: number,
+    name: string,
+    names: string[],
+    relationships: PGTableRelationship[],
+    schema = 'public'
+  ): PGTable => ({
+    id,
+    name,
+    schema,
+    rls_enabled: false,
+    rls_forced: false,
+    replica_identity: 'DEFAULT',
+    bytes: 0,
+    size: '0 bytes',
+    live_rows_estimate: 0,
+    dead_rows_estimate: 0,
+    comment: null,
+    primary_keys: [],
+    relationships,
+    columns: names.map((name, index) => ({
+      id: `${id}.${index + 1}`,
+      table_id: id,
+      schema,
+      table: name,
+      name,
+      ordinal_position: index + 1,
+      data_type: 'integer',
+      format: 'int4',
+      is_identity: false,
+      identity_generation: null,
+      is_generated: false,
+      is_nullable: true,
+      is_updatable: true,
+      is_unique: false,
+      check: null,
+      default_value: null,
+      enums: [],
+      comment: null,
+    })),
+  })
+  test('preserves each composite-key column pair and deduplicates repeated catalog entries', async () => {
+    const relations = [relationship('a', 'a'), relationship('b', 'b')]
+    const graph = await getGraphDataFromTables('f025', undefined, [
+      table(1, 'child', ['a', 'b'], relations),
+      table(2, 'parent', ['a', 'b'], relations),
+    ])
+    expect(graph.edges).toHaveLength(2)
+    expect(new Set(graph.edges.map((e) => e.id)).size).toBe(2)
+    expect(graph.edges.map((e) => [e.sourceHandle, e.targetHandle])).toEqual([
+      ['1.1', '2.1'],
+      ['1.2', '2.2'],
+    ])
+  })
+  test('retains self relationships and external schema placeholders', async () => {
+    const self = { ...relationship('a', 'b'), target_table_name: 'child' }
+    const external = {
+      ...relationship('b', 'id'),
+      id: 51,
+      target_table_schema: 'publishing',
+      target_table_name: 'publishers',
+    }
+    const graph = await getGraphDataFromTables('f025', undefined, [
+      table(1, 'child', ['a', 'b'], [self, external]),
+    ])
+    expect(graph.edges).toHaveLength(2)
+    expect(graph.edges[0].source).toBe(graph.edges[0].target)
+    expect(graph.nodes.find((n) => n.data.isForeign)?.data.schema).toBe('publishing')
   })
 })

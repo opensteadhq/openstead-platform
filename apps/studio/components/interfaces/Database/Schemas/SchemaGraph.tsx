@@ -149,19 +149,29 @@ export const SchemaGraph = () => {
   const tables = useMemo(() => tablesData?.pages.flat() ?? [], [tablesData])
   const hasNoTables = isSuccessTables && isSuccessSchemas && tables.length === 0 && !hasNextPage
 
-  const { data: enumeratedTypes = [], isPending: isLoadingEnumeratedTypes } =
-    useEnumeratedTypesQuery({
-      projectRef: project?.ref,
-      connectionString: project?.connectionString,
-    })
+  const {
+    data: enumeratedTypes = [],
+    isPending: isLoadingEnumeratedTypes,
+    isError: isErrorEnums,
+    error: errorEnums,
+  } = useEnumeratedTypesQuery({
+    projectRef: project?.ref,
+    connectionString: project?.connectionString,
+  })
 
-  const { data: policies = [], isPending: isLoadingPolicies } = useDatabasePoliciesQuery({
+  const {
+    data: policies = [],
+    isPending: isLoadingPolicies,
+    isError: isErrorPolicies,
+    error: errorPolicies,
+  } = useDatabasePoliciesQuery({
     projectRef: project?.ref,
     connectionString: project?.connectionString,
     schemas: [selectedSchema],
   })
 
   const isMarkdownDataLoading = isLoadingEnumeratedTypes || isLoadingPolicies
+  const isMarkdownUnavailable = isMarkdownDataLoading || isErrorEnums || isErrorPolicies
 
   const schema = (schemas ?? []).find((s) => s.name === selectedSchema)
   const [, setStoredPositions] = useLocalStorage(
@@ -252,7 +262,7 @@ export const SchemaGraph = () => {
   }
 
   const copyAsMarkdown = () => {
-    if (isMarkdownDataLoading) return
+    if (isMarkdownUnavailable) return
 
     const tableNodes = reactFlowInstance
       .getNodes()
@@ -304,7 +314,7 @@ export const SchemaGraph = () => {
 
   useShortcut(SHORTCUT_IDS.SCHEMA_VISUALIZER_COPY_SQL, copyAsSQL, { enabled: shortcutsEnabled })
   useShortcut(SHORTCUT_IDS.SCHEMA_VISUALIZER_COPY_MARKDOWN, copyAsMarkdown, {
-    enabled: shortcutsEnabled && !isMarkdownDataLoading,
+    enabled: shortcutsEnabled && !isMarkdownUnavailable,
   })
   useShortcut(SHORTCUT_IDS.SCHEMA_VISUALIZER_DOWNLOAD_PNG, () => downloadImage('png'), {
     enabled: shortcutsEnabled,
@@ -320,9 +330,12 @@ export const SchemaGraph = () => {
   const layoutSchemaRef = useRef<string | null>(null)
   const pendingFocusTableIdRef = useRef<string | null>(null)
   useEffect(() => {
+    let active = true
     if (isSuccessTables && isSuccessSchemas && tables.length > 0) {
       const schema = schemas.find((s) => s.name === selectedSchema) as PGSchema
+      if (!schema) return
       getGraphDataFromTables(ref as string, schema, tables).then(({ nodes, edges }) => {
+        if (!active) return
         reactFlowInstance.setNodes(nodes)
         reactFlowInstance.setEdges(edges)
         // Prevent resetting a view after first load to avoid layout changes after editing a column
@@ -345,6 +358,9 @@ export const SchemaGraph = () => {
           )
         }
       })
+    }
+    return () => {
+      active = false
     }
   }, [isSuccessTables, isSuccessSchemas, tables, reactFlowInstance, ref, schemas, selectedSchema])
 
@@ -479,7 +495,7 @@ export const SchemaGraph = () => {
                       <DropdownMenuItem
                         data-attr="schema-visualizer-copy-markdown"
                         className="flex items-center space-x-2 whitespace-nowrap"
-                        disabled={isMarkdownDataLoading}
+                        disabled={isMarkdownUnavailable}
                         onClick={(e) => {
                           e.stopPropagation()
                           copyAsMarkdown()
@@ -552,6 +568,13 @@ export const SchemaGraph = () => {
           </>
         )}
       </div>
+      {(isErrorEnums || isErrorPolicies) && (
+        <AlertError
+          subject="Failed to retrieve schema export metadata"
+          error={errorEnums ?? errorPolicies}
+          projectRef={ref}
+        />
+      )}
       {isLoadingTables && (
         <div className="w-full h-full flex items-center justify-center gap-x-2">
           <Loader2Icon className="animate-spin text-foreground-light" size={16} />
@@ -573,7 +596,7 @@ export const SchemaGraph = () => {
                 title="No tables in schema"
                 description={
                   isSchemaLocked
-                    ? `The “${selectedSchema}” schema is managed by Supabase and is read-only through
+                    ? `The “${selectedSchema}” schema is managed by Openstead and is read-only through
                     the dashboard.`
                     : !canUpdateTables
                       ? 'You need additional permissions to create tables'

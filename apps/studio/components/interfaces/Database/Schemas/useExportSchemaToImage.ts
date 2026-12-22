@@ -44,14 +44,14 @@ export const useExportSchemaToImage = () => {
         if (format === 'svg') {
           const data = await toSvg(element, options)
           const a = document.createElement('a')
-          a.setAttribute('download', `supabase-schema-${projectRef}.svg`)
+          a.setAttribute('download', `openstead-schema-${projectRef}.svg`)
           a.setAttribute('href', data)
           a.click()
           toast.success('Successfully downloaded as SVG')
         } else if (format === 'png') {
           const data = await toPng(element, options)
           const a = document.createElement('a')
-          a.setAttribute('download', `supabase-schema-${projectRef}.png`)
+          a.setAttribute('download', `openstead-schema-${projectRef}.png`)
           a.setAttribute('href', data)
           a.click()
           toast.success('Successfully downloaded as PNG')

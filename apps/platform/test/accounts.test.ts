@@ -4324,3 +4324,81 @@ test('F024 SQL execution, cancellation, history, snippets and folders enforce ac
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F025 schema introspection exposes relationships and policies only within the authorized project', async () => {
+  const { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f025-owner'),
+    reader = await createAccount('f025-reader'),
+    outsider = await createAccount('f025-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-schema-graph',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F025 Schemas',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F025-Database-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  async function query(query: string, name: string, token = owner.access_token) {
+    return fetch(api + '/pg-meta/' + ref + '/query?name=' + name, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': randomUUID(),
+      },
+      body: JSON.stringify({ query }),
+    })
+  }
+  try {
+    let healthy = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        healthy = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(healthy)
+    const create = await query(
+      'create schema publishing;create schema empty_graph;create table publishing.parent(a int,b int,primary key(a,b));create table public.child(id int primary key,a int,b int,parent_id int references public.child(id),foreign key(a,b) references publishing.parent(a,b));alter table public.child enable row level security;create policy graph_read on public.child for select to anon using(true);',
+      'sql-editor'
+    )
+    assert.equal(create.status, 200, await create.clone().text())
+    const introspection = await query(
+      "select conname,cardinality(conkey) as columns from pg_constraint where contype='f' and conrelid='public.child'::regclass order by columns",
+      'tables-infinite',
+      reader.access_token
+    )
+    assert.equal(introspection.status, 200)
+    assert.deepEqual(
+      (await introspection.json()).map((r: { columns: number }) => r.columns),
+      [1, 2]
+    )
+    const policySql =
+      "select policyname from pg_policies where schemaname='public' and tablename='child'"
+    const policies = await query(policySql, 'policies', reader.access_token)
+    assert.equal(policies.status, 200)
+    assert.deepEqual(await policies.json(), [{ policyname: 'graph_read' }])
+    assert.equal((await query(policySql, 'policies', outsider.access_token)).status, 404)
+    assert.equal(
+      (await query('drop table public.child', 'policies', reader.access_token)).status,
+      403
+    )
+    assert.equal((await query('select 1', 'policies', reader.access_token)).status, 200)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await query(policySql, 'policies')).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})
