@@ -24,6 +24,7 @@ const mutations = new Set([
   'CompositeTypeStmt',
   'CreateEnumStmt',
   'AlterEnumStmt',
+  'CreateFunctionStmt',
 ])
 const treeSchema = z.object({
   stmts: z.array(
@@ -79,6 +80,20 @@ export async function planTableQuery(query: string) {
         })
       continue
     }
+    if (kind === 'CreateFunctionStmt') {
+      const helper = z
+        .object({
+          funcname: z.tuple([
+            z.object({ String: z.object({ sval: z.literal('pg_temp') }) }),
+            z.object({ String: z.object({ sval: z.literal('count_estimate') }) }),
+          ]),
+        })
+        .safeParse(item.stmt.CreateFunctionStmt)
+      if (!helper.success)
+        throw new HTTPException(400, {
+          message: 'Only the temporary row-count helper is supported in table operations.',
+        })
+    }
     if (kind === 'VariableSetStmt') {
       const setting = z
         .object({ name: z.literal('role'), is_local: z.literal(true) })
@@ -87,7 +102,7 @@ export async function planTableQuery(query: string) {
         throw new HTTPException(400, {
           message: 'Only local role selection is allowed in table operations.',
         })
-    } else if (kind !== 'SelectStmt' && !mutations.has(kind)) {
+    } else if (kind !== 'SelectStmt' && kind !== 'ExplainStmt' && !mutations.has(kind)) {
       throw new HTTPException(400, {
         message: 'This statement is unavailable in table operations.',
       })

@@ -3970,6 +3970,35 @@ test('F023 table broker enforces role, project, transaction and RLS boundaries a
       )[0].count,
       3
     )
+    const estimated = await rows(
+      `CREATE OR REPLACE FUNCTION pg_temp.count_estimate(query text)
+       RETURNS integer LANGUAGE plpgsql AS $$
+       DECLARE plan jsonb;
+       BEGIN
+         EXECUTE 'EXPLAIN (FORMAT JSON)' || query INTO plan;
+         RETURN plan->0->'Plan'->'Plan Rows';
+       END;
+       $$;
+       SELECT pg_temp.count_estimate('SELECT * FROM f023.items') AS count`,
+      'table-rows-count'
+    )
+    assert.equal(typeof estimated[0].count, 'number')
+    const explained = await rows(
+      'EXPLAIN (FORMAT JSON) SELECT * FROM f023.items',
+      'preflight-check',
+      reader.access_token
+    )
+    assert.ok(explained[0]['QUERY PLAN'])
+    assert.equal(
+      (
+        await query(
+          'EXPLAIN ANALYZE DELETE FROM f023.items',
+          'preflight-check',
+          reader.access_token
+        )
+      ).status,
+      403
+    )
     await rows(
       "alter table f023.items add column notes text default 'new'; comment on column f023.items.notes is 'Test note'",
       'column-create'

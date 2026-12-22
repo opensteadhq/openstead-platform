@@ -55,3 +55,18 @@ test('sequence-changing SELECT calls require write access', async () => {
   )
   assert.equal((await planTableQuery("select nextval('public.items_id_seq')")).write, true)
 })
+
+test('table counts allow the session-local helper and classify it as a write', async () => {
+  const plan = await planTableQuery(
+    "create or replace function pg_temp.count_estimate(query text) returns integer language plpgsql as $$ begin return 1; end $$; select pg_temp.count_estimate('select 1');"
+  )
+  assert.equal(plan.write, true)
+  assert.equal(plan.statements.length, 2)
+  await assert.rejects(
+    planTableQuery("create function public.arbitrary() returns int language sql as 'select 1'")
+  )
+})
+test('preflight EXPLAIN permits reads and still recognizes analyzed data changes', async () => {
+  assert.equal((await planTableQuery('explain select * from public.items')).write, false)
+  assert.equal((await planTableQuery('explain analyze delete from public.items')).write, true)
+})

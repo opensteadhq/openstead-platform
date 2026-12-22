@@ -131,7 +131,10 @@ export const useTableRowsCountQuery = <TData = TableRowsCountData>(
           projectRef,
           connectionString,
           tableId,
-          isReadOnlyContext: type === 'replica' || !canSQLAdminWrite,
+          isReadOnlyContext:
+            type === 'replica' ||
+            !canSQLAdminWrite ||
+            args.roleImpersonationState?.role !== undefined,
           ...args,
         },
         signal
