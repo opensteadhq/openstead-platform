@@ -25,6 +25,12 @@ const mutations = new Set([
   'CreateEnumStmt',
   'AlterEnumStmt',
   'CreateFunctionStmt',
+  'AlterFunctionStmt',
+  'ViewStmt',
+  'RefreshMatViewStmt',
+  'CreatePublicationStmt',
+  'AlterPublicationStmt',
+  'CreateForeignTableStmt',
   'intoClause',
   'LockingClause',
 ])
@@ -56,10 +62,13 @@ function containsWrite(value: unknown): boolean {
   })
 }
 export const isTableQuery = (name: string) =>
-  /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$|policies$)/.test(
+  /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$|policies$|database-functions$|database-function-(?:create|update)$|functions-delete$|indexes$|index-(?:create|delete)$|publications$|publication-(?:create|update)$|view-(?:definition|delete)$|materialized-view-delete$|fdw-drop-foreign-table$|entity-search$)/.test(
     name
   )
-export async function planTableQuery(query: string, mode: 'table' | 'editor' = 'table') {
+export async function planTableQuery(
+  query: string,
+  mode: 'table' | 'objects' | 'editor' = 'table'
+) {
   let tree: z.infer<typeof treeSchema>
   try {
     tree = treeSchema.parse(await parse(query))
@@ -109,7 +118,7 @@ export async function planTableQuery(query: string, mode: 'table' | 'editor' = '
           message: 'Only local role selection is allowed in table operations.',
         })
     } else if (
-      (mode === 'table' &&
+      (mode !== 'editor' &&
         kind !== 'SelectStmt' &&
         kind !== 'ExplainStmt' &&
         !mutations.has(kind)) ||

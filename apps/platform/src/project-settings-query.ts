@@ -47,10 +47,11 @@ export async function executeSettingsQuery(c: Context<Env>) {
     throw new HTTPException(503, {
       message: 'This database management query is not configured yet.',
     })
-  const plan =
-    tableQuery || editorQuery
-      ? await planTableQuery(body.query, editorQuery ? 'editor' : 'table')
-      : null
+  let queryMode: 'table' | 'objects' | 'editor' = 'table'
+  if (editorQuery) queryMode = 'editor'
+  else if (['database-function-create', 'database-function-update'].includes(name))
+    queryMode = 'objects'
+  const plan = tableQuery || editorQuery ? await planTableQuery(body.query, queryMode) : null
   const write = writeKeys.has(key) || reset || plan?.write === true
   const p = await projectAccess(
     c.get('account').id,

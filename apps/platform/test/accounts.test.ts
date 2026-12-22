@@ -4402,3 +4402,107 @@ test('F025 schema introspection exposes relationships and policies only within t
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F026 database object lifecycle enforces roles, isolation and MFA', async () => {
+  const { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f026-owner'),
+    reader = await createAccount('f026-reader'),
+    outsider = await createAccount('f026-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-database-objects',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F026 Database Objects',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F026-Database-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  async function query(query: string, name: string, token = owner.access_token) {
+    return fetch(api + '/pg-meta/' + ref + '/query?name=' + name, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': randomUUID(),
+      },
+      body: JSON.stringify({ query }),
+    })
+  }
+  try {
+    let healthy = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        healthy = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(healthy)
+    const seed = await query(
+      "create table public.items(id int primary key, label text);insert into public.items values(1,'one');create view public.items_view as select * from public.items;create materialized view public.items_snapshot as select * from public.items;",
+      'sql-editor'
+    )
+    assert.equal(seed.status, 200, await seed.clone().text())
+    for (const [name, ddl] of [
+      [
+        'database-function-create',
+        "create function public.answer() returns int language sql as 'select 26'",
+      ],
+      [
+        'database-function-update',
+        "create or replace function public.answer() returns int language sql as 'select 27'",
+      ],
+      ['index-create', 'create index items_label_idx on public.items(label)'],
+      ['enumerated-type-create', "create type public.item_status as enum ('draft','ready')"],
+      ['enumerated-type-update', "alter type public.item_status add value 'archived'"],
+      [
+        'publication-create',
+        "create publication item_changes for table public.items with(publish='insert')",
+      ],
+      ['publication-update', "alter publication item_changes set(publish='insert,update')"],
+    ]) {
+      assert.equal((await query(ddl, name, reader.access_token)).status, 403, name)
+      const result = await query(ddl, name)
+      assert.equal(result.status, 200, name + ': ' + (await result.clone().text()))
+    }
+    const answer = await query('select public.answer() as answer', 'database-functions')
+    assert.deepEqual(await answer.json(), [{ answer: 27 }])
+    for (const name of [
+      'database-functions',
+      'indexes',
+      'publications',
+      'view-definition',
+      'types',
+    ]) {
+      assert.equal((await query('select 1', name, reader.access_token)).status, 200, name)
+      assert.equal((await query('select 1', name, outsider.access_token)).status, 404, name)
+    }
+    const invalid = await query('create index missing_idx on public.not_here(id)', 'index-create')
+    assert.equal(invalid.status, 400)
+    for (const [name, ddl] of [
+      ['functions-delete', 'drop function public.answer()'],
+      ['index-delete', 'drop index public.items_label_idx'],
+      ['view-delete', 'drop view public.items_view'],
+      ['materialized-view-delete', 'drop materialized view public.items_snapshot'],
+      ['enumerated-type-delete', 'drop type public.item_status'],
+    ]) {
+      assert.equal((await query(ddl, name, reader.access_token)).status, 403, name)
+      const result = await query(ddl, name)
+      assert.equal(result.status, 200, name + ': ' + (await result.clone().text()))
+    }
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await query('select 1', 'database-functions')).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

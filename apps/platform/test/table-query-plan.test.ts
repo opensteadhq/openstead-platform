@@ -114,3 +114,35 @@ test('F024 editor planning supports project SQL while preserving write classific
   await assert.rejects(planTableQuery('create database escaped', 'editor'))
   await assert.rejects(planTableQuery('set session authorization openstead_admin', 'editor'))
 })
+
+test('F026 object planning routes catalog operations and enforces writes for object DDL', async () => {
+  const statements = [
+    [
+      'database-function-create',
+      "create function public.answer() returns int language sql as 'select 26'",
+    ],
+    [
+      'database-function-update',
+      "create or replace function public.answer() returns int language sql as 'select 27'",
+    ],
+    ['functions-delete', 'drop function public.answer()'],
+    ['index-create', 'create index on public.items(id)'],
+    ['index-delete', 'drop index public.items_id_idx'],
+    ['publication-create', 'create publication changes for table public.items'],
+    ['publication-update', "alter publication changes set (publish='insert')"],
+    ['view-delete', 'drop view public.items_view'],
+    ['materialized-view-delete', 'drop materialized view public.items_materialized'],
+    ['fdw-drop-foreign-table', 'drop foreign table public.remote_items'],
+  ]
+  for (const [name, statement] of statements) {
+    assert.equal(isTableQuery(name), true)
+    assert.equal((await planTableQuery(statement, 'objects')).write, true)
+  }
+  for (const name of ['database-functions', 'indexes', 'publications', 'view-definition']) {
+    assert.equal(isTableQuery(name), true)
+    assert.equal((await planTableQuery('select 26', 'objects')).write, false)
+  }
+  await assert.rejects(planTableQuery('create database escaped', 'objects'))
+  await assert.rejects(planTableQuery('alter system set port=5433', 'objects'))
+  await assert.rejects(planTableQuery('set session authorization openstead_admin', 'objects'))
+})
