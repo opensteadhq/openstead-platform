@@ -146,3 +146,23 @@ test('F026 object planning routes catalog operations and enforces writes for obj
   await assert.rejects(planTableQuery('alter system set port=5433', 'objects'))
   await assert.rejects(planTableQuery('set session authorization openstead_admin', 'objects'))
 })
+
+test('F027 policy and role DDL is always classified as a write', async () => {
+  for (const [name, query] of [
+    [
+      'database-policy-create',
+      'create policy visible on public.items for select to anon using(id=1)',
+    ],
+    ['database-policy-update', 'alter policy visible on public.items using(id=2)'],
+    ['policy-delete', 'drop policy visible on public.items'],
+    ['roles-create', 'create role project_reader nologin'],
+    ['roles-update', 'alter role project_reader noinherit'],
+    ['roles-delete', 'drop role project_reader'],
+    ['table-privileges-grant', 'grant select on public.items to project_reader'],
+    ['column-privileges-revoke', 'revoke select(label) on public.items from project_reader'],
+    ['table-owner-update', 'alter table public.items owner to project_reader'],
+  ]) {
+    assert.equal(isTableQuery(name), true, name)
+    assert.equal((await planTableQuery(query)).write, true, name)
+  }
+})

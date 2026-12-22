@@ -504,3 +504,38 @@ withTestDatabase(
     }
   }
 )
+
+withTestDatabase(
+  'column privilege introspection works without access to password-bearing catalogs',
+  async ({ executeQuery }) => {
+    const roleName = 'acl_reader_' + crypto.randomUUID().replaceAll('-', '')
+    const { ident, safeSql } = await import('../src/pg-format')
+    await executeQuery(safeSql`create role ${ident(roleName)} nologin;`)
+    try {
+      await executeQuery(
+        safeSql`create table public.acl_probe(id int, secret text);grant usage on schema public to ${ident(roleName)};grant select(id) on public.acl_probe to ${ident(roleName)};set role ${ident(roleName)};`
+      )
+      const query = pgMeta.columnPrivileges.list({
+        includedSchemas: ['public'],
+        relationName: 'acl_probe',
+      })
+      const rows = query.zod.parse(await executeQuery(query.sql))
+      expect(rows.find((row) => row.column_name === 'id')?.privileges).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ grantee: roleName, privilege_type: 'SELECT' }),
+        ])
+      )
+      expect(
+        rows.some(
+          (row) =>
+            row.column_name === 'secret' &&
+            row.privileges.some((privilege) => privilege.grantee === roleName)
+        )
+      ).toBe(false)
+    } finally {
+      await executeQuery(
+        safeSql`reset role;drop owned by ${ident(roleName)};drop role ${ident(roleName)};`
+      )
+    }
+  }
+)

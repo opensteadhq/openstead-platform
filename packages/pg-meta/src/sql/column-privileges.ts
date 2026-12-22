@@ -61,7 +61,7 @@ roles as (
     r.oid,
     r.rolname,
     pg_has_role(r.oid, 'USAGE') as is_member
-  from pg_authid r
+  from pg_roles r
 ),
 grantees as (
   select oid, rolname, is_member, false as is_public from roles

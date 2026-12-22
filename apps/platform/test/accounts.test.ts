@@ -4506,3 +4506,164 @@ test('F026 database object lifecycle enforces roles, isolation and MFA', async (
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F027 database access controls enforce RLS, grants, ownership and managed-role boundaries', async () => {
+  const { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f027-owner'),
+    reader = await createAccount('f027-reader'),
+    outsider = await createAccount('f027-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-access-controls',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F027 Database Objects',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F027-Database-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  async function query(query: string, name: string, token = owner.access_token) {
+    return fetch(api + '/pg-meta/' + ref + '/query?name=' + name, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': randomUUID(),
+      },
+      body: JSON.stringify({ query }),
+    })
+  }
+  try {
+    let healthy = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        healthy = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(healthy)
+    async function success(queryText: string, name: string) {
+      const response = await query(queryText, name)
+      assert.equal(response.status, 200, name + ': ' + (await response.clone().text()))
+      return response.json()
+    }
+    await success(
+      "create table public.items(id int primary key,label text,secret text);insert into public.items values(1,'one','private'),(2,'two','private');alter table public.items enable row level security;grant select on public.items to anon",
+      'table-create'
+    )
+    assert.deepEqual(
+      await success('set local role anon;select id from public.items order by id', 'table-editor'),
+      []
+    )
+    for (const [name, ddl] of [
+      ['roles-create', 'create role f027_reader nologin'],
+      ['roles-update', 'alter role f027_reader noinherit'],
+      [
+        'database-policy-create',
+        'create policy visible on public.items for select to anon using(id=1)',
+      ],
+      ['table-privileges-grant', 'grant select on public.items to f027_reader'],
+      ['table-privileges-revoke', 'revoke select on public.items from f027_reader'],
+      ['column-privileges-grant', 'grant select(id,label) on public.items to f027_reader'],
+      ['column-privileges-revoke', 'revoke select(label) on public.items from f027_reader'],
+    ]) {
+      assert.equal((await query(ddl, name, reader.access_token)).status, 403, name)
+      await success(ddl, name)
+    }
+    assert.deepEqual(
+      await success('set local role anon;select id from public.items order by id', 'table-editor'),
+      [{ id: 1 }]
+    )
+    await success('alter policy visible on public.items using(id=2)', 'database-policy-update')
+    assert.deepEqual(
+      await success('set local role anon;select id from public.items order by id', 'table-editor'),
+      [{ id: 2 }]
+    )
+    await success('drop policy visible on public.items', 'policy-delete')
+    assert.deepEqual(
+      await success('set local role anon;select id from public.items', 'table-editor'),
+      []
+    )
+    const [privileges] = await success(
+      "select has_column_privilege('f027_reader','public.items','id','select') as id,has_column_privilege('f027_reader','public.items','label','select') as label",
+      'column-privileges'
+    )
+    assert.deepEqual(privileges, { id: true, label: false })
+    const { default: postgres } = await import('postgres')
+    const [{ db_port }] = await sql`select db_port from openstead.projects where ref=${ref}`
+    const firstPassword = randomBytes(24).toString('hex')
+    const secondPassword = randomBytes(24).toString('hex')
+    await success(
+      `alter role f027_reader login password '${firstPassword}';grant connect on database postgres to f027_reader`,
+      'roles-update'
+    )
+    async function connectAsReader(password: string) {
+      const db = postgres({
+        host: '127.0.0.1',
+        port: db_port,
+        username: 'f027_reader',
+        password,
+        database: 'postgres',
+        connect_timeout: 2,
+        max: 1,
+      })
+      try {
+        return await db`select current_user as role`
+      } finally {
+        await db.end()
+      }
+    }
+    assert.equal((await connectAsReader(firstPassword))[0].role, 'f027_reader')
+    await success(`alter role f027_reader password '${secondPassword}'`, 'roles-update')
+    await assert.rejects(connectAsReader(firstPassword))
+    assert.equal((await connectAsReader(secondPassword))[0].role, 'f027_reader')
+    await success(
+      'alter role f027_reader nologin;revoke connect on database postgres from f027_reader',
+      'roles-update'
+    )
+    await assert.rejects(connectAsReader(secondPassword))
+    await success(
+      'grant f027_reader to postgres with set true, inherit true;grant create on schema public to f027_reader;alter table public.items owner to f027_reader',
+      'table-owner-update'
+    )
+    assert.deepEqual(
+      await success(
+        "select tableowner from pg_tables where schemaname='public' and tablename='items'",
+        'table-editor'
+      ),
+      [{ tableowner: 'f027_reader' }]
+    )
+    await success(
+      'alter table public.items owner to postgres;revoke create on schema public from f027_reader;revoke select(id) on public.items from f027_reader',
+      'table-owner-update'
+    )
+    await success('drop role f027_reader', 'roles-delete')
+    for (const statement of [
+      'create role escaped superuser',
+      'grant openstead_admin to postgres',
+      "alter role openstead_admin password 'blocked'",
+      'drop role openstead_admin',
+      'grant pg_read_server_files to postgres',
+    ]) {
+      assert.equal((await query(statement, 'roles-create')).status, 400, statement)
+    }
+    for (const name of ['database-roles', 'policies', 'table-privileges', 'column-privileges']) {
+      assert.equal((await query('select 1', name, reader.access_token)).status, 200, name)
+      assert.equal((await query('select 1', name, outsider.access_token)).status, 404, name)
+    }
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await query('select 1', 'database-functions')).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

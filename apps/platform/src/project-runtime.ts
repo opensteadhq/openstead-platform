@@ -256,7 +256,7 @@ async function initialize(project: RuntimeProject) {
           if (!present) await tx`create role ${tx(role)}`
         }
         const [customerRole] =
-          await tx`select format('alter role postgres login nosuperuser nocreatedb nocreaterole noinherit password %L',${secret.password}::text) as statement`
+          await tx`select format('alter role postgres login nosuperuser nocreatedb createrole noinherit password %L',${secret.password}::text) as statement`
         await tx.unsafe(customerRole.statement)
         const [authRole] =
           await tx`select format('alter role authenticator login nosuperuser nocreatedb nocreaterole noinherit password %L',${secret.authenticatorPassword}::text) as statement`

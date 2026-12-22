@@ -96,6 +96,23 @@ export async function executeSettingsQuery(c: Context<Env>) {
     port = replica.db_port
   }
   const secret = openRuntimeSecrets(p.runtime_secrets)
+  if (write && ['roles-create', 'roles-update', 'roles-delete'].includes(name)) {
+    const admin = postgres({
+      host: '127.0.0.1',
+      port,
+      username: 'openstead_admin',
+      password: secret.adminPassword,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+      connection: { statement_timeout: 5000, lock_timeout: 3000 },
+    })
+    try {
+      await admin`alter role postgres createrole`
+    } finally {
+      await admin.end()
+    }
+  }
   const db = postgres({
     host: '127.0.0.1',
     port,

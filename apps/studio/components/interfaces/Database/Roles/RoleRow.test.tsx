@@ -136,11 +136,11 @@ describe('RoleRow', () => {
     const role = createRole({ canLogin: true })
     const user = await renderExpandedRow(role)
 
-    await user.click(screen.getByLabelText('User can create databases'))
+    await user.click(screen.getByLabelText('User can create roles'))
     submit(role)
 
     await waitFor(() => expect(getUpdateQuery()).toBeDefined())
-    expect(getUpdateQuery()).toContain('createdb')
+    expect(getUpdateQuery()).toContain('createrole')
     expect(getUpdateQuery()).not.toContain('password')
   })
 

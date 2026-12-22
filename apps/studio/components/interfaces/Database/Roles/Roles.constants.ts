@@ -1,4 +1,5 @@
 export const SUPABASE_ROLES = [
+  'openstead_admin',
   'anon',
   'service_role',
   'authenticated',
@@ -27,6 +28,7 @@ export const SUPABASE_ROLE_PREFIXES = ['support_ro_'] as const
 // [Joshen] This was originally in the Roles mobx store
 // Just keeping it for now in case we need to differ it from ^ SUPABASE_ROLES
 export const SYSTEM_ROLES = [
+  'openstead_admin',
   'postgres',
   'pgbouncer',
   'supabase_admin',
@@ -51,14 +53,14 @@ export const ROLE_PERMISSIONS = {
     grant_by_dashboard: true,
   },
   canCreateDb: {
-    disabled: false,
+    disabled: true,
     description: 'User can create databases',
-    grant_by_dashboard: true,
+    grant_by_dashboard: false,
   },
   canBypassRls: {
-    disabled: false,
+    disabled: true,
     description: 'User bypasses every row level security policy',
-    grant_by_dashboard: true,
+    grant_by_dashboard: false,
   },
   isSuperuser: {
     disabled: true,
@@ -66,9 +68,9 @@ export const ROLE_PERMISSIONS = {
     grant_by_dashboard: false,
   },
   isReplicationRole: {
-    disabled: false,
+    disabled: true,
     description:
       'User can initiate streaming replication and put the system in and out of backup mode',
-    grant_by_dashboard: true,
+    grant_by_dashboard: false,
   },
 } as const
