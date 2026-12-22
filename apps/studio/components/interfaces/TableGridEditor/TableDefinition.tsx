@@ -5,6 +5,7 @@ import { Button, FloatingPlate } from 'ui'
 import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 
 import { Footer } from '@/components/grid/components/footer/Footer'
+import { AlertError } from '@/components/ui/AlertError'
 import { CodeEditor } from '@/components/ui/CodeEditor/CodeEditor'
 import { useTableDefinitionQuery } from '@/data/database/table-definition-query'
 import { useViewDefinitionQuery } from '@/data/database/view-definition-query'
@@ -43,7 +44,12 @@ export const TableDefinition = ({ entity }: TableDefinitionProps) => {
     }
   )
 
-  const { data: definition, isLoading } = isViewLike(entity) ? viewResult : tableResult
+  const {
+    data: definition,
+    isLoading,
+    isError,
+    error,
+  } = isViewLike(entity) ? viewResult : tableResult
 
   const formattedDefinition = useMemo(
     () => (definition ? formatSql(definition) : undefined),
@@ -60,6 +66,12 @@ export const TableDefinition = ({ entity }: TableDefinitionProps) => {
           <Footer />
         </div>
       </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <AlertError error={error} subject="Failed to retrieve table definition" projectRef={ref} />
     )
   }
 

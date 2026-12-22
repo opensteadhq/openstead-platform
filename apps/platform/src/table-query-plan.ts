@@ -85,13 +85,17 @@ export async function planTableQuery(query: string) {
         .object({
           funcname: z.tuple([
             z.object({ String: z.object({ sval: z.literal('pg_temp') }) }),
-            z.object({ String: z.object({ sval: z.literal('count_estimate') }) }),
+            z.object({
+              String: z.object({
+                sval: z.enum(['count_estimate', 'pg_get_coldef', 'pg_get_tabledef']),
+              }),
+            }),
           ]),
         })
         .safeParse(item.stmt.CreateFunctionStmt)
       if (!helper.success)
         throw new HTTPException(400, {
-          message: 'Only the temporary row-count helper is supported in table operations.',
+          message: 'Only the temporary catalog helpers are supported in table operations.',
         })
     }
     if (kind === 'VariableSetStmt') {

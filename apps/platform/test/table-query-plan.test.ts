@@ -70,3 +70,22 @@ test('preflight EXPLAIN permits reads and still recognizes analyzed data changes
   assert.equal((await planTableQuery('explain select * from public.items')).write, false)
   assert.equal((await planTableQuery('explain analyze delete from public.items')).write, true)
 })
+
+test('table definitions permit only the original session-local catalog helper names', async () => {
+  for (const name of ['pg_get_coldef', 'pg_get_tabledef']) {
+    const plan = await planTableQuery(
+      `create or replace function pg_temp.${name}() returns text language sql as 'select current_user::text'`
+    )
+    assert.equal(plan.write, true)
+  }
+  await assert.rejects(
+    planTableQuery(
+      "create function public.pg_get_tabledef() returns text language sql as 'select current_user::text'"
+    )
+  )
+  await assert.rejects(
+    planTableQuery(
+      "create function pg_temp.unrelated() returns text language sql as 'select current_user::text'"
+    )
+  )
+})

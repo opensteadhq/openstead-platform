@@ -496,6 +496,9 @@ export const SidePanelEditor = ({
       return { didChange: false, hasError: true }
     }
     const realtimePublication = publications?.find((pub) => pub.name === 'supabase_realtime')
+    if (realtimePublication === undefined && !enabled) {
+      return { didChange: false, hasError: false }
+    }
 
     try {
       if (realtimePublication === undefined) {
