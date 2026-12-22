@@ -19,6 +19,7 @@ import { useFDWsQuery } from '@/data/fdw/fdws-query'
  */
 export const INTERNAL_SCHEMAS = [
   'openstead_internal',
+  'openstead_management',
   'unexposed',
   'auth',
   'cron',

@@ -13,6 +13,8 @@ import type { UseCustomQueryOptions } from '@/types'
 
 export type DatabaseExtension = components['schemas']['PostgresExtension_Output'] & {
   default_version_schema: string | null
+  is_supported?: boolean
+  is_managed?: boolean
 }
 
 export type DatabaseExtensionsVariables = {

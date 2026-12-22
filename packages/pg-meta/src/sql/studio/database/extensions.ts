@@ -5,6 +5,8 @@ export const getDatabaseExtensionsSQL = (): SafeSqlFragment =>
   safeSql`
 SELECT
   e.name,
+  (ev.trusted OR NOT ev.superuser) AS is_supported,
+  (x.oid IS NOT NULL AND x.extowner <> (select oid from pg_roles where rolname='postgres')) AS is_managed,
   n.nspname AS schema,
   e.default_version,
   x.extversion AS installed_version,

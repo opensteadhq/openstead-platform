@@ -1,3 +1,4 @@
+import { ensureEventTriggerManagement } from './project-event-triggers.ts'
 import { registerEditorJob, cancelEditorJob } from './sql-editor-jobs.ts'
 import { isTableQuery, planTableQuery } from './table-query-plan.ts'
 import { sql } from './database.ts'
@@ -49,7 +50,15 @@ export async function executeSettingsQuery(c: Context<Env>) {
     })
   let queryMode: 'table' | 'objects' | 'editor' = 'table'
   if (editorQuery) queryMode = 'editor'
-  else if (['database-function-create', 'database-function-update'].includes(name))
+  else if (
+    [
+      'database-function-create',
+      'database-function-update',
+      'event-trigger-create',
+      'trigger-create',
+      'trigger-update-transaction',
+    ].includes(name)
+  )
     queryMode = 'objects'
   const plan = tableQuery || editorQuery ? await planTableQuery(body.query, queryMode) : null
   const write = writeKeys.has(key) || reset || plan?.write === true
@@ -113,6 +122,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
       await admin.end()
     }
   }
+  if (plan?.statements.some((statement) => statement.eventTrigger))
+    await ensureEventTriggerManagement(port, secret.adminPassword)
   const db = postgres({
     host: '127.0.0.1',
     port,
@@ -174,7 +185,13 @@ export async function executeSettingsQuery(c: Context<Env>) {
             throw new HTTPException(408, {
               message: 'This table operation took too long. Use a smaller batch and retry.',
             })
-          const operation = tx.unsafe(statement.sql, [], { prepare: true })
+          const operation = statement.eventTrigger
+            ? tx.unsafe(
+                'select openstead_management.manage_event_trigger($1::text::jsonb)',
+                [JSON.stringify(statement.eventTrigger)],
+                { prepare: true }
+              )
+            : tx.unsafe(statement.sql, [], { prepare: true })
           activeOperation = operation
           const timer = setTimeout(
             () => {

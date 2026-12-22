@@ -41,7 +41,11 @@ export const ExtensionRow = ({ extension }: ExtensionRowProps) => {
     FGA_PERMISSIONS.PROJECT.DATABASE_WRITE
   )
   const orioleDbCheck = isOrioleDb && extension.name === 'orioledb'
-  const disabled = !canUpdateExtensions || orioleDbCheck
+  const disabled =
+    !canUpdateExtensions ||
+    orioleDbCheck ||
+    (!isOn && extension.is_supported === false) ||
+    extension.is_managed === true
 
   const extensionMeta = extensions.find((item) => item.name === extension.name)
   const docsUrl = extensionMeta?.link.startsWith('/guides')
@@ -178,11 +182,19 @@ export const ExtensionRow = ({ extension }: ExtensionRowProps) => {
                 </TooltipTrigger>
                 {disabled && (
                   <TooltipContent side="bottom">
-                    {!canUpdateExtensions
-                      ? 'You need additional permissions to toggle extensions'
-                      : orioleDbCheck
-                        ? 'Project is using OrioleDB and cannot be disabled'
-                        : null}
+                    {!canUpdateExtensions && 'You need additional permissions to toggle extensions'}
+                    {canUpdateExtensions &&
+                      orioleDbCheck &&
+                      'Project is using OrioleDB and cannot be disabled'}
+                    {canUpdateExtensions &&
+                      !orioleDbCheck &&
+                      extension.is_managed &&
+                      'Openstead manages this extension. Choose a supported extension to install.'}
+                    {canUpdateExtensions &&
+                      !orioleDbCheck &&
+                      !extension.is_managed &&
+                      extension.is_supported === false &&
+                      'This extension requires privileged installation. Choose a supported extension.'}
                   </TooltipContent>
                 )}
               </Tooltip>

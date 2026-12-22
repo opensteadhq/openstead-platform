@@ -33,6 +33,12 @@ const mutations = new Set([
   'CreateForeignTableStmt',
   'CreatePolicyStmt',
   'AlterPolicyStmt',
+  'CreateTrigStmt',
+  'CreateEventTrigStmt',
+  'AlterEventTrigStmt',
+  'CreateExtensionStmt',
+  'AlterExtensionStmt',
+  'AlterExtensionContentsStmt',
   'CreateRoleStmt',
   'AlterRoleStmt',
   'AlterRoleSetStmt',
@@ -69,7 +75,7 @@ function containsWrite(value: unknown): boolean {
   })
 }
 export const isTableQuery = (name: string) =>
-  /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$|policies$|database-functions$|database-function-(?:create|update)$|functions-delete$|indexes$|index-(?:create|delete)$|publications$|publication-(?:create|update)$|view-(?:definition|delete)$|materialized-view-delete$|fdw-drop-foreign-table$|entity-search$|database-policy-(?:create|update)$|policy-delete$|roles-(?:create|update|delete)$)/.test(
+  /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$|policies$|database-functions$|database-function-(?:create|update)$|functions-delete$|indexes$|index-(?:create|delete)$|publications$|publication-(?:create|update)$|view-(?:definition|delete)$|materialized-view-delete$|fdw-drop-foreign-table$|entity-search$|database-policy-(?:create|update)$|policy-delete$|roles-(?:create|update|delete)$|triggers$|trigger-(?:create|update|update-transaction|delete)$|database-event-triggers$|event-trigger-(?:create|delete)$|database-extensions$|extension-(?:create|delete)$)/.test(
     name
   )
 export async function planTableQuery(
@@ -85,7 +91,7 @@ export async function planTableQuery(
     })
   }
   const bytes = Buffer.from(query)
-  const statements: { sql: string; write: boolean }[] = []
+  const statements: { sql: string; write: boolean; eventTrigger?: EventTriggerOperation }[] = []
   for (const item of tree.stmts) {
     const kind = Object.keys(item.stmt)[0]
     if (kind === 'TransactionStmt') {
@@ -137,6 +143,7 @@ export async function planTableQuery(
     }
     const start = item.stmt_location ?? 0
     statements.push({
+      eventTrigger: eventTriggerOperation(item.stmt),
       sql: bytes.subarray(start, item.stmt_len ? start + item.stmt_len : bytes.length).toString(),
       write:
         containsWrite(item.stmt) ||
@@ -149,4 +156,65 @@ export async function planTableQuery(
       message: 'Too many statements. Split this operation into smaller batches.',
     })
   return { statements, write: statements.some((s) => s.write) }
+}
+
+const pgString = z.object({ String: z.object({ sval: z.string().min(1) }) })
+export type EventTriggerOperation = {
+  kind: 'create' | 'drop' | 'alter'
+  name: string
+  event?: string
+  schema?: string
+  function?: string
+  tags?: string[]
+  missing?: boolean
+  enabled?: string
+}
+function eventTriggerOperation(stmt: Record<string, unknown>): EventTriggerOperation | undefined {
+  if (stmt.CreateEventTrigStmt) {
+    const op = z
+      .object({
+        trigname: z.string(),
+        eventname: z.enum(['ddl_command_start', 'ddl_command_end', 'sql_drop', 'table_rewrite']),
+        funcname: z.array(pgString).min(1).max(2),
+        whenclause: z
+          .array(
+            z.object({
+              DefElem: z.object({
+                defname: z.literal('tag'),
+                arg: z.object({ List: z.object({ items: z.array(pgString).max(250) }) }),
+              }),
+            })
+          )
+          .optional(),
+      })
+      .parse(stmt.CreateEventTrigStmt)
+    return {
+      kind: 'create',
+      name: op.trigname,
+      event: op.eventname,
+      schema: op.funcname.length === 2 ? op.funcname[0].String.sval : 'public',
+      function: op.funcname.at(-1)!.String.sval,
+      tags: op.whenclause?.flatMap((c) => c.DefElem.arg.List.items.map((i) => i.String.sval)) ?? [],
+    }
+  }
+  if (stmt.AlterEventTrigStmt) {
+    const op = z
+      .object({ trigname: z.string(), tgenabled: z.enum(['D', 'O', 'A', 'R']) })
+      .parse(stmt.AlterEventTrigStmt)
+    return { kind: 'alter', name: op.trigname, enabled: op.tgenabled }
+  }
+  const drop = z
+    .object({
+      removeType: z.literal('OBJECT_EVENT_TRIGGER'),
+      objects: z.array(pgString).length(1),
+      missing_ok: z.boolean().optional(),
+      behavior: z.literal('DROP_RESTRICT'),
+    })
+    .safeParse(stmt.DropStmt)
+  if (drop.success)
+    return {
+      kind: 'drop',
+      name: drop.data.objects[0].String.sval,
+      missing: drop.data.missing_ok ?? false,
+    }
 }

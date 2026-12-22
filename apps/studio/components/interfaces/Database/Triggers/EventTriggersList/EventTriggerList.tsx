@@ -78,7 +78,8 @@ export const EventTriggerList = ({
   return (
     <>
       {orderedTriggers.map((trigger) => {
-        const isSystemTrigger = trigger.owner ? isSupabaseRole(trigger.owner) : false
+        const isSystemTrigger =
+          trigger.is_platform_managed ?? (trigger.owner ? isSupabaseRole(trigger.owner) : false)
         const canEditTrigger = !isSystemTrigger && canEdit
         const disabledReason = !canEdit
           ? 'You need additional permissions to update event triggers'

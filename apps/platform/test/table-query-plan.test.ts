@@ -166,3 +166,22 @@ test('F027 policy and role DDL is always classified as a write', async () => {
     assert.equal((await planTableQuery(query)).write, true, name)
   }
 })
+
+test('F028 event trigger SQL becomes structured operations while functions remain ordinary project SQL', async () => {
+  const plan = await planTableQuery(
+    "create function public.audit() returns event_trigger language plpgsql as $$begin end$$;create event trigger audit on ddl_command_end when tag in ('CREATE TABLE') execute function public.audit();alter event trigger audit disable;drop event trigger if exists audit",
+    'objects'
+  )
+  assert.equal(plan.write, true)
+  assert.equal(plan.statements[0].eventTrigger, undefined)
+  assert.deepEqual(plan.statements[1].eventTrigger, {
+    kind: 'create',
+    name: 'audit',
+    event: 'ddl_command_end',
+    schema: 'public',
+    function: 'audit',
+    tags: ['CREATE TABLE'],
+  })
+  assert.deepEqual(plan.statements[2].eventTrigger, { kind: 'alter', name: 'audit', enabled: 'D' })
+  assert.deepEqual(plan.statements[3].eventTrigger, { kind: 'drop', name: 'audit', missing: true })
+})

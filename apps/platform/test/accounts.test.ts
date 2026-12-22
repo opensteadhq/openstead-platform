@@ -4667,3 +4667,165 @@ test('F027 database access controls enforce RLS, grants, ownership and managed-r
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F028 triggers and trusted extensions preserve project and maintenance boundaries', async () => {
+  const { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f028-owner'),
+    reader = await createAccount('f028-reader'),
+    outsider = await createAccount('f028-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-triggers-extensions',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F028 Database Objects',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F028-Database-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  async function query(query: string, name: string, token = owner.access_token) {
+    return fetch(api + '/pg-meta/' + ref + '/query?name=' + name, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': randomUUID(),
+      },
+      body: JSON.stringify({ query }),
+    })
+  }
+  try {
+    let healthy = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        healthy = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.ok(healthy)
+    async function success(queryText: string, name: string) {
+      const response = await query(queryText, name)
+      assert.equal(response.status, 200, name + ': ' + (await response.clone().text()))
+      return response.json()
+    }
+    await success(
+      'create schema f028;create table f028.items(id int,label text);create table f028.audit(actor text);create function f028.normalize() returns trigger language plpgsql as $$begin new.label:=upper(new.label);return new;end$$',
+      'sql-editor'
+    )
+    const triggerSql =
+      'create trigger normalize before insert on f028.items for each row execute function f028.normalize()'
+    assert.equal((await query(triggerSql, 'trigger-create', reader.access_token)).status, 403)
+    await success(triggerSql, 'trigger-create')
+    await success("insert into f028.items values(1,'one')", 'table-row-insert')
+    assert.deepEqual(await success('select label from f028.items', 'table-editor'), [
+      { label: 'ONE' },
+    ])
+    await success('alter table f028.items disable trigger normalize', 'trigger-update')
+    await success("insert into f028.items values(2,'two')", 'table-row-insert')
+    assert.deepEqual(await success('select label from f028.items order by id', 'table-editor'), [
+      { label: 'ONE' },
+      { label: 'two' },
+    ])
+    await success('alter table f028.items enable trigger normalize', 'trigger-update')
+    const eventSql =
+      "create function f028.audit_ddl() returns event_trigger language plpgsql as $$begin insert into f028.audit values(current_user);end$$;create event trigger f028_audit on ddl_command_end when tag in ('CREATE TABLE') execute function f028.audit_ddl()"
+    assert.equal((await query(eventSql, 'event-trigger-create', reader.access_token)).status, 403)
+    await success(eventSql, 'event-trigger-create')
+    assert.equal(
+      (
+        await query(
+          `select openstead_management.manage_event_trigger('{"kind":"drop","name":"f028_audit"}'::jsonb)`,
+          'database-event-triggers',
+          reader.access_token
+        )
+      ).status,
+      400
+    )
+    await success('create table f028.user_created(id int)', 'table-create')
+    assert.deepEqual(await success('select actor from f028.audit', 'table-editor'), [
+      { actor: 'postgres' },
+    ])
+    const { default: postgres } = await import('postgres')
+    const { openRuntimeSecrets } = await import('../src/project-runtime.ts')
+    const [p] = await sql`select db_port,runtime_secrets from openstead.projects where ref=${ref}`
+    const admin = postgres({
+      host: '127.0.0.1',
+      port: p.db_port,
+      username: 'openstead_admin',
+      password: openRuntimeSecrets(p.runtime_secrets).adminPassword,
+      database: 'postgres',
+      max: 1,
+    })
+    try {
+      assert.equal((await admin`show event_triggers`)[0].event_triggers, 'off')
+      await admin`create table f028.platform_created(id int)`
+      assert.equal((await admin`select count(*) from f028.audit`)[0].count, '1')
+      await admin.unsafe(
+        'create function f028.managed_fn() returns event_trigger language plpgsql as $$begin end$$;create event trigger f028_managed on ddl_command_end execute function f028.managed_fn()'
+      )
+      assert.equal(
+        (
+          await query(
+            'create event trigger f028_copy_managed on ddl_command_end execute function f028.managed_fn()',
+            'event-trigger-create'
+          )
+        ).status,
+        400
+      )
+      assert.equal(
+        (await query('drop event trigger f028_managed', 'event-trigger-delete')).status,
+        400
+      )
+      await admin`drop event trigger f028_managed`
+    } finally {
+      await admin.end()
+    }
+    const failed = await query(
+      'create function f028.rollback_fn() returns event_trigger language plpgsql as $$begin end$$;create event trigger f028_rollback on ddl_command_end execute function f028.rollback_fn();select 1/0',
+      'event-trigger-create'
+    )
+    assert.equal(failed.status, 400)
+    assert.deepEqual(
+      await success(
+        "select exists(select 1 from pg_event_trigger where evtname='f028_rollback') as present",
+        'database-event-triggers'
+      ),
+      [{ present: false }]
+    )
+    await success('alter event trigger f028_audit disable', 'event-trigger-create')
+    await success('drop event trigger f028_audit', 'event-trigger-delete')
+    await success('create extension citext with schema f028', 'extension-create')
+    assert.deepEqual(
+      await success(
+        "select 'Openstead'::f028.citext OPERATOR(f028.=) 'openstead'::f028.citext as equal",
+        'database-extensions'
+      ),
+      [{ equal: true }]
+    )
+    assert.equal(
+      (await query("create extension unaccent version 'does-not-exist'", 'extension-create'))
+        .status,
+      400
+    )
+    await success('drop extension citext', 'extension-delete')
+    await success('drop trigger normalize on f028.items', 'trigger-delete')
+    for (const name of ['triggers', 'database-event-triggers', 'database-extensions']) {
+      assert.equal((await query('select 1', name, reader.access_token)).status, 200, name)
+      assert.equal((await query('select 1', name, outsider.access_token)).status, 404, name)
+    }
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await query('select 1', 'database-extensions')).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

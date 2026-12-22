@@ -24,6 +24,7 @@ export type DatabaseEventTrigger = {
   function_name: string | null
   function_schema: string | null
   owner: string | null
+  is_platform_managed?: boolean
   function_definition: string | null
 }
 
@@ -42,6 +43,7 @@ select
   proc.proname as function_name,
   namespace.nspname as function_schema,
   owner.rolname as owner,
+  (owner.rolname = 'openstead_admin' and proc.proowner <> (select oid from pg_roles where rolname='postgres')) as is_platform_managed,
   case
     when proc.oid is not null then pg_get_functiondef(proc.oid)
     else null
