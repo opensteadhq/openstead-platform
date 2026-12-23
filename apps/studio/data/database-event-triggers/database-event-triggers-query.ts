@@ -42,7 +42,10 @@ select
   evt.evttags as tags,
   proc.proname as function_name,
   namespace.nspname as function_schema,
-  owner.rolname as owner,
+  case
+    when owner.rolname = 'openstead_admin' and proc.proowner = (select oid from pg_roles where rolname='postgres') then 'postgres'
+    else owner.rolname
+  end as owner,
   (owner.rolname = 'openstead_admin' and proc.proowner <> (select oid from pg_roles where rolname='postgres')) as is_platform_managed,
   case
     when proc.oid is not null then pg_get_functiondef(proc.oid)

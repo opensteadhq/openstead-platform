@@ -69,6 +69,7 @@ export const EnableExtensionModal = ({
       name: extension.name,
       version: extension.default_version,
       cascade: true,
+      createSchema: !hasFixedSchema,
     })
   }
 
