@@ -12,6 +12,21 @@ export type TokenGrant = {
 export const tokenEndpoints = [
   {
     method: 'GET',
+    path: '/v1/projects/{ref}/database/migrations',
+    permission: 'database_migrations_read',
+  },
+  {
+    method: 'GET',
+    path: '/v1/projects/{ref}/database/migrations/{version}',
+    permission: 'database_migrations_read',
+  },
+  {
+    method: 'POST',
+    path: '/v1/projects/{ref}/database/migrations',
+    permission: 'database_migrations_write',
+  },
+  {
+    method: 'GET',
     path: '/platform/organizations/{slug}/high-availability/eligibility',
     permission: 'organization_config_read',
   },
@@ -160,6 +175,8 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'database_migrations_read',
+    'database_migrations_write',
     'organization_config_read',
     'organization_config_write',
     'organization_admin_read',
@@ -171,6 +188,8 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'database_migrations_read',
+    'database_migrations_write',
     'organization_config_read',
     'organization_admin_read',
     'members_read',
@@ -179,12 +198,15 @@ export const roleScopes = {
     'organization_projects_create',
   ],
   developer: [
+    'database_migrations_read',
+    'database_migrations_write',
     'organization_config_read',
     'organization_admin_read',
     'members_read',
     'organization_projects_read',
   ],
   readonly: [
+    'database_migrations_read',
     'organization_config_read',
     'organization_admin_read',
     'members_read',
@@ -205,6 +227,24 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
     throw new HTTPException(403, {
       message: 'This operation requires organization or account access.',
     })
+  const project = path.match(
+    /^\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?$/
+  )
+  if (project) {
+    const [row] = await sql<
+      { organization_id: string; role: keyof typeof roleScopes }[]
+    >`select p.organization_id::text,m.role from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where p.ref=${project[1]} and m.user_id=${c.get('account').id} and p.status<>'REMOVED'`
+    if (
+      !row ||
+      (grant.organizationIds !== null && !grant.organizationIds.includes(row.organization_id))
+    )
+      throw new HTTPException(404, { message: 'Project not found.' })
+    if (!(roleScopes[row.role] as readonly string[]).includes(endpoint.permission))
+      throw new HTTPException(403, {
+        message: 'Your current project role does not permit this operation.',
+      })
+    return
+  }
   const match = path.match(/^\/(?:platform|v2)\/organizations\/([^/]+)/)
   if (match) {
     const [org] = await sql<

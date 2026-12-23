@@ -17,6 +17,8 @@ export const databaseKeys = {
     table: string | undefined
   ) => ['projects', projectRef, 'table-referencing-functions', schema, table] as const,
   migrations: (projectRef: string | undefined) => ['projects', projectRef, 'migrations'] as const,
+  migration: (projectRef: string | undefined, version: string | undefined) =>
+    ['projects', projectRef, 'migrations', 'detail', version] as const,
   tableColumns: (
     projectRef: string | undefined,
     schema: string | undefined,

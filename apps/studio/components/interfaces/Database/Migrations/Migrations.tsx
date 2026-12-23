@@ -1,7 +1,8 @@
-import { SearchIcon } from 'lucide-react'
+import { RefreshCwIcon, SearchIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
   Button,
+  DialogTitle,
   Card,
   cn,
   SidePanel,
@@ -15,6 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from 'ui'
+import { Admonition } from 'ui-patterns/Admonition'
 import { Input } from 'ui-patterns/DataInputs/Input'
 import { ShimmeringLoader } from 'ui-patterns/ShimmeringLoader'
 import { TimestampInfo } from 'ui-patterns/TimestampInfo'
@@ -24,6 +26,7 @@ import { AlertError } from '@/components/ui/AlertError'
 import { CodeEditor } from '@/components/ui/CodeEditor/CodeEditor'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { TableRowNoResults } from '@/components/ui/TableRowNoResults'
+import { useMigrationQuery } from '@/data/database/migration-query'
 import { DatabaseMigration, useMigrationsQuery } from '@/data/database/migrations-query'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { DOCS_URL } from '@/lib/constants'
@@ -54,15 +57,29 @@ export const Migrations = () => {
     isSuccess,
     isError,
     error,
+    isFetching,
+    refetch,
   } = useMigrationsQuery({
     projectRef: project?.ref,
     connectionString: project?.connectionString,
+    projectStatus: project?.status,
   })
+  const migrationDetail = useMigrationQuery(
+    { projectRef: project?.ref, version: selectedMigration?.version },
+    { enabled: !!selectedMigration }
+  )
+  const selectedSql =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? migrationDetail.data
+      : selectedMigration
+  const normalizedSearch = search.trim().toLowerCase()
   const migrations =
-    search.length === 0
+    normalizedSearch.length === 0
       ? data
       : (data.filter(
-          (migration) => migration.version.includes(search) || migration.name?.includes(search)
+          (migration) =>
+            migration.version.includes(normalizedSearch) ||
+            migration.name?.toLowerCase().includes(normalizedSearch)
         ) ?? [])
 
   return (
@@ -76,6 +93,16 @@ export const Migrations = () => {
       )}
 
       <div>
+        <div className="flex justify-end mb-4">
+          <Button
+            size="tiny"
+            icon={<RefreshCwIcon />}
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            Refresh migrations
+          </Button>
+        </div>
         {isError && (
           <AlertError
             projectRef={project?.ref}
@@ -130,7 +157,7 @@ export const Migrations = () => {
                               <TableCell>
                                 <Tooltip>
                                   <TooltipTrigger>
-                                    {!!insertedAt ? (
+                                    {insertedAt ? (
                                       <TimestampInfo
                                         className="text-sm"
                                         label={label}
@@ -163,7 +190,7 @@ export const Migrations = () => {
                           )
                         })
                       ) : (
-                        <TableRowNoResults colSpan={3} search={search} />
+                        <TableRowNoResults colSpan={4} search={search} />
                       )}
                     </TableBody>
                   </Table>
@@ -177,7 +204,7 @@ export const Migrations = () => {
       <SidePanel
         size="large"
         visible={selectedMigration !== undefined}
-        header={`Migration: ${selectedMigration?.version}`}
+        header={<DialogTitle>Migration: {selectedMigration?.version}</DialogTitle>}
         onCancel={() => setSelectedMigration(undefined)}
         customFooter={
           <div className="flex items-center justify-end p-4 border-t">
@@ -187,19 +214,36 @@ export const Migrations = () => {
       >
         <div className="h-full">
           <div className="relative h-full">
-            <CodeEditor
-              // The CodeEditor does not react to content only changes,
-              // specifically when two projects have migrations with the same version but different content.
-              // Setting the key ensure it always update when the migration changes
-              key={`${project?.ref}-${selectedMigration?.version}`}
-              isReadOnly
-              id={selectedMigration?.version ?? ''}
-              language="pgsql"
-              value={
-                selectedMigration?.statements?.join(';\n') +
-                (selectedMigration?.statements?.length ? ';' : '')
-              }
-            />
+            {selectedMigration && migrationDetail.isError && (
+              <AlertError
+                projectRef={project?.ref}
+                subject="Failed to retrieve migration SQL"
+                error={migrationDetail.error}
+                additionalActions={<Button onClick={() => migrationDetail.refetch()}>Retry</Button>}
+              />
+            )}
+            {selectedMigration &&
+              process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+              migrationDetail.isPending && <ShimmeringLoader />}
+            {selectedMigration &&
+              !migrationDetail.isError &&
+              (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' ||
+                migrationDetail.isSuccess) &&
+              ((selectedSql?.statements?.length ?? 0) > 0 ? (
+                <CodeEditor
+                  key={`${project?.ref}-${selectedMigration.version}`}
+                  isReadOnly
+                  id={selectedMigration.version}
+                  language="pgsql"
+                  value={(selectedSql?.statements ?? []).join(';\n')}
+                />
+              ) : (
+                <Admonition
+                  type="note"
+                  title="SQL is not available for this migration"
+                  description="Open the original local migration file to inspect its SQL."
+                />
+              ))}
           </div>
         </div>
       </SidePanel>

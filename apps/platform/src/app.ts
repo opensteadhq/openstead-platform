@@ -1,3 +1,4 @@
+import { projectMigrations } from './project-migrations.ts'
 import { projectUpgrade } from './project-upgrade.ts'
 import { projectConnectionApi } from './project-connection-api.ts'
 import { sqlContent } from './sql-content.ts'
@@ -42,7 +43,8 @@ app.use('*', (c, next) =>
   bodyLimit({
     maxSize:
       c.req.path.startsWith('/platform/pg-meta/') ||
-      c.req.path.match(/^\/platform\/projects\/[^/]+\/content/)
+      c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
+      c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
         ? 2 * 1024 * 1024
         : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
@@ -184,6 +186,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
     ],
   })
 })
+app.route('/', projectMigrations)
 app.route('/', projectUpgrade)
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
 app.onError((error, c) => {

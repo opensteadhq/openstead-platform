@@ -5322,3 +5322,191 @@ test('F030 upgrades a real database and recovers an interrupted upgrade', async 
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F031 CLI migrations preserve atomic history, detect drift and enforce scoped access', async () => {
+  const { mkdtemp, readdir, writeFile, readFile, rename, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os'),
+    { join, resolve } = await import('node:path'),
+    { promisify } = await import('node:util'),
+    { execFile } = await import('node:child_process')
+  const exec = promisify(execFile),
+    postgres = (await import('postgres')).default
+  const { removeProjectRuntime, openRuntimeSecrets } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f031-owner'),
+    reader = await createAccount('f031-reader'),
+    outsider = await createAccount('f031-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-migrations',
+      tier: 'tier_free',
+    })
+  ).json()
+  const otherOrg = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-other-migrations',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F031 Migrations',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F031-Database-Test-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  const dir = await mkdtemp(join(tmpdir(), 'openstead-f031-')),
+    cli = resolve('../../packages/openstead-cli/dist/cli.js'),
+    folder = join(dir, 'openstead', 'migrations'),
+    root = 'http://localhost:8083/v1/projects/' + ref + '/database/migrations'
+  let token = ''
+  async function run(args: string[], code = 0) {
+    try {
+      const r = await exec(process.execPath, [cli, ...args], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          OPENSTEAD_ACCESS_TOKEN: token,
+          OPENSTEAD_API_URL: 'http://localhost:8083',
+        },
+        timeout: 40000,
+      })
+      assert.equal(code, 0, r.stdout + r.stderr)
+      return r.stdout
+    } catch (e) {
+      const error = e as { code?: number; stdout?: string; stderr?: string }
+      assert.equal(error.code, code, error.stderr ?? 'CLI command failed')
+      return error.stderr ?? ''
+    }
+  }
+  async function get(url = root, t = owner.access_token) {
+    return fetch(url, { headers: { Authorization: 'Bearer ' + t } })
+  }
+  async function apply(version: string, query: string, t = token) {
+    return fetch(root, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + t,
+        'Content-Type': 'application/json',
+        'X-Openstead-Migration-Version': version,
+      },
+      body: JSON.stringify({ query, name: 'api_migration' }),
+    })
+  }
+  async function scoped(name: string, permissions: string[], slug = org.slug) {
+    const r = await request('/profile/scoped-access-tokens', owner.access_token, 'POST', {
+      name,
+      permissions,
+      organization_slugs: [slug],
+    })
+    assert.equal(r.status, 201, await r.clone().text())
+    return r.json()
+  }
+  try {
+    for (let i = 0; i < 120; i++) {
+      const [p] = await sql`select status from openstead.projects where ref=${ref}`
+      if (p.status === 'ACTIVE_HEALTHY') break
+      assert.notEqual(p.status, 'INIT_FAILED')
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    const scopedToken = await scoped('F031 CLI', [
+      'database_migrations_read',
+      'database_migrations_write',
+    ])
+    token = scopedToken.token
+    assert.deepEqual(await (await get()).json(), [])
+    await run(['init'])
+    await run(['link', '--project-ref', ref])
+    await run(['migration', 'new', 'first'])
+    const first = (await readdir(folder)).find((f) => f.endsWith('_first.sql'))!
+    const firstVersion = first.slice(0, 14),
+      firstSql =
+        "create table public.f031_probe(id int primary key,value text); insert into public.f031_probe values(1,'first');"
+    await writeFile(join(folder, first), firstSql)
+    assert.match(await run(['db', 'push', '--dry-run']), /Would apply/)
+    assert.deepEqual(await (await get()).json(), [])
+    assert.match(await run(['db', 'push']), /Migrations applied/)
+    assert.match(await run(['db', 'push']), /up to date/)
+    assert.match(await run(['migration', 'list']), /yes\tyes\tfirst/)
+    const detail = await (await get(root + '/' + firstVersion)).json()
+    assert.deepEqual(detail.statements, [firstSql])
+    assert.equal((await apply(firstVersion, firstSql)).status, 200)
+    assert.equal((await apply(firstVersion, 'select 123')).status, 409)
+    await run(['migration', 'new', 'second'])
+    const second = (await readdir(folder)).find((f) => f.endsWith('_second.sql'))!
+    const secondVersion = second.slice(0, 14)
+    await writeFile(
+      join(folder, second),
+      'create table public.f031_rollback(id int); select * from missing_f031_table;'
+    )
+    assert.match(await run(['db', 'push'], 1), /Migration failed/)
+    assert.equal((await (await get()).json()).length, 1)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const db = postgres({
+      host: '127.0.0.1',
+      port: p.db_port,
+      database: 'postgres',
+      username: 'postgres',
+      password: openRuntimeSecrets(p.runtime_secrets).password,
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      const [rolled] = await db`select to_regclass('public.f031_rollback') as relation`
+      assert.equal(rolled.relation, null)
+      await writeFile(
+        join(folder, second),
+        "begin; insert into public.f031_probe values(2,'second'); commit;"
+      )
+      assert.match(await run(['db', 'push']), /Migrations applied/)
+      assert.equal((await (await get()).json())[0].version, secondVersion)
+      const rows = await db`select * from public.f031_probe order by id`
+      assert.equal(rows.length, 2)
+      await writeFile(join(folder, first), firstSql + ' -- changed')
+      assert.match(await run(['db', 'push'], 1), /was changed/)
+      await writeFile(join(folder, first), firstSql)
+      await rename(join(folder, first), join(dir, 'held.sql'))
+      assert.match(await run(['db', 'push'], 1), /missing locally/)
+      await rename(join(dir, 'held.sql'), join(folder, first))
+      const configFile = join(dir, 'openstead', 'config.json'),
+        config = await readFile(configFile, 'utf8')
+      await writeFile(
+        configFile,
+        JSON.stringify({ projectRef: ref, apiUrl: 'https://untrusted.example' })
+      )
+      assert.match(await run(['migration', 'list'], 1), /OPENSTEAD_API_URL/)
+      await writeFile(configFile, config)
+      await db`alter table supabase_migrations.schema_migrations rename to f031_history_saved`
+      await db`create table supabase_migrations.schema_migrations(version text primary key)`
+      await db`insert into supabase_migrations.schema_migrations values('7')`
+      assert.deepEqual(await (await get()).json(), [{ version: '7' }])
+      assert.deepEqual(await (await get(root + '/7')).json(), { version: '7' })
+      await db`drop table supabase_migrations.schema_migrations`
+      await db`alter table supabase_migrations.f031_history_saved rename to schema_migrations`
+    } finally {
+      await db.end()
+    }
+    const readToken = await scoped('F031 read', ['database_migrations_read']),
+      otherToken = await scoped('F031 other', ['database_migrations_read'], otherOrg.slug)
+    assert.equal((await get(root, readToken.token)).status, 200)
+    assert.equal((await apply('99990101000000', 'select 1', readToken.token)).status, 403)
+    assert.equal((await get(root, otherToken.token)).status, 404)
+    assert.equal((await apply('99990101000000', 'select 1', reader.access_token)).status, 403)
+    assert.equal((await get(root, outsider.access_token)).status, 404)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await get()).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    assert.equal(
+      (await apply('99990101000000', 'set session authorization openstead_admin')).status,
+      400
+    )
+    await request('/profile/scoped-access-tokens/' + scopedToken.id, owner.access_token, 'DELETE')
+    assert.equal((await get(root, token)).status, 401)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -2,7 +2,7 @@ import { getMigrationsSql } from '@supabase/pg-meta'
 import { useQuery } from '@tanstack/react-query'
 
 import { databaseKeys } from './keys'
-import { unguarded } from '@/data/fetchers'
+import { get, handleError, unguarded } from '@/data/fetchers'
 import { executeSql } from '@/data/sql/execute-sql-mutation'
 import { PROJECT_STATUS } from '@/lib/constants'
 import type { StudioError } from '@/lib/errors/studio-errors'
@@ -11,7 +11,7 @@ import { UseCustomQueryOptions } from '@/types'
 export type DatabaseMigration = {
   version: string
   name?: string
-  statements?: string[]
+  statements?: readonly string[]
 }
 
 export type MigrationsVariables = {
@@ -23,7 +23,17 @@ export type MigrationsVariables = {
 export async function getMigrations(
   { projectRef, connectionString }: MigrationsVariables,
   signal?: AbortSignal
-) {
+): Promise<DatabaseMigration[]> {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+    if (!projectRef) throw Error('projectRef is required')
+    const { data, error } = await get('/v1/projects/{ref}/database/migrations', {
+      params: { path: { ref: projectRef } },
+      signal,
+      grant: unguarded.migrating,
+    })
+    if (error) handleError(error)
+    return data ? [...data] : []
+  }
   const sql = getMigrationsSql()
 
   try {
