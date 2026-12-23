@@ -1,4 +1,5 @@
 import { projectGraphql } from './project-graphql.ts'
+import { projectAuth } from './project-auth.ts'
 import { projectPitr } from './project-pitr.ts'
 import { projectBackups } from './project-backups.ts'
 import { projectMigrations } from './project-migrations.ts'
@@ -125,6 +126,7 @@ app.route('/', projectDisk)
 app.route('/', projectReplicas)
 app.route('/', projectHa)
 app.route('/', projectGraphql)
+app.route('/', projectAuth)
 app.route('/', projectApiConfig)
 app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
