@@ -45,6 +45,15 @@ export function oauthPermissions(scopes: readonly string[]) {
       permissions.add(permission)
   }
   if (scopes.includes('projects:read')) permissions.add('organization_projects_read')
+  if (scopes.includes('auth:read')) {
+    permissions.add('auth_config_read')
+    permissions.add('auth_users_read')
+  }
+  if (scopes.includes('auth:write')) {
+    permissions.add('auth_config_write')
+    permissions.add('auth_users_write')
+  }
+  if (scopes.includes('secrets:read')) permissions.add('api_gateway_keys_secret_read')
   return [...permissions]
 }
 

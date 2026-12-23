@@ -1,3 +1,4 @@
+import { reconcileProjectAuth } from './project-auth-runtime.ts'
 import { runProjectPitr } from './project-pitr-worker.ts'
 import { runProjectBackups } from './project-backup-worker.ts'
 import { runProjectUpgrades } from './project-upgrade-worker.ts'
@@ -40,9 +41,9 @@ const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
 maintenanceTimer.unref()
 const configTimer = setInterval(
   () =>
-    void reconcileApiConfigs().catch(() =>
-      console.error('API configuration reconciliation failed.')
-    ),
+    void reconcileApiConfigs()
+      .then(() => reconcileProjectAuth())
+      .catch(() => console.error('API configuration reconciliation failed.')),
   15000
 )
 configTimer.unref()

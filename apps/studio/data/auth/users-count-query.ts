@@ -33,7 +33,13 @@ export async function getUsersCount(
   }: UsersCountVariables,
   signal?: AbortSignal
 ) {
-  const sql = getUsersCountSQL({ filter, keywords, providers, forceExactCount, column })
+  const sql = getUsersCountSQL({
+    filter,
+    keywords,
+    providers,
+    forceExactCount: process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || forceExactCount,
+    column,
+  })
 
   const { result } = await executeSql(
     {

@@ -25,7 +25,7 @@ export const AuthProvidersLayout = ({ children }: PropsWithChildren<{}>) => {
 
   const navItems = [
     {
-      label: 'Supabase Auth',
+      label: 'Openstead Auth',
       to: '/project/$ref/auth/providers' as const,
     },
     ...(authenticationThirdPartyAuth

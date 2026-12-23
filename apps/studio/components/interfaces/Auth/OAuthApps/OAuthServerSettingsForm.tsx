@@ -224,7 +224,7 @@ export const OAuthServerSettingsForm = () => {
                     render={({ field }) => (
                       <FormItemLayout
                         layout="flex-row-reverse"
-                        label="Enable the Supabase OAuth Server"
+                        label="Enable the Openstead OAuth Server"
                         description="Enable OAuth server functionality for your project to create and manage OAuth applications."
                       >
                         <FormControl>

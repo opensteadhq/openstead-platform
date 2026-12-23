@@ -158,6 +158,21 @@ export const TemplateEditor = ({ template, isReadOnly = false }: TemplateEditorP
 
     const [subjectKey] = Object.keys(properties)
 
+    if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+      updateAuthConfig(
+        { projectRef, config: payload },
+        {
+          onSuccess: () => {
+            setIsSavingTemplate(false)
+            setHasUnsavedChanges(false)
+            toast.success('Successfully updated email template')
+          },
+          onError: () => setIsSavingTemplate(false),
+        }
+      )
+      return
+    }
+
     validateSpam(
       {
         projectRef,
@@ -429,7 +444,15 @@ export const TemplateEditor = ({ template, isReadOnly = false }: TemplateEditorP
               )}
             </CardContent>
 
-            <SpamValidation spamRules={spamRules} />
+            {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+              <Admonition
+                type="default"
+                title="Spam scoring is not configured"
+                description="Test delivery with your SMTP provider before sending these templates to users."
+              />
+            ) : (
+              <SpamValidation spamRules={spamRules} />
+            )}
 
             <CardFooter className="flex flex-row justify-between gap-2">
               {hasCustomTemplate && (

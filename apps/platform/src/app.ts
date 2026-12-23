@@ -18,6 +18,7 @@ import { projectGateway } from './project-gateway.ts'
 import { projects } from './projects.ts'
 import { webhooks } from './webhooks.ts'
 import { tokens } from './tokens.ts'
+import { projectThirdPartyAuth } from './project-third-party-auth.ts'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -84,6 +85,7 @@ const dataCors = cors({
     'accept-profile',
     'content-profile',
     'x-client-info',
+    'x-supabase-api-version',
     'if-match',
     'if-none-match',
   ],
@@ -98,7 +100,7 @@ const dataCors = cors({
   allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql)\/v1(?:\/|$)/.test(
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth)\/v1(?:\/|$)/.test(
     c.req.path
   )
     ? dataCors(c, next)
@@ -109,7 +111,7 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql)\/v1(?:\/|$)/.test(
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth)\/v1(?:\/|$)/.test(
       c.req.path
     )
   )
@@ -127,6 +129,7 @@ app.route('/', projectReplicas)
 app.route('/', projectHa)
 app.route('/', projectGraphql)
 app.route('/', projectAuth)
+app.route('/', projectThirdPartyAuth)
 app.route('/', projectApiConfig)
 app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
@@ -179,6 +182,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   await membership(c.get('account').id, c.req.param('slug'))
   return c.json({
     entitlements: [
+      ...['auth.user_sessions', 'auth.mfa_phone', 'auth.mfa_enhanced_security'].map((key) => ({
+        feature: { key, type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      })),
       {
         feature: { key: 'pitr.available_variants', type: 'set' },
         hasAccess: true,

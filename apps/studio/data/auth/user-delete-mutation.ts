@@ -40,6 +40,7 @@ export const useUserDeleteMutation = ({
       if (!skipInvalidation) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: authKeys.usersInfinite(projectRef) }),
+          queryClient.invalidateQueries({ queryKey: authKeys.usersCount(projectRef) }),
         ])
       }
 

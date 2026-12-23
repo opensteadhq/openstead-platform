@@ -39,6 +39,7 @@ export const useUserInviteMutation = ({
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: authKeys.usersInfinite(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: authKeys.usersCount(projectRef) }),
       ])
 
       await onSuccess?.(data, variables, context)

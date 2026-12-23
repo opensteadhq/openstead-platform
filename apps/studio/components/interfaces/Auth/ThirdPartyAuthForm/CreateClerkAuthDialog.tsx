@@ -123,7 +123,7 @@ export const CreateClerkAuthIntegrationDialog = ({
                   target="_blank"
                   rel="noopener"
                 >
-                  Clerk's Connect with Supabase page
+                  Clerk's Connect with Openstead page
                 </InlineLink>{' '}
                 to configure your Clerk instance.
               </p>

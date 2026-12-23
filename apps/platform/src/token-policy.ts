@@ -10,6 +10,46 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  { method: 'GET', path: '/platform/auth/{ref}/config', permission: 'auth_config_read' },
+  { method: 'PATCH', path: '/platform/auth/{ref}/config', permission: 'auth_config_write' },
+  { method: 'POST', path: '/platform/auth/{ref}/users', permission: 'auth_users_write' },
+  { method: 'PATCH', path: '/platform/auth/{ref}/users/{id}', permission: 'auth_users_write' },
+  { method: 'DELETE', path: '/platform/auth/{ref}/users/{id}', permission: 'auth_users_write' },
+  {
+    method: 'DELETE',
+    path: '/platform/auth/{ref}/users/{id}/factors',
+    permission: 'auth_users_write',
+  },
+  ...(['invite', 'recover', 'magiclink', 'otp'] as const).map((path) => ({
+    method: 'POST' as const,
+    path: `/platform/auth/{ref}/${path}`,
+    permission: 'auth_users_write' as const,
+  })),
+  {
+    method: 'POST',
+    path: '/platform/auth/{ref}/templates/{template}/reset',
+    permission: 'auth_config_write',
+  },
+  {
+    method: 'GET',
+    path: '/v1/projects/{ref}/config/auth/third-party-auth',
+    permission: 'auth_config_read',
+  },
+  {
+    method: 'POST',
+    path: '/v1/projects/{ref}/config/auth/third-party-auth',
+    permission: 'auth_config_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/v1/projects/{ref}/config/auth/third-party-auth/{id}',
+    permission: 'auth_config_write',
+  },
+  {
+    method: 'POST',
+    path: '/platform/projects/{ref}/api-keys/temporary',
+    permission: 'api_gateway_keys_secret_read',
+  },
   { method: 'POST', path: '/platform/projects/{ref}/api/graphql', permission: 'database_write' },
   {
     method: 'GET',
@@ -203,6 +243,13 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'database_write',
+    'project_config_read',
+    'auth_config_read',
+    'auth_config_write',
+    'auth_users_read',
+    'auth_users_write',
+    'api_gateway_keys_secret_read',
     'backups_read',
     'backups_write',
     'database_migrations_read',
@@ -218,6 +265,13 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'database_write',
+    'project_config_read',
+    'auth_config_read',
+    'auth_config_write',
+    'auth_users_read',
+    'auth_users_write',
+    'api_gateway_keys_secret_read',
     'backups_read',
     'backups_write',
     'database_migrations_read',
@@ -230,6 +284,10 @@ export const roleScopes = {
     'organization_projects_create',
   ],
   developer: [
+    'database_write',
+    'project_config_read',
+    'auth_config_read',
+    'auth_users_read',
     'backups_read',
     'database_migrations_read',
     'database_migrations_write',
@@ -239,6 +297,9 @@ export const roleScopes = {
     'organization_projects_read',
   ],
   readonly: [
+    'project_config_read',
+    'auth_config_read',
+    'auth_users_read',
     'backups_read',
     'database_migrations_read',
     'organization_config_read',
@@ -262,12 +323,12 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
       message: 'This operation requires organization or account access.',
     })
   const project = path.match(
-    /^(?:\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?|\/platform\/database\/([a-f0-9]{20})\/(?:backups(?:\/(?:restore|download|downloadable-backups|pitr(?:\/(?:status|config))?))?|clone(?:\/status)?))$/
+    /^\/(?:v1|platform)\/(?:projects|auth|database|pg-meta)\/([a-f0-9]{20})(?:\/|$)/
   )
   if (project) {
     const [row] = await sql<
       { organization_id: string; role: keyof typeof roleScopes }[]
-    >`select p.organization_id::text,m.role from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where p.ref=${project[1] ?? project[2]} and m.user_id=${c.get('account').id} and p.status<>'REMOVED'`
+    >`select p.organization_id::text,m.role from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where p.ref=${project[1]} and m.user_id=${c.get('account').id} and p.status<>'REMOVED'`
     if (
       !row ||
       (grant.organizationIds !== null && !grant.organizationIds.includes(row.organization_id))

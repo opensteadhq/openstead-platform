@@ -1,3 +1,4 @@
+import { normalizeThirdPartyToken } from './project-third-party-auth.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { z } from 'zod'
 import { recordApiMetric } from './project-overview.ts'
@@ -16,6 +17,25 @@ export async function runtimeApiKey(ref: string, role: 'anon' | 'service_role', 
     .setExpirationTime('10y')
     .sign(new TextEncoder().encode(secret))
 }
+projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
+  const p = await projectAccess(c.get('account').id, c.req.param('ref'), true)
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (!p.runtime_secrets || p.status !== 'ACTIVE_HEALTHY')
+    throw new HTTPException(409, { message: 'Wait for the project to be ready.' })
+  const expiry = z.coerce
+    .number()
+    .int()
+    .min(30)
+    .max(3600)
+    .parse(c.req.query('authorization_exp') ?? 60)
+  const key = await new SignJWT({ role: 'service_role', ref: p.ref, iss: 'openstead-project' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime(`${expiry}s`)
+    .sign(new TextEncoder().encode(openRuntimeSecrets(p.runtime_secrets).jwtSecret))
+  return c.json({ api_key: key })
+})
 projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
   let restHealthy = false
@@ -28,19 +48,32 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
       ).ok
     } catch {}
   }
+  let authHealthy = false
+  if (p.auth_port && p.status === 'ACTIVE_HEALTHY') {
+    try {
+      authHealthy = (
+        await fetch(`http://127.0.0.1:${p.auth_port}/health`, { signal: AbortSignal.timeout(2000) })
+      ).ok
+    } catch {}
+  }
   return c.json(
     ['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
       name,
-      healthy: ['db', 'rest'].includes(name) && restHealthy,
-      status: ['db', 'rest'].includes(name)
-        ? restHealthy
-          ? 'ACTIVE_HEALTHY'
-          : p.status === 'COMING_UP'
-            ? 'COMING_UP'
-            : p.status === 'INACTIVE'
-              ? 'DISABLED'
-              : 'UNHEALTHY'
-        : 'DISABLED',
+      healthy: name === 'auth' ? authHealthy : ['db', 'rest'].includes(name) && restHealthy,
+      status:
+        name === 'auth'
+          ? authHealthy
+            ? 'ACTIVE_HEALTHY'
+            : 'UNHEALTHY'
+          : ['db', 'rest'].includes(name)
+            ? restHealthy
+              ? 'ACTIVE_HEALTHY'
+              : p.status === 'COMING_UP'
+                ? 'COMING_UP'
+                : p.status === 'INACTIVE'
+                  ? 'DISABLED'
+                  : 'UNHEALTHY'
+            : 'DISABLED',
       info:
         name === 'rest'
           ? {
@@ -187,7 +220,18 @@ const dataGateway: Handler<Env> = async (c) => {
     const value = c.req.header(name)
     if (value) headers.set(name, value)
   }
-  headers.set('authorization', c.req.header('authorization') ?? 'Bearer ' + apiKey)
+  let authorization = c.req.header('authorization') ?? 'Bearer ' + apiKey
+  const bearer = authorization.replace(/^Bearer /, '')
+  try {
+    await jwtVerify(bearer, new TextEncoder().encode(jwtSecret), { algorithms: ['HS256'] })
+  } catch {
+    try {
+      authorization = 'Bearer ' + (await normalizeThirdPartyToken(p.ref, bearer, jwtSecret))
+    } catch {
+      throw new HTTPException(401, { message: 'Invalid application access token.' })
+    }
+  }
+  headers.set('authorization', authorization)
   let response: Response
   try {
     response = await fetch(`http://127.0.0.1:${restPort}${path}${incoming.search}`, {

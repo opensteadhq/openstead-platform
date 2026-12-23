@@ -1,3 +1,4 @@
+import { authConfigSchema } from './project-auth-config.ts'
 import { UPGRADE_IMAGE, UPGRADE_BLOCK_IMAGE } from './project-upgrade-catalog.ts'
 import { haEnabled, HA_IMAGE, HA_MEMORY } from './project-ha.ts'
 import { removeProjectReplicas } from './project-replica-runtime.ts'
@@ -36,6 +37,7 @@ const key = createHash('sha256')
   .digest()
 const secretsSchema = z.object({
   password: z.string(),
+  authConfig: authConfigSchema.optional(),
   replicationPassword: z.string().optional(),
   adminPassword: z.string(),
   authenticatorPassword: z.string(),
@@ -107,7 +109,7 @@ export async function removeProjectRuntime(ref: string) {
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
-  for (const name of [`openstead-project-${ref}-pooler`, n.rest, n.db])
+  for (const name of [`openstead-project-${ref}-pooler`, n.auth, n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
   await (await import('./project-pitr-storage.ts')).removePitrArtifacts(ref)
@@ -401,21 +403,8 @@ async function initialize(project: RuntimeProject) {
     }
     if (!healthy) throw Error('The Data API did not become ready within the provisioning deadline.')
     await step(project.ref, 'Starting Auth API')
-    const authEnv = join(temp, 'auth.env')
-    await writeFile(
-      authEnv,
-      `GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:${secret.adminPassword}@${n.db}:5432/postgres?sslmode=disable\nGOTRUE_JWT_SECRET=${secret.jwtSecret}\nGOTRUE_JWT_EXP=3600\nGOTRUE_SITE_URL=http://localhost:3000\nGOTRUE_DISABLE_SIGNUP=false\nGOTRUE_MAILER_AUTOCONFIRM=true\nPORT=9999\n`,
-      { mode: 0o600 }
-    )
-    if (!(await exists('container', n.auth)))
-      await docker([
-        'run', '-d', '--name', n.auth, '--label', `openstead.project=${project.ref}`,
-        '--network', n.network, '--memory', '256m', '--cpus', '0.25', '--pids-limit', '128',
-        '--restart', 'unless-stopped', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-        '--env-file', authEnv, '-p', '127.0.0.1::9999', 'supabase/gotrue:v2.200.0',
-      ])
-    await docker(['start', n.auth])
-    const authPort = await portFor(n.auth, 9999)
+    const { ensureProjectAuth } = await import('./project-auth-runtime.ts')
+    const authPort = await ensureProjectAuth({ ...project, db_port: dbPort })
     if (!isHa)
       await (
         await import('./project-connection-runtime.ts')

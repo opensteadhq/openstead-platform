@@ -15,6 +15,8 @@ permissionRoutes.get('/v2', async (c) => {
   >`select p.ref,o.slug,m.role from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id}`
   const read = [
     'project_admin_read',
+    'auth_config_read',
+    'auth_users_read',
     'database_config_read',
     'database_pooling_config_read',
     'database_ssl_config_read',
@@ -49,6 +51,8 @@ permissionRoutes.get('/v2', async (c) => {
               ? [
                   'api_gateway_keys_secret_read',
                   'project_admin_write',
+                  'auth_config_write',
+                  'auth_users_write',
                   'backups_write',
                   'infra_add_ons_write',
                   'project_operations_write',

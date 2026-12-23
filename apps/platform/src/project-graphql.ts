@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import { normalizeThirdPartyToken } from './project-third-party-auth.ts'
 import { jwtVerify } from 'jose'
 import { z } from 'zod'
 import { sql } from './database.ts'
@@ -114,7 +115,12 @@ projectGraphql.all('/project/:ref/graphql/v1', async (c) => {
     })
     if (payload.ref !== ref || !['anon', 'service_role'].includes(String(payload.role)))
       throw Error('Scope mismatch')
-    const token = c.req.header('authorization')?.replace(/^Bearer /, '') ?? key
+    let token = c.req.header('authorization')?.replace(/^Bearer /, '') ?? key
+    try {
+      await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] })
+    } catch {
+      token = await normalizeThirdPartyToken(ref, token, secret)
+    }
     const verified = await jwtVerify(token, new TextEncoder().encode(secret), {
       algorithms: ['HS256'],
     })
