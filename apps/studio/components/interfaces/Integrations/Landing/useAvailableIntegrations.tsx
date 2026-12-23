@@ -256,9 +256,11 @@ export const useAvailableIntegrations = () => {
   }, [integrationsWrappers, isCLI, isWarehouseAvailable, marketplaceWrappers])
 
   const dataWithMarketplace = useMemo(() => {
-    return [...marketplaceIntegrations, ...allIntegrations].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    )
+    const builtInIds = new Set(allIntegrations.map((integration) => integration.id))
+    return [
+      ...marketplaceIntegrations.filter((integration) => !builtInIds.has(integration.id)),
+      ...allIntegrations,
+    ].sort((a, b) => a.name.localeCompare(b.name))
   }, [marketplaceIntegrations, allIntegrations])
 
   return {

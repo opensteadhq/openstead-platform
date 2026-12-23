@@ -1,5 +1,6 @@
 import { SimpleCodeBlock } from 'ui-patterns/SimpleCodeBlock'
 
+import { brandDataApiCode } from './CodeSnippet.utils'
 import { useTrack } from '@/lib/telemetry/track'
 
 interface CodeSnippetProps {
@@ -13,6 +14,7 @@ interface CodeSnippetProps {
 
 const CodeSnippet = ({ selectedLang, snippet }: CodeSnippetProps) => {
   const track = useTrack()
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
 
   const handleCopy = () => {
     track('api_docs_code_copy_button_clicked', {
@@ -24,10 +26,14 @@ const CodeSnippet = ({ selectedLang, snippet }: CodeSnippetProps) => {
   if (!snippet[selectedLang]) return null
   return (
     <div>
-      <h4 className="heading-default mb-2">{snippet.title}</h4>
+      <h4 className="heading-default mb-2">
+        {isOpenstead ? snippet.title?.replaceAll('Supabase', 'Openstead') : snippet.title}
+      </h4>
       <div className="[&_.codeBlock]:p-0 [&_.token-line]:text-sm">
         <SimpleCodeBlock className={snippet[selectedLang]?.language} onCopy={handleCopy}>
-          {snippet[selectedLang]?.code}
+          {isOpenstead
+            ? brandDataApiCode(snippet[selectedLang]?.code ?? '')
+            : snippet[selectedLang]?.code}
         </SimpleCodeBlock>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { publicApiDocument } from './project-openapi.ts'
 import { z } from 'zod'
 import { recordApiMetric } from './project-overview.ts'
 import { Hono, type Handler } from 'hono'
@@ -113,7 +114,7 @@ const dataGateway: Handler<Env> = async (c) => {
           'apikey,authorization,content-type,prefer,range,accept-profile,content-profile',
         'Access-Control-Allow-Methods': c.req.param('replicaId')
           ? 'GET,HEAD,OPTIONS'
-          : 'GET,HEAD,POST,PATCH,DELETE,OPTIONS',
+          : 'GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS',
       },
     })
   const ref = z
@@ -128,6 +129,8 @@ const dataGateway: Handler<Env> = async (c) => {
     throw new HTTPException(503, {
       message: 'The Data API is disabled. Enable it in project settings.',
     })
+  if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method))
+    throw new HTTPException(405, { message: 'This Data API method is not supported.' })
   const jwtSecret = runtimeSecret.jwtSecret
   const apiKey = c.req.header('apikey')
   if (!apiKey) throw new HTTPException(401, { message: 'A project API key is required.' })
@@ -178,29 +181,58 @@ const dataGateway: Handler<Env> = async (c) => {
     'range-unit',
     'accept-profile',
     'content-profile',
+    'if-match',
+    'if-none-match',
   ]) {
     const value = c.req.header(name)
     if (value) headers.set(name, value)
   }
   headers.set('authorization', c.req.header('authorization') ?? 'Bearer ' + apiKey)
-  const response = await fetch(`http://127.0.0.1:${restPort}${path}${incoming.search}`, {
-    method: c.req.method,
-    headers,
-    body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : await c.req.arrayBuffer(),
-    redirect: 'manual',
-    signal: AbortSignal.timeout(20000),
-  })
+  let response: Response
+  try {
+    response = await fetch(`http://127.0.0.1:${restPort}${path}${incoming.search}`, {
+      method: c.req.method,
+      headers,
+      body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : await c.req.arrayBuffer(),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20000),
+    })
+  } catch {
+    throw new HTTPException(503, {
+      message: 'The Data API is unavailable. Wait and retry your request.',
+    })
+  }
   await recordApiMetric(ref, response.status)
   const output = new Headers()
-  for (const name of ['content-type', 'content-range', 'range-unit', 'preference-applied']) {
+  for (const name of [
+    'content-type',
+    'content-range',
+    'range-unit',
+    'preference-applied',
+    'content-profile',
+    'location',
+    'etag',
+    'vary',
+  ]) {
     const value = response.headers.get(name)
     if (value) output.set(name, value)
   }
+  const location = output.get('location')
+  if (location?.startsWith('/')) output.set('location', prefix + location)
   output.set('Access-Control-Allow-Origin', '*')
-  return new Response(c.req.method === 'HEAD' ? null : response.body, {
+  const body =
+    path === '/' &&
+    c.req.method === 'GET' &&
+    response.ok &&
+    response.headers.get('content-type')?.includes('openapi')
+      ? JSON.stringify(publicApiDocument(await response.json(), new URL(prefix, c.req.url)))
+      : response.body
+  return new Response(c.req.method === 'HEAD' ? null : body, {
     status: response.status,
     headers: output,
   })
 }
+projectGateway.all('/project/:ref/rest/v1', dataGateway)
 projectGateway.all('/project/:ref/rest/v1/*', dataGateway)
+projectGateway.all('/project/:ref/replicas/:replicaId/rest/v1', dataGateway)
 projectGateway.all('/project/:ref/replicas/:replicaId/rest/v1/*', dataGateway)

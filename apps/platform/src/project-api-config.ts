@@ -115,7 +115,7 @@ export async function applyApiConfig(p: RuntimeProject, config: ApiConfig) {
     database: 'postgres',
     max: 1,
     connect_timeout: 3,
-    connection: { statement_timeout: 5000 },
+    connection: { statement_timeout: 5000, event_triggers: 'off' },
   })
   try {
     const names = [

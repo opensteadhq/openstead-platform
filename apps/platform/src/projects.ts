@@ -1,3 +1,4 @@
+import { publicApiDocument } from './project-openapi.ts'
 import { haEligibility } from './project-ha.ts'
 import { listReplicaRecords } from './project-replica-runtime.ts'
 import { assertComputeCapacity, computeAddons } from './project-compute.ts'
@@ -224,6 +225,7 @@ projects.get('/:ref/settings', async (c) => {
       ? await (await import('./project-connection-runtime.ts')).ensureConnections(p)
       : undefined
   const base = new URL(projectResponse(p).restUrl.replace('/rest/v1', ''))
+  const apiConfig = await (await import('./project-api-config.ts')).desiredConfig(p)
   const { openRuntimeSecrets } = await import('./project-runtime.ts')
   const { runtimeApiKey } = await import('./project-gateway.ts')
   return c.json({
@@ -237,7 +239,7 @@ projects.get('/:ref/settings', async (c) => {
     app_config: {
       protocol: base.protocol.replace(':', ''),
       endpoint: base.host + base.pathname,
-      db_schema: p.runtime_secrets && openRuntimeSecrets(p.runtime_secrets).dataApi ? 'public' : '',
+      db_schema: apiConfig.db_schema,
       storage_endpoint: '',
     },
     service_api_keys: p.runtime_secrets
@@ -353,18 +355,53 @@ projects.get('/:ref/databases-statuses', async (c) => {
   ])
 })
 projects.all('/:ref/api/rest', async (c) => {
+  if (!['GET', 'HEAD'].includes(c.req.method)) {
+    c.header('Allow', 'GET, HEAD')
+    return c.json({ message: 'Use GET to retrieve API documentation.' }, 405)
+  }
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  if (!p.rest_port || p.status !== 'ACTIVE_HEALTHY')
-    throw new HTTPException(503, {
-      message: p.initialization_error ?? 'Project initialization is still in progress.',
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (!p.rest_port || !p.runtime_secrets || p.status !== 'ACTIVE_HEALTHY')
+    throw new HTTPException(503, { message: 'Resume the project and wait for it to become ready.' })
+  const { desiredConfig } = await import('./project-api-config.ts')
+  const { runtimeApiKey } = await import('./project-gateway.ts')
+  const settings = await desiredConfig(p)
+  const schemas = settings.db_schema
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+  if (!schemas.length)
+    throw new HTTPException(409, { message: 'Enable the Data API to view its documentation.' })
+  const schema = z
+    .string()
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/)
+    .parse(c.req.query('schema') ?? schemas[0])
+  if (!schemas.includes(schema))
+    throw new HTTPException(400, { message: 'Select an exposed API schema.' })
+  const secret = openRuntimeSecrets(p.runtime_secrets)
+  let response: Response
+  try {
+    response = await fetch(`http://127.0.0.1:${p.rest_port}/`, {
+      headers: {
+        accept: 'application/openapi+json',
+        'accept-profile': schema,
+        authorization: 'Bearer ' + (await runtimeApiKey(p.ref, 'service_role', secret.jwtSecret)),
+      },
+      signal: AbortSignal.timeout(5000),
     })
-  const response = await fetch(`http://127.0.0.1:${p.rest_port}/`, {
-    method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
-    signal: AbortSignal.timeout(2000),
-  })
-  return new Response(c.req.method === 'HEAD' ? null : await response.text(), {
-    status: response.status,
-    headers: { 'Content-Type': 'application/json' },
+  } catch {
+    throw new HTTPException(503, {
+      message: 'The Data API is unavailable. Wait and refresh the documentation.',
+    })
+  }
+  if (!response.ok)
+    throw new HTTPException(503, {
+      message: 'The API schema is refreshing. Wait and refresh the documentation.',
+    })
+  const document = publicApiDocument(await response.json(), new URL(projectResponse(p).restUrl))
+  return new Response(c.req.method === 'HEAD' ? null : JSON.stringify(document), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   })
 })
 export const projectCard = (p: RuntimeProject) => ({

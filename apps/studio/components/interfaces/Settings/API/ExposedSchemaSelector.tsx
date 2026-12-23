@@ -103,6 +103,8 @@ export const ExposedSchemaSelector = ({
 
   if (isSuccess) {
     schemasSummary = `${selectedCount} of ${totalCount} ${pluralize(totalCount, 'schema')} exposed`
+  } else if (isError) {
+    schemasSummary = 'Unable to load schemas'
   } else {
     schemasSummary = 'Loading schemas...'
   }

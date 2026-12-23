@@ -5,6 +5,7 @@ import { Admonition } from 'ui-patterns/Admonition'
 
 import { DataApiEnableSwitch } from '@/components/interfaces/Settings/API/DataApiEnableSwitch'
 import { DataApiProjectUrlCard } from '@/components/interfaces/Settings/API/DataApiProjectUrlCard'
+import { AlertError } from '@/components/ui/AlertError'
 import { useIsDataApiEnabled } from '@/hooks/misc/useIsDataApiEnabled'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { IS_PLATFORM, PROJECT_STATUS } from '@/lib/constants'
@@ -12,8 +13,15 @@ import { IS_PLATFORM, PROJECT_STATUS } from '@/lib/constants'
 export const DataApiURLSettings = () => {
   const { ref: projectRef } = useParams()
   const { data: project, isPending: isProjectLoading } = useSelectedProjectQuery()
-  const { isEnabled, isPending: isConfigLoading } = useIsDataApiEnabled({ projectRef })
+  const {
+    isEnabled,
+    isPending: isConfigLoading,
+    error: configError,
+  } = useIsDataApiEnabled({ projectRef })
   const isLoading = isProjectLoading || isConfigLoading
+
+  if (configError)
+    return <AlertError error={configError} subject="Failed to retrieve Data API settings" />
 
   return (
     <div className="flex flex-col">

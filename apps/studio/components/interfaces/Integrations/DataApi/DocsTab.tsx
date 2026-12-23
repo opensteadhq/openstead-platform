@@ -9,6 +9,7 @@ import { DataApiDisabledState } from '@/components/interfaces/Integrations/DataA
 import { DocsMenu } from '@/components/interfaces/Integrations/DataApi/DocsMenu'
 import { DocsMobileNav } from '@/components/interfaces/Integrations/DataApi/DocsMobileNav'
 import { DocView } from '@/components/interfaces/Integrations/DataApi/DocView'
+import { AlertError } from '@/components/ui/AlertError'
 import { NotExposedEntitiesIndicator } from '@/components/ui/NotExposedEntitiesIndicator'
 import { useOpenAPISpecQuery } from '@/data/open-api/api-spec-query'
 import { partitionExposedDocsEntities } from '@/data/privileges/exposed-docs-entities'
@@ -29,7 +30,11 @@ export const DataApiDocsTab = () => {
   const [selectedLang, setSelectedLang] = useState<'js' | 'bash'>('js')
   const [selectedApiKey, setSelectedApiKey] = useState<ShowApiKey>(DEFAULT_KEY)
 
-  const { isEnabled, isPending: isConfigLoading } = useIsDataApiEnabled({ projectRef })
+  const {
+    isEnabled,
+    isPending: isConfigLoading,
+    error: configError,
+  } = useIsDataApiEnabled({ projectRef })
 
   const dataApiEnabled = !!projectRef && !isPaused && isEnabled
 
@@ -119,6 +124,9 @@ export const DataApiDocsTab = () => {
     excludedTablesCount,
     excludedFunctionsCount,
   ])
+
+  if (configError)
+    return <AlertError error={configError} subject="Failed to retrieve Data API settings" />
 
   if (isConfigLoading) {
     return (

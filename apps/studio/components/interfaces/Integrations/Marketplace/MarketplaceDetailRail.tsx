@@ -69,7 +69,10 @@ const tryHostname = (url: string | null | undefined) => {
 }
 
 export const MarketplaceDetailRail = ({ integration, isInstalled }: MarketplaceDetailRailProps) => {
-  const typeLabel = getMarketplaceTypeLabel(getMarketplaceType(integration))
+  const typeLabel =
+    integration.id === 'data_api'
+      ? 'Data API'
+      : getMarketplaceTypeLabel(getMarketplaceType(integration))
   const docsUrl = integration.docsUrl ?? undefined
   const siteUrl = integration.siteUrl ?? undefined
   const siteHost = tryHostname(siteUrl)

@@ -46,7 +46,9 @@ import { useProjectPostgrestConfigQuery } from '@/data/config/project-postgrest-
 import { useProjectPostgrestConfigUpdateMutation } from '@/data/config/project-postgrest-config-update-mutation'
 import { authenticatorRoleConfigQueryOptions } from '@/data/database/authenticator-role-config-query'
 import { useSchemasQuery } from '@/data/database/schemas-query'
+import { docsKeys } from '@/data/docs/keys'
 import { unguarded } from '@/data/fetchers'
+import { openApiKeys } from '@/data/open-api/keys'
 import { defaultPrivilegesQueryOptions } from '@/data/privileges/default-privileges-query'
 import { privilegeKeys } from '@/data/privileges/keys'
 import { useUpdateDefaultPrivilegesMutation } from '@/data/privileges/update-default-privileges-mutation'
@@ -243,6 +245,10 @@ export const PostgrestConfig = () => {
       }
 
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: docsKeys.jsonSchema(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: openApiKeys.apiSpec(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: privilegeKeys.exposedTablesAll(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: privilegeKeys.exposedFunctionsAll(projectRef) }),
         queryClient.invalidateQueries({
           queryKey: privilegeKeys.exposedTablesInfinite(projectRef),
         }),

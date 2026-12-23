@@ -3,8 +3,11 @@ import { components } from 'api-types'
 import { toast } from 'sonner'
 
 import { configKeys } from './keys'
+import { docsKeys } from '@/data/docs/keys'
 import { handleError, patch } from '@/data/fetchers'
 import { lintKeys } from '@/data/lint/keys'
+import { openApiKeys } from '@/data/open-api/keys'
+import { privilegeKeys } from '@/data/privileges/keys'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -69,6 +72,10 @@ export const useProjectPostgrestConfigUpdateMutation = ({
         queryClient.invalidateQueries({ queryKey: configKeys.postgrest(projectRef) }),
         queryClient.invalidateQueries({ queryKey: lintKeys.lint(projectRef) }),
         queryClient.invalidateQueries({ queryKey: configKeys.projectConfig(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: docsKeys.jsonSchema(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: openApiKeys.apiSpec(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: privilegeKeys.exposedTablesAll(projectRef) }),
+        queryClient.invalidateQueries({ queryKey: privilegeKeys.exposedFunctionsAll(projectRef) }),
       ])
       await onSuccess?.(data, variables, context)
     },

@@ -44,7 +44,7 @@ const Authentication = ({ selectedLang, showApiKey }: AuthenticationProps) => {
         title="Authentication"
         content={
           <>
-            <p>Supabase works through a mixture of JWT and Key auth.</p>
+            <p>Openstead works through a mixture of JWT and Key auth.</p>
             <p>
               If no <code>Authorization</code> header is included, the API will assume that you are
               making a request with an anonymous user.
@@ -68,7 +68,7 @@ const Authentication = ({ selectedLang, showApiKey }: AuthenticationProps) => {
             </p>
             <p>
               In this documentation, we will refer to the key using the name{' '}
-              <code>SUPABASE_KEY</code>.
+              <code>OPENSTEAD_KEY</code>.
             </p>
             <p>
               We have provided you a Client Key to get started. You will soon be able to add as many

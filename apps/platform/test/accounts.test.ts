@@ -5867,3 +5867,244 @@ test('F033 WAL recovery preserves committed history, rotates retention and rejec
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F034 generated REST API honors RLS, schema profiles, SDK requests and public gateway metadata', async () => {
+  const { projectAdmin } = await import('../src/project-connection-runtime.ts'),
+    { openRuntimeSecrets, removeProjectRuntime } = await import('../src/project-runtime.ts'),
+    { runtimeApiKey } = await import('../src/project-gateway.ts'),
+    { SignJWT } = await import('jose')
+  const owner = await createAccount('f034-owner'),
+    reader = await createAccount('f034-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-rest',
+      tier: 'tier_free',
+    })
+  ).json()
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F034 REST Checks',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F034-Database-Test-42!',
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json(),
+    base = 'http://localhost:8083/project/' + ref + '/rest/v1'
+  const state = async () =>
+    (
+      await sql<
+        import('../src/project-runtime.ts').RuntimeProject[]
+      >`select * from openstead.projects where ref=${ref}`
+    )[0]
+  async function wait(check: () => Promise<boolean>) {
+    for (let i = 0; i < 160; i++) {
+      if (await check()) return
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    assert.fail('REST initialization deadline')
+  }
+  try {
+    await wait(async () => (await state()).status === 'ACTIVE_HEALTHY')
+    const p = await state(),
+      secret = openRuntimeSecrets(p.runtime_secrets!)
+    const anon = await runtimeApiKey(ref, 'anon', secret.jwtSecret),
+      service = await runtimeApiKey(ref, 'service_role', secret.jwtSecret)
+    const userId = randomUUID(),
+      otherId = randomUUID()
+    const user = await new SignJWT({ role: 'authenticated' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode(secret.jwtSecret))
+    const db = projectAdmin(p)
+    try {
+      await db`create table public.f034_categories(id int primary key,name text)`
+      await db`create table public.f034_records(id int primary key,category_id int references public.f034_categories,owner_id uuid,name text,visible boolean default false)`
+      await db`insert into public.f034_categories values(1,'Category')`
+      await db`insert into public.f034_records values(1,1,${userId},'Public',true),(2,1,${otherId},'Other private',false),(3,1,${userId},'Own private',false)`
+      await db`alter table public.f034_records enable row level security`
+      await db`create policy public_read on public.f034_records for select to anon using(visible)`
+      await db`create policy own_records on public.f034_records to authenticated using(owner_id=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid) with check(owner_id=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid)`
+      await db`create function public.f034_echo(value text) returns text language sql immutable as 'select value'`
+      await db`create schema api`
+      await db`grant usage on schema api to anon,authenticated,service_role`
+      await db`create table api.f034_profile(id int primary key)`
+      await db`insert into api.f034_profile values(34)`
+      await db`grant select on api.f034_profile to anon,authenticated,service_role`
+      await db`grant select,insert,update,delete on public.f034_records,public.f034_categories to anon,authenticated,service_role`
+      await db`grant execute on function public.f034_echo(text) to anon,authenticated,service_role`
+      await db`notify pgrst,'reload schema'`
+    } finally {
+      await db.end()
+    }
+    const data = (
+      path: string,
+      method = 'GET',
+      body?: object,
+      key = anon,
+      extra: Record<string, string> = {}
+    ) =>
+      fetch(base + path, {
+        method,
+        headers: { apikey: key, 'Content-Type': 'application/json', ...extra },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    await wait(async () => (await data('/f034_records')).status === 200)
+    assert.equal((await fetch(base + '/f034_records')).status, 401)
+    assert.equal((await data('/f034_records', 'GET', undefined, 'invalid')).status, 401)
+    const foreign = await runtimeApiKey('00000000000000000000', 'anon', secret.jwtSecret)
+    assert.equal((await data('/f034_records', 'GET', undefined, foreign)).status, 401)
+    assert.deepEqual(
+      (await (await data('/f034_records?select=id&order=id')).json()).map(
+        (r: { id: number }) => r.id
+      ),
+      [1]
+    )
+    assert.deepEqual(
+      (
+        await (
+          await data('/f034_records?select=id&order=id', 'GET', undefined, anon, {
+            Authorization: 'Bearer ' + user,
+          })
+        ).json()
+      ).map((r: { id: number }) => r.id),
+      [1, 3]
+    )
+    assert.equal((await data('/f034_records', 'POST', { id: 10, name: 'denied' })).status, 401)
+    const insert = await data(
+      '/f034_records',
+      'POST',
+      { id: 10, name: 'created', owner_id: userId },
+      anon,
+      { Authorization: 'Bearer ' + user, Prefer: 'return=representation' }
+    )
+    assert.equal(insert.status, 201, await insert.clone().text())
+    assert.equal(
+      (
+        await data('/f034_records', 'POST', { id: 11, owner_id: otherId }, anon, {
+          Authorization: 'Bearer ' + user,
+        })
+      ).status,
+      403
+    )
+    assert.equal(
+      (await data('/f034_records?id=eq.10', 'PATCH', { name: 'updated' }, service)).status,
+      204
+    )
+    assert.equal(
+      (await data('/f034_records?id=eq.10', 'PUT', { id: 10, name: 'replaced' }, service)).status,
+      204
+    )
+    const selected = await data(
+      '/f034_records?select=id,f034_categories(name)&id=eq.1',
+      'GET',
+      undefined,
+      service
+    )
+    assert.equal((await selected.json())[0].f034_categories.name, 'Category')
+    const ranged = await data('/f034_records?order=id', 'GET', undefined, service, {
+      Range: '0-0',
+      Prefer: 'count=exact',
+    })
+    assert.match(ranged.headers.get('content-range') ?? '', /^0-0\/4$/)
+    assert.equal((await ranged.json()).length, 1)
+    const head = await data('/f034_records', 'HEAD', undefined, service, { Prefer: 'count=exact' })
+    assert.equal(await head.text(), '')
+    assert.match(head.headers.get('content-range') ?? '', /\/4$/)
+    assert.equal(
+      await (await data('/rpc/f034_echo', 'POST', { value: 'Openstead RPC' })).json(),
+      'Openstead RPC'
+    )
+    assert.equal(await (await data('/rpc/f034_echo?value=read', 'GET')).json(), 'read')
+    assert.equal((await data('/f034_records?id=eq.10', 'DELETE', undefined, service)).status, 204)
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    const { createClient } = require(
+      require.resolve('@supabase/supabase-js', {
+        paths: [new URL('../../studio/', import.meta.url).pathname],
+      })
+    )
+    const client = createClient(base.replace('/rest/v1', ''), anon, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const sdk = await client.from('f034_records').select('id').order('id')
+    assert.equal(sdk.error, null)
+    assert.deepEqual(sdk.data, [{ id: 1 }])
+    const root = await (await data('')).json()
+    assert.equal(root.host, 'localhost:8083')
+    assert.equal(root.basePath, '/project/' + ref + '/rest/v1')
+    const docsPath = '/projects/' + ref + '/api/rest'
+    const docs = await request(docsPath, owner.access_token)
+    assert.equal(docs.status, 200)
+    assert.ok((await docs.json()).paths['/f034_records'])
+    assert.equal((await request(docsPath, undefined)).status, 401)
+    assert.equal((await request(docsPath, reader.access_token)).status, 404)
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    assert.equal((await request(docsPath, reader.access_token)).status, 200)
+    assert.equal((await request(docsPath, owner.access_token, 'POST', {})).status, 405)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(docsPath, owner.access_token)).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    const options = await fetch(base + '/f034_records', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://client.example',
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': 'apikey,authorization,x-client-info',
+      },
+    })
+    assert.equal(options.status, 204)
+    assert.equal(options.headers.get('access-control-allow-origin'), '*')
+    assert.match(options.headers.get('access-control-allow-methods') ?? '', /PUT/)
+    const cross = await data('/f034_records', 'GET', undefined, anon, {
+      Origin: 'https://client.example',
+    })
+    assert.equal(cross.headers.get('access-control-allow-origin'), '*')
+    assert.match(cross.headers.get('access-control-expose-headers') ?? '', /content-range/)
+    const config = {
+      db_schema: 'public,api',
+      db_extra_search_path: 'public',
+      max_rows: 1,
+      db_pool: 2,
+    }
+    const configPath = '/projects/' + ref + '/config/postgrest'
+    assert.equal((await request(configPath, reader.access_token, 'PATCH', config)).status, 403)
+    const updated = await request(configPath, owner.access_token, 'PATCH', config)
+    assert.equal(updated.status, 200, await updated.clone().text())
+    assert.equal((await (await data('/f034_records', 'GET', undefined, service)).json()).length, 1)
+    assert.equal(
+      (
+        await (
+          await data('/f034_profile', 'GET', undefined, anon, { 'Accept-Profile': 'api' })
+        ).json()
+      )[0].id,
+      34
+    )
+    assert.equal(
+      (await data('/f034_records', 'GET', undefined, anon, { 'Accept-Profile': 'unexposed' }))
+        .status,
+      406
+    )
+    const profileDocs = await (await request(docsPath + '?schema=api', owner.access_token)).json()
+    assert.ok(profileDocs.paths['/f034_profile'])
+    assert.equal(profileDocs.paths['/f034_records'], undefined)
+    assert.equal((await request(docsPath + '?schema=auth', owner.access_token)).status, 400)
+    assert.equal(
+      (await (await request('/projects/' + ref + '/settings', owner.access_token)).json())
+        .app_config.db_schema,
+      'public,api'
+    )
+    assert.equal(
+      (await request(configPath, owner.access_token, 'PATCH', { ...config, db_schema: '' })).status,
+      200
+    )
+    assert.equal((await data('/f034_records')).status, 503)
+    assert.equal((await request(docsPath, owner.access_token)).status, 409)
+    assert.equal((await request(configPath, owner.access_token, 'PATCH', config)).status, 200)
+    assert.equal((await data('/f034_records')).status, 200)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

@@ -81,12 +81,21 @@ const dataCors = cors({
     'accept-profile',
     'content-profile',
     'x-client-info',
+    'if-match',
+    'if-none-match',
   ],
-  exposeHeaders: ['content-range', 'range-unit', 'preference-applied'],
-  allowMethods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  exposeHeaders: [
+    'content-range',
+    'range-unit',
+    'preference-applied',
+    'content-profile',
+    'location',
+    'etag',
+  ],
+  allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}\/rest\/v1(?:\/|$)/.test(c.req.path)
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/rest\/v1(?:\/|$)/.test(c.req.path)
     ? dataCors(c, next)
     : dashboardCors(c, next)
 )
@@ -95,7 +104,7 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}\/rest\/v1(?:\/|$)/.test(c.req.path)
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/rest\/v1(?:\/|$)/.test(c.req.path)
   )
     throw new HTTPException(403, { message: 'This origin is not permitted.' })
   const length = Number(c.req.header('content-length') ?? 0)
