@@ -73,6 +73,7 @@ export type RuntimeProject = {
   runtime_secrets: string | null
   db_port: number | null
   rest_port: number | null
+  auth_port: number | null
   initialization_error: string | null
   paused_at?: Date | null
   high_availability?: boolean
@@ -98,6 +99,7 @@ const names = (ref: string) => ({
   volume: `openstead-project-${ref}-data`,
   db: `openstead-project-${ref}-db`,
   rest: `openstead-project-${ref}-rest`,
+  auth: `openstead-project-${ref}-auth`,
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
@@ -398,12 +400,28 @@ async function initialize(project: RuntimeProject) {
       if (!healthy) await new Promise((r) => setTimeout(r, 500))
     }
     if (!healthy) throw Error('The Data API did not become ready within the provisioning deadline.')
+    await step(project.ref, 'Starting Auth API')
+    const authEnv = join(temp, 'auth.env')
+    await writeFile(
+      authEnv,
+      `GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:${secret.adminPassword}@${n.db}:5432/postgres?sslmode=disable\nGOTRUE_JWT_SECRET=${secret.jwtSecret}\nGOTRUE_JWT_EXP=3600\nGOTRUE_SITE_URL=http://localhost:3000\nGOTRUE_DISABLE_SIGNUP=false\nGOTRUE_MAILER_AUTOCONFIRM=true\nPORT=9999\n`,
+      { mode: 0o600 }
+    )
+    if (!(await exists('container', n.auth)))
+      await docker([
+        'run', '-d', '--name', n.auth, '--label', `openstead.project=${project.ref}`,
+        '--network', n.network, '--memory', '256m', '--cpus', '0.25', '--pids-limit', '128',
+        '--restart', 'unless-stopped', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        '--env-file', authEnv, '-p', '127.0.0.1::9999', 'supabase/gotrue:v2.200.0',
+      ])
+    await docker(['start', n.auth])
+    const authPort = await portFor(n.auth, 9999)
     if (!isHa)
       await (
         await import('./project-connection-runtime.ts')
       ).ensureConnections({ ...project, db_port: dbPort })
     await sql.begin(async (tx) => {
-      await tx`update openstead.projects set status=case when exists(select 1 from openstead.project_backup_restores r where r.target_ref=${project.ref} and r.status='pending') then 'RESTORING' else 'ACTIVE_HEALTHY' end,rest_port=${restPort},updated_at=now(),provisioning_step='Ready',initialization_error=null where ref=${project.ref}`
+      await tx`update openstead.projects set status=case when exists(select 1 from openstead.project_backup_restores r where r.target_ref=${project.ref} and r.status='pending') then 'RESTORING' else 'ACTIVE_HEALTHY' end,rest_port=${restPort},auth_port=${authPort},updated_at=now(),provisioning_step='Ready',initialization_error=null where ref=${project.ref}`
       await tx`insert into openstead.webhook_events(id,source_key,organization_id,project_ref,type,payload)
      values(gen_random_uuid(),${'project-created:' + project.ref},${project.organization_id},${project.ref},'v1.project.created',jsonb_build_object('project_ref',${project.ref}::text,'organization_slug',(select slug from openstead.organizations where id=${project.organization_id}))) on conflict(source_key) do nothing`
     })

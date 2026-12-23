@@ -31,6 +31,7 @@ export async function migrateProjects(tx: TransactionSql) {
   await tx`alter table openstead.projects add column if not exists runtime_secrets text`
   await tx`alter table openstead.projects add column if not exists db_port integer`
   await tx`alter table openstead.projects add column if not exists rest_port integer`
+  await tx`alter table openstead.projects add column if not exists auth_port integer`
   await tx`alter table openstead.projects add column if not exists initialization_error text`
   await tx`alter table openstead.projects add column if not exists initial_sql_applied boolean not null default false`
   await tx`alter table openstead.projects add column if not exists provisioning_step text not null default 'Queued'`
