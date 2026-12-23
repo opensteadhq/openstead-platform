@@ -16,8 +16,10 @@ import {
 
 import { SSLEnforcementConfirmDialog } from './SSLEnforcementConfirmDialog'
 import { SupportLink } from '@/components/interfaces/Support/SupportLink'
+import { AlertError } from '@/components/ui/AlertError'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { DocsButton } from '@/components/ui/DocsButton'
+import { HighAvailabilityDisabledSectionNotice } from '@/components/ui/HighAvailability/HighAvailabilityDisabledSectionNotice'
 import { InlineLinkClassName } from '@/components/ui/InlineLink'
 import { useProjectSettingsV2Query } from '@/data/config/project-settings-v2-query'
 import { useJitDbAccessQuery } from '@/data/jit-db-access/jit-db-access-query'
@@ -26,7 +28,7 @@ import { useSSLEnforcementUpdateMutation } from '@/data/ssl-enforcement/ssl-enfo
 import { useCustomContent } from '@/hooks/custom-content/useCustomContent'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useHighAvailability } from '@/hooks/misc/useHighAvailability'
-import { DOCS_URL } from '@/lib/constants'
+import { API_URL, DOCS_URL } from '@/lib/constants'
 
 export const SSLConfiguration = () => {
   const { ref } = useParams()
@@ -41,6 +43,8 @@ export const SSLConfiguration = () => {
   const canLoadSSLEnforcement = !isHighAvailability && !isHighAvailabilityPending
   const {
     data: sslEnforcementConfiguration,
+    error: sslError,
+    isError: isSSLError,
     isPending: isSSLEnforcementPending,
     isSuccess: isSSLEnforcementSuccess,
   } = useSSLEnforcementQuery({ projectRef: ref }, { enabled: canLoadSSLEnforcement })
@@ -115,8 +119,11 @@ export const SSLConfiguration = () => {
 
   const { sslCertificateUrl: sslCertificateUrlTemplate } = useCustomContent(['ssl:certificate_url'])
   const sslCertificateUrl = useMemo(
-    () => template(sslCertificateUrlTemplate ?? '')({ env }),
-    [sslCertificateUrlTemplate, env]
+    () =>
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ? `${API_URL.replace(/\/platform$/, '')}/project/${ref}/database-ca.crt`
+        : template(sslCertificateUrlTemplate ?? '')({ env }),
+    [sslCertificateUrlTemplate, env, ref]
   )
 
   const setSSLEnforcement = (isTargetEnforced: boolean) => {
@@ -133,6 +140,15 @@ export const SSLConfiguration = () => {
     }
   }
 
+  if (isSSLError)
+    return (
+      <AlertError
+        subject="Failed to retrieve SSL configuration"
+        error={sslError}
+        projectRef={ref}
+      />
+    )
+
   return (
     <PageSection id="ssl-configuration">
       <PageSectionMeta>
@@ -142,103 +158,110 @@ export const SSLConfiguration = () => {
         <DocsButton href={`${DOCS_URL}/guides/platform/ssl-enforcement`} />
       </PageSectionMeta>
       <PageSectionContent>
-        <Card>
-          <CardContent className="space-y-4">
-            <FormLayout
-              layout="flex-row-reverse"
-              label="Enforce SSL on incoming connections"
-              description="Reject non-SSL connections to your database"
-            >
-              <div className="flex items-center justify-end mt-2.5 space-x-2">
-                {(isLoading || isSubmitting) && (
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="animate-spin motion-reduce:animate-none"
-                    strokeWidth={1.5}
-                    size={16}
-                  />
-                )}
-                {isSuccess && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      {/* [Joshen] Added div as tooltip is messing with data state property of toggle */}
-                      {/* A disabled switch can't take focus, so the wrapper becomes the focus
+        {isHighAvailability && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+          <HighAvailabilityDisabledSectionNotice
+            title="SSL configuration is unavailable for this local High Availability runtime"
+            description="Use a standard project to configure SSL enforcement."
+          />
+        ) : (
+          <Card>
+            <CardContent className="space-y-4">
+              <FormLayout
+                layout="flex-row-reverse"
+                label="Enforce SSL on incoming connections"
+                description="Reject non-SSL connections to your database"
+              >
+                <div className="flex items-center justify-end mt-2.5 space-x-2">
+                  {(isLoading || isSubmitting) && (
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin motion-reduce:animate-none"
+                      strokeWidth={1.5}
+                      size={16}
+                    />
+                  )}
+                  {isSuccess && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        {/* [Joshen] Added div as tooltip is messing with data state property of toggle */}
+                        {/* A disabled switch can't take focus, so the wrapper becomes the focus
                           target to keep the tooltip reachable by keyboard */}
-                      <div tabIndex={isSwitchDisabled ? 0 : undefined}>
-                        {/* The dialog is opened from the switch itself rather than a wrapping
+                        <div tabIndex={isSwitchDisabled ? 0 : undefined}>
+                          {/* The dialog is opened from the switch itself rather than a wrapping
                             trigger, so a disabled switch can never open it. */}
-                        <Switch
-                          aria-label="Enforce SSL on incoming connections"
-                          size="large"
-                          checked={isEnforced}
-                          disabled={isSwitchDisabled}
-                          onCheckedChange={handleSwitchChange}
-                        />
-                      </div>
-                    </TooltipTrigger>
-                    {switchTooltipMessage && (
-                      <TooltipContent side="bottom" className="w-64 text-center">
-                        {switchTooltipMessage}
-                      </TooltipContent>
-                    )}
-                  </Tooltip>
-                )}
-                {/* Kept mounted so screen readers announce loading state changes */}
-                <span className="sr-only" role="status">
-                  {loadingAnnouncement}
-                </span>
-              </div>
-              <SSLEnforcementConfirmDialog
-                open={isConfirmDialogOpen}
-                onOpenChange={setIsConfirmDialogOpen}
-                isSubmitting={isSubmitting}
-                onConfirm={() => setSSLEnforcement(true)}
-              />
-            </FormLayout>
-            {isSSLEnforcementSuccess && !sslEnforcementConfiguration.appliedSuccessfully && (
-              <Admonition
-                type="warning"
-                layout="horizontal"
-                title="SSL enforcement was not updated successfully"
-                description={
-                  <>
-                    Please try updating again, or contact{' '}
-                    <SupportLink className={InlineLinkClassName}>support</SupportLink> if this error
-                    persists.
-                  </>
-                }
-              />
-            )}
-          </CardContent>
-          <CardContent>
-            <FormLayout
-              layout="flex-row-reverse"
-              label="SSL Certificate"
-              description="Use this certificate when connecting to your database to prevent snooping and man-in-the-middle attacks."
-            >
-              <div className="flex items-end justify-end">
-                {!hasSSLCertificate ? (
-                  <ButtonTooltip
-                    disabled
-                    icon={<DownloadIcon />}
-                    tooltip={{
-                      content: {
-                        side: 'bottom',
-                        text: 'Projects before 15:08 (GMT+08), 29th April 2021 do not have SSL certificates installed',
-                      },
-                    }}
-                  >
-                    Download certificate
-                  </ButtonTooltip>
-                ) : (
-                  <Button icon={<DownloadIcon />}>
-                    <a href={sslCertificateUrl}>Download certificate</a>
-                  </Button>
-                )}
-              </div>
-            </FormLayout>
-          </CardContent>
-        </Card>
+                          <Switch
+                            aria-label="Enforce SSL on incoming connections"
+                            size="large"
+                            checked={isEnforced}
+                            disabled={isSwitchDisabled}
+                            onCheckedChange={handleSwitchChange}
+                          />
+                        </div>
+                      </TooltipTrigger>
+                      {switchTooltipMessage && (
+                        <TooltipContent side="bottom" className="w-64 text-center">
+                          {switchTooltipMessage}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  )}
+                  {/* Kept mounted so screen readers announce loading state changes */}
+                  <span className="sr-only" role="status">
+                    {loadingAnnouncement}
+                  </span>
+                </div>
+                <SSLEnforcementConfirmDialog
+                  open={isConfirmDialogOpen}
+                  onOpenChange={setIsConfirmDialogOpen}
+                  isSubmitting={isSubmitting}
+                  onConfirm={() => setSSLEnforcement(true)}
+                />
+              </FormLayout>
+              {isSSLEnforcementSuccess && !sslEnforcementConfiguration.appliedSuccessfully && (
+                <Admonition
+                  type="warning"
+                  layout="horizontal"
+                  title="SSL enforcement was not updated successfully"
+                  description={
+                    <>
+                      Please try updating again, or contact{' '}
+                      <SupportLink className={InlineLinkClassName}>support</SupportLink> if this
+                      error persists.
+                    </>
+                  }
+                />
+              )}
+            </CardContent>
+            <CardContent>
+              <FormLayout
+                layout="flex-row-reverse"
+                label="SSL Certificate"
+                description="Use this certificate when connecting to your database to prevent snooping and man-in-the-middle attacks."
+              >
+                <div className="flex items-end justify-end">
+                  {!hasSSLCertificate ? (
+                    <ButtonTooltip
+                      disabled
+                      icon={<DownloadIcon />}
+                      tooltip={{
+                        content: {
+                          side: 'bottom',
+                          text: 'Projects before 15:08 (GMT+08), 29th April 2021 do not have SSL certificates installed',
+                        },
+                      }}
+                    >
+                      Download certificate
+                    </ButtonTooltip>
+                  ) : (
+                    <Button icon={<DownloadIcon />}>
+                      <a href={sslCertificateUrl}>Download certificate</a>
+                    </Button>
+                  )}
+                </div>
+              </FormLayout>
+            </CardContent>
+          </Card>
+        )}
       </PageSectionContent>
     </PageSection>
   )

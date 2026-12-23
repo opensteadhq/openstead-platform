@@ -1,4 +1,6 @@
+import { projectConnectionApi } from './project-connection-api.ts'
 import { sqlContent } from './sql-content.ts'
+import { projectDatabaseConfig } from './project-database-config.ts'
 import { projectHa } from './project-ha.ts'
 import { projectReplicas } from './project-replicas.ts'
 import { projectDisk } from './project-disk.ts'
@@ -103,7 +105,9 @@ app.route('/', projectDisk)
 app.route('/', projectReplicas)
 app.route('/', projectHa)
 app.route('/', projectApiConfig)
+app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
+app.route('/', projectDatabaseConfig)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {

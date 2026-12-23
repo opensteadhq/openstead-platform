@@ -1,5 +1,6 @@
 export const SUPABASE_ROLES = [
   'openstead_admin',
+  'openstead_pooler',
   'anon',
   'service_role',
   'authenticated',
@@ -29,6 +30,7 @@ export const SUPABASE_ROLE_PREFIXES = ['support_ro_'] as const
 // Just keeping it for now in case we need to differ it from ^ SUPABASE_ROLES
 export const SYSTEM_ROLES = [
   'openstead_admin',
+  'openstead_pooler',
   'postgres',
   'pgbouncer',
   'supabase_admin',

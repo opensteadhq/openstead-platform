@@ -58,7 +58,7 @@ const HA_DISABLED_TITLE =
   'Connection pooling settings are managed automatically on High Availability projects'
 
 const PoolingConfigurationFormSchema = z.object({
-  default_pool_size: preprocessEmptyNumberInput(z.coerce.number().optional()),
+  default_pool_size: preprocessEmptyNumberInput(z.coerce.number().int().min(1).max(25).optional()),
   max_client_conn: preprocessEmptyNumberInput(z.coerce.number().optional()),
 })
 

@@ -84,6 +84,9 @@ export async function runProjectLifecycle() {
       else if (job.action === 'pause') {
         const children = await ownedReplicaContainers(p.ref)
         if (children.length) await docker(['stop', '--time', '5', ...children])
+        try {
+          await docker(['stop', '--time', '3', base + '-pooler'])
+        } catch {}
         await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
         await sql`update openstead.project_replicas set status='INACTIVE' where project_ref=${p.ref} and status in ('ACTIVE_HEALTHY','ACTIVE_UNHEALTHY')`
       } else {
@@ -115,6 +118,10 @@ export async function runProjectLifecycle() {
           if (!healthy) await new Promise((resolve) => setTimeout(resolve, 500))
         }
         if (!healthy) throw Error('ReadinessDeadline')
+        if (!p.high_availability)
+          await (
+            await import('./project-connection-runtime.ts')
+          ).reconcileConnections({ ...p, db_port: ports.dbPort })
         const children = await ownedReplicaContainers(p.ref)
         if (children.length) {
           await docker(['start', ...children])

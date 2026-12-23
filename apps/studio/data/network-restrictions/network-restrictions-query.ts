@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { networkRestrictionKeys } from './keys'
 import { get, handleError, unguarded } from '@/data/fetchers'
+import type { StudioError } from '@/lib/errors/studio-errors'
 import { UseCustomQueryOptions } from '@/types'
 
 export type NetworkRestrictionsVariables = { projectRef?: string }
@@ -53,7 +54,7 @@ export async function getNetworkRestrictions(
 }
 
 export type NetworkRestrictionsData = Awaited<ReturnType<typeof getNetworkRestrictions>>
-export type NetworkRestrictionsError = unknown
+export type NetworkRestrictionsError = StudioError
 
 export const useNetworkRestrictionsQuery = <TData = NetworkRestrictionsData>(
   { projectRef }: NetworkRestrictionsVariables,

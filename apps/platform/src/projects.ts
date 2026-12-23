@@ -217,6 +217,10 @@ projects.get('/:ref/settings', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  const connections =
+    !p.high_availability && p.status === 'ACTIVE_HEALTHY'
+      ? await (await import('./project-connection-runtime.ts')).ensureConnections(p)
+      : undefined
   const base = new URL(projectResponse(p).restUrl.replace('/rest/v1', ''))
   const { openRuntimeSecrets } = await import('./project-runtime.ts')
   const { runtimeApiKey } = await import('./project-gateway.ts')
@@ -226,8 +230,8 @@ projects.get('/:ref/settings', async (c) => {
     db_host: '127.0.0.1',
     db_name: 'postgres',
     db_user: 'postgres',
-    db_port: p.db_port,
-    ssl_enforced: false,
+    db_port: connections?.sessionPort ?? p.db_port,
+    ssl_enforced: connections?.config.ssl ?? false,
     app_config: {
       protocol: base.protocol.replace(':', ''),
       endpoint: base.host + base.pathname,

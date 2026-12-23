@@ -51,6 +51,7 @@ export const ResetDbPasswordDialog = ({
   )
 
   const [showResetDbPass, setShowResetDbPass] = useState<boolean>(false)
+  const [isCheckingStrength, setIsCheckingStrength] = useState(false)
 
   const [password, setPassword] = useState<string>('')
   const [passwordStrengthMessage, setPasswordStrengthMessage] = useState<string>('')
@@ -71,6 +72,7 @@ export const ResetDbPasswordDialog = ({
   useEffect(() => {
     if (showResetDbPass) {
       setPassword('')
+      setIsCheckingStrength(false)
       setPasswordStrengthMessage('')
       setPasswordStrengthWarning('')
       setPasswordStrengthScore(0)
@@ -81,14 +83,22 @@ export const ResetDbPasswordDialog = ({
 
   async function checkPasswordStrength(value: string) {
     latestPasswordStrengthValueRef.current = value
-    const { message, warning, strength } = await passwordStrength(value)
-
-    if (latestPasswordStrengthValueRef.current !== value) return
-
-    passwordStrengthResultValueRef.current = value
-    setPasswordStrengthScore(strength)
-    setPasswordStrengthWarning(warning)
-    setPasswordStrengthMessage(message)
+    setIsCheckingStrength(true)
+    try {
+      const { message, warning, strength } = await passwordStrength(value)
+      if (latestPasswordStrengthValueRef.current !== value) return
+      passwordStrengthResultValueRef.current = value
+      setPasswordStrengthScore(strength)
+      setPasswordStrengthWarning(warning)
+      setPasswordStrengthMessage(message)
+    } catch {
+      if (latestPasswordStrengthValueRef.current === value)
+        setPasswordStrengthWarning(
+          'Unable to check password strength. Try entering the password again.'
+        )
+    } finally {
+      if (latestPasswordStrengthValueRef.current === value) setIsCheckingStrength(false)
+    }
   }
 
   const onDbPassChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -98,13 +108,21 @@ export const ResetDbPasswordDialog = ({
       latestPasswordStrengthValueRef.current = value
       passwordStrengthResultValueRef.current = value
       setPasswordStrengthScore(-1)
+      setIsCheckingStrength(false)
       setPasswordStrengthMessage('')
       setPasswordStrengthWarning('')
     } else checkPasswordStrength(value)
   }
 
   const confirmResetDbPass = async () => {
-    if (!ref) return console.error('Project ref is required')
+    if (
+      !ref ||
+      isUpdatingPassword ||
+      isCheckingStrength ||
+      password.length < 12 ||
+      !canResetDbPassword
+    )
+      return
 
     if (
       passwordStrengthResultValueRef.current === password &&
@@ -121,13 +139,18 @@ export const ResetDbPasswordDialog = ({
   }
 
   return (
-    <Dialog open={showResetDbPass} onOpenChange={(open) => setShowResetDbPass(open)}>
+    <Dialog
+      open={showResetDbPass}
+      onOpenChange={(open) => {
+        if (!isUpdatingPassword) setShowResetDbPass(open)
+      }}
+    >
       <DialogTrigger asChild>
         <ButtonTooltip
           variant={triggerVariant}
           className={triggerClassName}
           icon={triggerIcon}
-          disabled={!canResetDbPassword || !isProjectActive || disabled}
+          disabled={!canResetDbPassword || !isProjectActive || disabled || isUpdatingPassword}
           tooltip={{
             content: {
               side: 'bottom',
@@ -152,29 +175,38 @@ export const ResetDbPasswordDialog = ({
             Resetting it will disconnect the pooler, read replicas, and any app, ORM, or tool still
             using the old password. Update it everywhere before switching over.
           </Admonition>
-          <FormItemLayout
-            layout="vertical"
-            isReactForm={false}
-            error={passwordStrengthWarning}
-            description={
-              <PasswordStrengthBar
-                passwordStrengthScore={passwordStrengthScore as PasswordStrengthScore}
-                passwordStrengthMessage={passwordStrengthMessage}
-                password={password}
-                generateStrongPassword={generatePassword}
+          <fieldset disabled={isUpdatingPassword}>
+            <FormItemLayout
+              layout="vertical"
+              isReactForm={false}
+              error={
+                password.length > 0 && password.length < 12
+                  ? 'Use at least 12 characters.'
+                  : passwordStrengthWarning
+              }
+              description={
+                <PasswordStrengthBar
+                  passwordStrengthScore={passwordStrengthScore as PasswordStrengthScore}
+                  passwordStrengthMessage={passwordStrengthMessage}
+                  password={password}
+                  generateStrongPassword={generatePassword}
+                />
+              }
+            >
+              <Input
+                copy={password.length > 0}
+                aria-label="New database password"
+                aria-invalid={
+                  !!passwordStrengthWarning || (password.length > 0 && password.length < 12)
+                }
+                type="password"
+                placeholder="Type in a strong password"
+                value={password}
+                autoComplete="off"
+                onChange={onDbPassChange}
               />
-            }
-          >
-            <Input
-              copy={password.length > 0}
-              aria-invalid={!!passwordStrengthWarning}
-              type="password"
-              placeholder="Type in a strong password"
-              value={password}
-              autoComplete="off"
-              onChange={onDbPassChange}
-            />
-          </FormItemLayout>
+            </FormItemLayout>
+          </fieldset>
         </DialogSection>
         <DialogFooter>
           <Button disabled={isUpdatingPassword} onClick={() => setShowResetDbPass(false)}>
@@ -183,7 +215,13 @@ export const ResetDbPasswordDialog = ({
           <Button
             variant="primary"
             loading={isUpdatingPassword}
-            disabled={isUpdatingPassword}
+            disabled={
+              isUpdatingPassword ||
+              isCheckingStrength ||
+              password.length < 12 ||
+              passwordStrengthScore < DEFAULT_MINIMUM_PASSWORD_STRENGTH ||
+              passwordStrengthResultValueRef.current !== password
+            }
             onClick={() => confirmResetDbPass()}
           >
             Reset password

@@ -37,8 +37,8 @@ export const SSLEnforcementConfirmDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Enforce SSL on connections</AlertDialogTitle>
           <AlertDialogDescription>
-            Any connections that aren’t using SSL will close immediately. Those clients will need to
-            reconnect using SSL. Connections already using SSL will stay open.
+            Existing database connections will close while the configuration is applied. Clients
+            must reconnect using SSL.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

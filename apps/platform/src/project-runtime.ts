@@ -99,13 +99,16 @@ export async function removeProjectRuntime(ref: string) {
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
-  for (const name of [n.rest, n.db])
+  for (const name of [`openstead-project-${ref}-pooler`, n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
   await deleteProjectDisk(ref)
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
+  if (volumes.includes(`openstead-project-${ref}-pooler-config`))
+    await docker(['volume', 'rm', `openstead-project-${ref}-pooler-config`])
   const networks = (await docker(['network', 'ls', '--format', '{{.Name}}'])).split('\n')
   if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
+  await sql`delete from openstead.project_connections where project_ref=${ref}`
 }
 async function portFor(name: string, port: number) {
   const output = await docker(['port', name, `${port}/tcp`])
@@ -374,6 +377,10 @@ async function initialize(project: RuntimeProject) {
       if (!healthy) await new Promise((r) => setTimeout(r, 500))
     }
     if (!healthy) throw Error('The Data API did not become ready within the provisioning deadline.')
+    if (!isHa)
+      await (
+        await import('./project-connection-runtime.ts')
+      ).ensureConnections({ ...project, db_port: dbPort })
     await sql.begin(async (tx) => {
       await tx`update openstead.projects set status='ACTIVE_HEALTHY',rest_port=${restPort},updated_at=now(),provisioning_step='Ready',initialization_error=null where ref=${project.ref}`
       await tx`insert into openstead.webhook_events(id,source_key,organization_id,project_ref,type,payload)

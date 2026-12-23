@@ -1,5 +1,7 @@
 import type { TransactionSql } from 'postgres'
 export async function migrateProjects(tx: TransactionSql) {
+  await tx`create table if not exists openstead.project_connections(project_ref text primary key references openstead.projects(ref) on delete cascade,config jsonb not null,port integer,session_port integer,certificate text)`
+  await tx`alter table openstead.project_connections add column if not exists session_port integer,add column if not exists credential_revision text,add column if not exists adapter_version integer not null default 0,add column if not exists applied boolean not null default false`
   await tx`alter table openstead.projects add column if not exists id bigint generated always as identity unique`
   await tx`alter table openstead.projects add column if not exists region text not null default 'local'`
   await tx`alter table openstead.projects add column if not exists updated_at timestamptz not null default now()`

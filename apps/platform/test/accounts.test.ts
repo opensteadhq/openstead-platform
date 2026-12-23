@@ -4829,3 +4829,262 @@ test('F028 triggers and trusted extensions preserve project and maintenance boun
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F029 connection endpoints enforce pooling, TLS, networks, timeouts and password rotation', async () => {
+  const postgres = (await import('postgres')).default
+  const { openRuntimeSecrets, removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f029-owner'),
+    reader = await createAccount('f029-reader'),
+    outsider = await createAccount('f029-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-connections',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F029 Connections',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F029-Original-Database-42!',
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json(),
+    root = 'http://localhost:8083'
+  async function call(path: string, method = 'GET', body?: object, token = owner.access_token) {
+    return fetch(root + path.replace('{ref}', ref), {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  }
+  async function ok(path: string, method = 'GET', body?: object) {
+    const r = await call(path, method, body)
+    assert.equal(r.status, 200, await r.clone().text())
+    return r.json()
+  }
+  const poolPath = '/platform/projects/{ref}/config/pgbouncer',
+    sslPath = '/v1/projects/{ref}/ssl-enforcement',
+    netPath = '/v1/projects/{ref}/network-restrictions/apply',
+    pgPath = '/v1/projects/{ref}/config/database/postgres'
+  try {
+    let ready = false
+    for (let i = 0; i < 120; i++) {
+      const p = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (p.status === 'ACTIVE_HEALTHY') {
+        ready = true
+        break
+      }
+      if (p.status === 'INIT_FAILED') break
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    assert.ok(ready, 'Project provisioning must initialize connection endpoints')
+    let pool = await ok(poolPath)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    const secret = openRuntimeSecrets(p.runtime_secrets)
+    const settings = await (
+      await request('/projects/' + ref + '/settings', owner.access_token)
+    ).json()
+    const ca = await (await fetch(root + `/project/${ref}/database-ca.crt`)).text()
+    assert.match(ca, /BEGIN CERTIFICATE/)
+    async function connect(
+      port: number,
+      password = secret.password,
+      tls = false,
+      user = 'postgres'
+    ) {
+      const db = postgres({
+        host: '127.0.0.1',
+        port,
+        database: 'postgres',
+        username: user,
+        password,
+        max: 1,
+        prepare: false,
+        connect_timeout: 2,
+        ssl: tls ? { ca, rejectUnauthorized: true } : false,
+      })
+      try {
+        return await db`select current_user as role`
+      } finally {
+        await db.end({ timeout: 1 })
+      }
+    }
+    for (const port of [pool.db_port, settings.db_port]) {
+      assert.equal((await connect(port))[0].role, 'postgres')
+      assert.equal((await connect(port, secret.password, true))[0].role, 'postgres')
+    }
+    async function managementQuery(query: string) {
+      const response = await fetch(api + '/pg-meta/' + ref + '/query?name=sql-editor', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + owner.access_token,
+          'Content-Type': 'application/json',
+          'x-openstead-query-id': randomUUID(),
+        },
+        body: JSON.stringify({ query }),
+      })
+      assert.equal(response.status, 200, await response.clone().text())
+      return response.json()
+    }
+    await managementQuery(
+      "create role f029_login login password 'F029-Custom-Original-42!';grant connect on database postgres to f029_login"
+    )
+    assert.equal(
+      (await connect(pool.db_port, 'F029-Custom-Original-42!', false, 'f029_login'))[0].role,
+      'f029_login'
+    )
+    await managementQuery("alter role f029_login password 'F029-Custom-Rotated-42!'")
+    await assert.rejects(connect(pool.db_port, 'F029-Custom-Original-42!', false, 'f029_login'))
+    assert.equal(
+      (await connect(pool.db_port, 'F029-Custom-Rotated-42!', false, 'f029_login'))[0].role,
+      'f029_login'
+    )
+    for (const query of [
+      "alter role openstead_pooler password 'Forbidden-Managed-42!'",
+      'grant openstead_pooler to postgres',
+      "select * from openstead_management.lookup_pool_user('postgres')",
+    ]) {
+      const rejected = await fetch(api + '/pg-meta/' + ref + '/query?name=sql-editor', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + owner.access_token,
+          'Content-Type': 'application/json',
+          'x-openstead-query-id': randomUUID(),
+        },
+        body: JSON.stringify({ query }),
+      })
+      assert.equal(
+        rejected.status,
+        400,
+        'Customer SQL must not access the pooler authentication role or password hashes'
+      )
+    }
+    await managementQuery('alter role f029_login nologin')
+    await assert.rejects(connect(pool.db_port, 'F029-Custom-Rotated-42!', false, 'f029_login'))
+    pool = await ok(poolPath, 'PATCH', { default_pool_size: 3 })
+    assert.equal(pool.default_pool_size, 3)
+    assert.equal((await ok(poolPath)).default_pool_size, 3)
+    const clients = Array.from({ length: 8 }, () =>
+      postgres({
+        host: '127.0.0.1',
+        port: pool.db_port,
+        database: 'postgres',
+        username: 'postgres',
+        password: secret.password,
+        prepare: false,
+        max: 1,
+        connect_timeout: 3,
+      })
+    )
+    try {
+      const results = await Promise.all(
+        clients.map((db) => db`select pg_backend_pid() as pid,pg_sleep(0.05)`)
+      )
+      assert.ok(
+        new Set(results.map((r) => r[0].pid)).size <= 3,
+        'Pool size must limit actual server connections'
+      )
+    } finally {
+      await Promise.all(clients.map((db) => db.end({ timeout: 1 })))
+    }
+    await ok(sslPath, 'PUT', { requestedConfig: { database: true } })
+    assert.equal((await ok(sslPath)).currentConfig.database, true)
+    for (const port of [pool.db_port, settings.db_port]) {
+      await assert.rejects(connect(port))
+      assert.equal((await connect(port, secret.password, true))[0].role, 'postgres')
+    }
+    await ok(netPath, 'POST', { dbAllowedCidrs: ['203.0.113.0/24'], dbAllowedCidrsV6: [] })
+    await assert.rejects(connect(pool.db_port, secret.password, true))
+    assert.equal((await ok('/v1/projects/{ref}/network-restrictions')).status, 'applied')
+    const management = await fetch(api + '/pg-meta/' + ref + '/query?name=sql-editor', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + owner.access_token,
+        'Content-Type': 'application/json',
+        'x-openstead-query-id': randomUUID(),
+      },
+      body: JSON.stringify({ query: 'select current_user' }),
+    })
+    assert.equal(management.status, 200, 'Network restrictions must not lock out management SQL')
+    await ok(netPath, 'POST', { dbAllowedCidrs: ['0.0.0.0/0'], dbAllowedCidrsV6: ['::/0'] })
+    assert.equal((await connect(pool.db_port, secret.password, true))[0].role, 'postgres')
+    await ok(pgPath, 'PUT', {
+      statement_timeout: 125,
+      idle_in_transaction_session_timeout: 1000,
+      log_connections: true,
+      log_disconnections: true,
+    })
+    const cfg = await ok(pgPath)
+    assert.equal(cfg.statement_timeout, 125)
+    assert.equal(cfg.idle_in_transaction_session_timeout, 1000)
+    const timeout = postgres({
+      host: '127.0.0.1',
+      port: pool.db_port,
+      ssl: { ca, rejectUnauthorized: true },
+      username: 'postgres',
+      password: secret.password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 2,
+    })
+    try {
+      await assert.rejects(timeout`select pg_sleep(1)`, /statement timeout/)
+    } finally {
+      await timeout.end({ timeout: 1 })
+    }
+    const newPassword = 'F029-Rotated-' + randomBytes(18).toString('hex')
+    await ok('/platform/projects/{ref}/db-password', 'PATCH', { password: newPassword })
+    await assert.rejects(connect(pool.db_port, secret.password, true))
+    assert.equal((await connect(pool.db_port, newPassword, true))[0].role, 'postgres')
+    assert.equal((await connect(settings.db_port, newPassword, true))[0].role, 'postgres')
+    for (const [path, method, body] of [
+      [poolPath, 'PATCH', { default_pool_size: 4 }],
+      [sslPath, 'PUT', { requestedConfig: { database: false } }],
+      [netPath, 'POST', { dbAllowedCidrs: [], dbAllowedCidrsV6: [] }],
+      ['/platform/projects/{ref}/db-password', 'PATCH', { password: 'Forbidden-Password-42!' }],
+      [pgPath, 'PUT', { log_connections: false }],
+    ] as const) {
+      assert.equal((await call(path, method, body, reader.access_token)).status, 403)
+      assert.equal((await call(path, method, body, outsider.access_token)).status, 404)
+    }
+    assert.equal((await call(poolPath, 'PATCH', { default_pool_size: 1000 })).status, 400)
+    assert.equal(
+      (
+        await call(netPath, 'POST', {
+          dbAllowedCidrs: ['0.0.0.0/0\nhost all all all trust'],
+          dbAllowedCidrsV6: [],
+        })
+      ).status,
+      400
+    )
+    assert.equal((await call(pgPath, 'PUT', { shared_preload_libraries: 'untrusted' })).status, 400)
+    await sql`update openstead.project_connections set applied=false,credential_revision=null where project_ref=${ref}`
+    assert.equal((await ok(poolPath)).default_pool_size, 3)
+    assert.equal((await connect(pool.db_port, newPassword, true))[0].role, 'postgres')
+    const restart = await request('/projects/' + ref + '/restart', owner.access_token, 'POST', {})
+    assert.equal(restart.status, 202, await restart.clone().text())
+    let restarted = false
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const current = await (await request('/projects/' + ref, owner.access_token)).json()
+      if (current.status === 'ACTIVE_HEALTHY') {
+        restarted = true
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    assert.ok(restarted)
+    const afterRestart = await ok(poolPath)
+    assert.equal(afterRestart.db_port, pool.db_port)
+    assert.equal(afterRestart.default_pool_size, 3)
+    assert.equal((await connect(pool.db_port, newPassword, true))[0].role, 'postgres')
+    await assert.rejects(connect(pool.db_port, newPassword, false))
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await call(sslPath)).status, 403)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

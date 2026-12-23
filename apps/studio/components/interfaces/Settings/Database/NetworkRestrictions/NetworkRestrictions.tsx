@@ -31,6 +31,7 @@ import { getRestrictionIssues, isApplyingRestrictions } from './NetworkRestricti
 import { NetworkRestrictionsReview } from './NetworkRestrictionsReview'
 import RemoveRestrictionModal from './RemoveRestrictionModal'
 import { RestrictionRow } from './RestrictionRow'
+import { AlertError } from '@/components/ui/AlertError'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { DocsButton } from '@/components/ui/DocsButton'
 import { HighAvailabilityDisabledSectionNotice } from '@/components/ui/HighAvailability/HighAvailabilityDisabledSectionNotice'
@@ -92,7 +93,12 @@ export const NetworkRestrictions = () => {
   const [isDisallowingAll, setIsDisallowingAll] = useState(false)
   const [selectedRestrictionToRemove, setSelectedRestrictionToRemove] = useState<string>()
 
-  const { data, isPending: isLoading } = useNetworkRestrictionsQuery(
+  const {
+    data,
+    isPending: isLoading,
+    isError,
+    error,
+  } = useNetworkRestrictionsQuery(
     { projectRef: ref },
     {
       enabled: Boolean(project),
@@ -136,7 +142,15 @@ export const NetworkRestrictions = () => {
   }
   const addDisabledReason = getAddDisabledReason()
 
-  if (!hasAccessToRestrictions) return null
+  if (isError && !isHighAvailability)
+    return (
+      <AlertError
+        subject="Failed to retrieve network restrictions"
+        error={error}
+        projectRef={ref}
+      />
+    )
+  if (!hasAccessToRestrictions && !isLoading && !isHighAvailability) return null
 
   return (
     <>
@@ -318,7 +332,7 @@ export const NetworkRestrictions = () => {
                           project's database.
                         </p>
                         <p className="text-foreground-light text-sm">
-                          Note: Restrictions only apply to your database, and not to Supabase
+                          Note: Restrictions only apply to your database, and not to Openstead
                           services
                         </p>
                       </div>
@@ -341,7 +355,7 @@ export const NetworkRestrictions = () => {
                           your database.
                         </p>
                         <p>
-                          Note: Restrictions only apply to your database, and not to Supabase
+                          Note: Restrictions only apply to your database, and not to Openstead
                           services
                         </p>
                       </CardDescription>

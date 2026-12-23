@@ -16,6 +16,10 @@ permissionRoutes.get('/v2', async (c) => {
   const read = [
     'project_admin_read',
     'database_config_read',
+    'database_pooling_config_read',
+    'database_ssl_config_read',
+    'database_network_restrictions_read',
+    'database_network_bans_read',
     'database_read',
     'project_snippets_read',
     'project_snippets_write',
@@ -48,6 +52,11 @@ permissionRoutes.get('/v2', async (c) => {
                   'project_operations_write',
                   'data_api_config_write',
                   'infra_disk_config_write',
+                  'database_config_write',
+                  'database_pooling_config_write',
+                  'database_ssl_config_write',
+                  'database_network_restrictions_write',
+                  'database_network_bans_write',
                 ]
               : []),
           ],

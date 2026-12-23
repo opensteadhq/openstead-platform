@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { sslEnforcementKeys } from './keys'
 import { get, handleError, unguarded } from '@/data/fetchers'
+import type { StudioError } from '@/lib/errors/studio-errors'
 import { UseCustomQueryOptions } from '@/types'
 
 export type SSLEnforcementVariables = { projectRef?: string }
@@ -40,7 +41,7 @@ export async function getSSLEnforcementConfiguration(
 }
 
 export type SSLEnforcementData = Awaited<ReturnType<typeof getSSLEnforcementConfiguration>>
-export type SSLEnforcementError = unknown
+export type SSLEnforcementError = StudioError
 
 export const useSSLEnforcementQuery = <TData = SSLEnforcementData>(
   { projectRef }: SSLEnforcementVariables,
