@@ -1,3 +1,4 @@
+import { runProjectPitr } from './project-pitr-worker.ts'
 import { runProjectBackups } from './project-backup-worker.ts'
 import { runProjectUpgrades } from './project-upgrade-worker.ts'
 import { runReplicaJobs } from './project-replica-jobs.ts'
@@ -68,6 +69,7 @@ const projectTimer = setInterval(
       .then(() => runProjectProvisioning())
       .then(() => runProjectUpgrades())
       .then(() => runProjectBackups())
+      .then(() => runProjectPitr())
       .catch(() =>
         console.error('Project provisioning worker failed; queued work will be retried.')
       ),

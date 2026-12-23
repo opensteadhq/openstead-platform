@@ -53,7 +53,9 @@ export const useBackupsQuery = <TData = BackupsData>(
         ? false
         : query.state.data?.backups.some((b) => b.status === 'PENDING')
           ? 5000
-          : false,
+          : query.state.data?.pitr_enabled
+            ? 30000
+            : false,
     ...options,
   })
 }

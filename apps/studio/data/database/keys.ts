@@ -2,6 +2,8 @@ import type { DbIntegrityOperation } from './db-integrity.schema'
 import { sqlKeys } from '@/data/sql/keys'
 
 export const databaseKeys = {
+  pitrConfig: (projectRef: string | undefined) =>
+    ['projects', projectRef, 'backups', 'pitr-config'] as const,
   schemas: (projectRef: string | undefined) => ['projects', projectRef, 'schemas'] as const,
   keywords: (projectRef: string | undefined) => ['projects', projectRef, 'keywords'] as const,
   entitySearch: (projectRef: string | undefined, query: string) =>

@@ -10,6 +10,17 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  {
+    method: 'GET',
+    path: '/platform/database/{ref}/backups/pitr/status',
+    permission: 'backups_read',
+  },
+  {
+    method: 'POST',
+    path: '/platform/database/{ref}/backups/pitr/config',
+    permission: 'backups_write',
+  },
+  { method: 'POST', path: '/platform/database/{ref}/backups/pitr', permission: 'backups_write' },
   { method: 'GET', path: '/platform/database/{ref}/backups', permission: 'backups_read' },
   {
     method: 'GET',
@@ -250,7 +261,7 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
       message: 'This operation requires organization or account access.',
     })
   const project = path.match(
-    /^(?:\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?|\/platform\/database\/([a-f0-9]{20})\/(?:backups(?:\/(?:restore|download|downloadable-backups))?|clone(?:\/status)?))$/
+    /^(?:\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?|\/platform\/database\/([a-f0-9]{20})\/(?:backups(?:\/(?:restore|download|downloadable-backups|pitr(?:\/(?:status|config))?))?|clone(?:\/status)?))$/
   )
   if (project) {
     const [row] = await sql<

@@ -257,7 +257,32 @@ projects.get('/:ref/settings', async (c) => {
 })
 projects.get('/:ref/billing/addons', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json(computeAddons(p.compute_size))
+  const result = computeAddons(p.compute_size)
+  const recovery = await (await import('./project-pitr.ts')).pitrInfo(p.ref)
+  const variants = [7, 14, 28].map((days) => ({
+    identifier: 'pitr_' + days,
+    name: days + ' days',
+    meta: { backup_duration_days: days },
+    price: 0,
+    price_interval: 'monthly',
+    price_type: 'usage',
+    price_description: 'Development runtime only. No payment is collected.',
+  }))
+  return c.json({
+    ...result,
+    selected_addons: [
+      ...result.selected_addons,
+      ...(recovery.enabled
+        ? [
+            {
+              type: 'pitr',
+              variant: variants.find((v) => v.identifier === 'pitr_' + recovery.retention_days)!,
+            },
+          ]
+        : []),
+    ],
+    available_addons: [...result.available_addons, { type: 'pitr', variants }],
+  })
 })
 projects.get('/:ref/status', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))

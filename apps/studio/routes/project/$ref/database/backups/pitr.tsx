@@ -1,5 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircleIcon, DatabaseBackupIcon } from 'lucide-react'
+import { useEffect } from 'react'
+import { Button } from 'ui'
 import { Alert, AlertDescription, AlertTitle } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 import { PageContainer } from 'ui-patterns/PageContainer'
@@ -12,16 +15,21 @@ import {
 } from 'ui-patterns/PageHeader'
 import { PageSection, PageSectionContent } from 'ui-patterns/PageSection'
 import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
+import { z } from 'zod'
 
 import DatabaseBackupsNav from '@/components/interfaces/Database/Backups/DatabaseBackupsNav'
 import { PITRNotice } from '@/components/interfaces/Database/Backups/PITR/PITRNotice'
 import { PITRSelection } from '@/components/interfaces/Database/Backups/PITR/PITRSelection'
+import PITRSidePanel from '@/components/interfaces/Settings/Addons/PITRSidePanel'
 import { AlertError } from '@/components/ui/AlertError'
 import { DocsButton } from '@/components/ui/DocsButton'
 import { HighAvailabilityDisabledEmptyState } from '@/components/ui/HighAvailability/HighAvailabilityDisabledEmptyState'
 import { NoPermission } from '@/components/ui/NoPermission'
 import { UpgradeToPro } from '@/components/ui/UpgradeToPro'
 import { useBackupsQuery } from '@/data/database/backups-query'
+import { databaseKeys } from '@/data/database/keys'
+import { usePitrQuery } from '@/data/database/pitr-config'
+import { projectKeys } from '@/data/projects/keys'
 import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useHighAvailability } from '@/hooks/misc/useHighAvailability'
@@ -31,9 +39,11 @@ import {
   useSelectedProjectQuery,
 } from '@/hooks/misc/useSelectedProject'
 import { DOCS_URL, PROJECT_STATUS } from '@/lib/constants'
+import { useAddonsPagePanel } from '@/state/addons-page'
 
 export const Route = createFileRoute('/project/$ref/database/backups/pitr')({
   component: DatabasePhysicalBackups,
+  validateSearch: z.object({ panel: z.literal('pitr').optional() }),
   staticData: {
     databaseLayoutTitle: 'Backups',
   },
@@ -67,6 +77,17 @@ function DatabasePhysicalBackups() {
 
 const PITR = () => {
   const { ref: projectRef } = Route.useParams()
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const recovery = usePitrQuery({ projectRef })
+  const { setPanel } = useAddonsPagePanel()
+  const client = useQueryClient()
+  const recoveryState = recovery.data?.state
+  useEffect(() => {
+    if (isOpenstead && (recoveryState === 'ready' || recoveryState === 'disabled')) {
+      void client.invalidateQueries({ queryKey: projectKeys.detail(projectRef) })
+      void client.invalidateQueries({ queryKey: databaseKeys.backups(projectRef) })
+    }
+  }, [client, isOpenstead, projectRef, recoveryState])
   const { data: project, isPending: isProjectPending } = useSelectedProjectQuery()
   const { isHighAvailability } = useHighAvailability()
   const { hasAccess: hasAccessToPitr, isLoading: isLoadingEntitlements } =
@@ -104,7 +125,10 @@ const PITR = () => {
     )
   }
 
-  if (isLoading) {
+  if (isError) return <AlertError error={error} subject="Failed to retrieve PITR backups" />
+  if (isOpenstead && recovery.isError)
+    return <AlertError error={recovery.error} subject="Failed to retrieve recovery configuration" />
+  if (isLoading || (isOpenstead && recovery.isPending)) {
     return <GenericSkeletonLoader />
   }
 
@@ -121,10 +145,42 @@ const PITR = () => {
 
   return (
     <>
-      {isError && <AlertError error={error} subject="Failed to retrieve PITR backups" />}
+      {isOpenstead && (
+        <>
+          <PITRSidePanel />
+          {recovery.data?.error && (
+            <Admonition
+              type="warning"
+              title="Continuous backup needs attention"
+              description={recovery.data.error}
+            />
+          )}
+          {['enabling', 'disabling'].includes(recovery.data?.state ?? '') && (
+            <Admonition
+              type="note"
+              title="Updating point-in-time recovery"
+              description="Wait for the database restart and physical backup to complete. The recovery window appears after WAL is archived."
+            />
+          )}
+        </>
+      )}
       {isSuccess && (
         <>
-          {!isEnabled ? (
+          {!isEnabled && isOpenstead && (
+            <Admonition
+              type="default"
+              title="Point-in-time recovery"
+              description="Archive database changes and restore to a selected second within the available recovery window. Development runtime: $0/month. No payment is collected."
+            >
+              <Button
+                disabled={['enabling', 'disabling'].includes(recovery.data?.state ?? '')}
+                onClick={() => setPanel('pitr')}
+              >
+                Configure point-in-time recovery
+              </Button>
+            </Admonition>
+          )}
+          {!isEnabled && !isOpenstead && (
             <UpgradeToPro
               addon={hasAccessToPitr ? 'pitr' : undefined}
               source="pitr"
@@ -140,7 +196,8 @@ const PITR = () => {
                   : 'Enable the add-on to add point-in-time recovery to your project.'
               }
             />
-          ) : !isActiveHealthy ? (
+          )}
+          {isEnabled && !isActiveHealthy && (
             <Alert>
               <AlertCircleIcon />
               <AlertTitle>
@@ -150,7 +207,8 @@ const PITR = () => {
                 Your project needs to be online to restore your database with Point in Time Recovery
               </AlertDescription>
             </Alert>
-          ) : (
+          )}
+          {isEnabled && isActiveHealthy && (
             <>
               <PITRNotice />
               <PITRSelection />

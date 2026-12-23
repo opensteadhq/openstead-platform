@@ -28,6 +28,8 @@ type Restore = {
   target_ref: string
   phase: string
   actor_id: string | null
+  pitr_epoch: string | null
+  recovery_target: Date | null
 }
 async function exists(name: string) {
   try {
@@ -91,7 +93,7 @@ async function takeBackup(p: RuntimeProject, b: Backup) {
     await docker(['exec', base, 'rm', '-f', file]).catch(() => {})
   }
 }
-async function startServices(p: RuntimeProject) {
+export async function startBackupServices(p: RuntimeProject) {
   await docker(['start', `openstead-project-${p.ref}-db`])
   await docker(['restart', `openstead-project-${p.ref}-rest`])
   const ports = await runtimePorts(p.ref)
@@ -116,7 +118,7 @@ async function recover(p: RuntimeProject, j: Restore) {
     if (await exists(base)) await docker(['rm', '-f', '-v', base])
     await docker(['rename', old, base])
   }
-  await startServices(p)
+  await startBackupServices(p)
 }
 async function restore(p: RuntimeProject, j: Restore, b: Backup) {
   const manifest = await verifyBackup(b.storage_key)
@@ -173,6 +175,9 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
       '-p',
       `127.0.0.1:${p.db_port}:5432`,
       image,
+      'postgres',
+      '-D',
+      `/var/lib/postgresql/data/restore-${j.id}`,
       '-c',
       'max_connections=40',
       '-c',
@@ -184,7 +189,12 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
   let ready = false
   for (let i = 0; i < 80; i++) {
     try {
-      await docker(['exec', base, 'pg_isready', '-U', 'openstead_admin', '-d', 'postgres'])
+      const probe = projectAdmin(p)
+      try {
+        await probe`select 1`
+      } finally {
+        await probe.end()
+      }
       ready = true
       break
     } catch {
@@ -242,6 +252,9 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
   ])
   const verify = projectAdmin(p)
   try {
+    const [directory] = await verify`select current_setting('data_directory') as path`
+    if (directory.path !== `/var/lib/postgresql/data/restore-${j.id}`)
+      throw Error('Restore runtime selected the wrong data directory')
     await verify`alter role postgres nocreatedb`
     await verify`select count(*) from pg_class`
   } finally {
@@ -249,13 +262,13 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
   }
   // This lineage marker precedes reopening endpoints. Recovery after cutover must preserve new writes.
   await sql`update openstead.project_backup_restores set phase='active' where id=${j.id}`
-  await startServices(p)
+  await startBackupServices(p)
 }
 async function finishRestore(p: RuntimeProject, j: Restore) {
   await sql.begin(async (tx) => {
     await tx`update openstead.project_backup_restores set status='succeeded',finished_at=now(),error=null where id=${j.id}`
     await tx`update openstead.projects set status='ACTIVE_HEALTHY',provisioning_step='Ready',initialization_error=null,updated_at=now() where ref=${p.ref}`
-    await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${j.actor_id},${p.organization_id},'project.backup_restored',${tx.json({ project_ref: p.ref, backup_id: j.backup_id, source_ref: j.source_ref })})`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${j.actor_id},${p.organization_id},'project.backup_restored',${tx.json({ project_ref: p.ref, backup_id: j.backup_id, source_ref: j.source_ref, recovery_target: j.recovery_target?.toISOString() ?? null })})`
   })
   const old = `openstead-project-${p.ref}-db-before-restore-${j.id}`
   if (await exists(old)) await docker(['rm', '-v', old])
@@ -282,15 +295,24 @@ export async function runProjectBackups() {
       if (p.status === 'COMING_UP') return
       try {
         if (p.status === 'INIT_FAILED') throw Error('Target project initialization failed')
-        const [b] = await sql<
-          Backup[]
-        >`select * from openstead.project_backups where id=${job.backup_id} and status='COMPLETED'`
-        if (!b) throw Error('The selected backup is unavailable')
-        if (job.phase === 'active') {
-          await startServices(p)
-        } else {
+        if (job.phase === 'active') await startBackupServices(p)
+        else {
           if (job.phase !== 'queued') throw Error('Restore was interrupted')
-          await restore(p, job, b)
+          if (job.pitr_epoch && job.recovery_target)
+            await (
+              await import('./project-pitr-worker.ts')
+            ).restorePitr(p, {
+              ...job,
+              pitr_epoch: job.pitr_epoch,
+              recovery_target: job.recovery_target,
+            })
+          else {
+            const [b] = await sql<
+              Backup[]
+            >`select * from openstead.project_backups where id=${job.backup_id} and status='COMPLETED'`
+            if (!b) throw Error('The selected backup is unavailable')
+            await restore(p, job, b)
+          }
         }
         await finishRestore(p, job)
       } catch {
@@ -299,15 +321,17 @@ export async function runProjectBackups() {
         let healthy = false,
           cutover = current.phase === 'active'
         try {
-          if (cutover) await startServices(p)
+          if (cutover) await startBackupServices(p)
           else await recover(p, job)
           healthy = true
         } catch {}
         if (cutover && healthy) await finishRestore(p, job)
         else
           await sql.begin(async (tx) => {
+            if (job.pitr_epoch)
+              await tx`update openstead.project_pitr set error='The selected recovery could not complete. The previous database is retained. Choose another archived time and retry.' where project_ref=${p.ref}`
             await tx`update openstead.project_backup_restores set status='failed',finished_at=now(),error='Restore failed. The previous database is retained. Retry from Backups after checking the selected backup.' where id=${job.id}`
-            await tx`update openstead.projects set status='RESTORE_FAILED',provisioning_step='Restore failed',initialization_error='Restore failed. The previous database is retained. Retry from Backups.',updated_at=now() where ref=${p.ref} and status<>'INIT_FAILED'`
+            await tx`update openstead.projects set status=${job.pitr_epoch && healthy ? 'ACTIVE_HEALTHY' : 'RESTORE_FAILED'},provisioning_step='Restore failed',initialization_error='Restore failed. The previous database is retained. Retry from Backups.',updated_at=now() where ref=${p.ref} and status<>'INIT_FAILED'`
           })
       }
       return

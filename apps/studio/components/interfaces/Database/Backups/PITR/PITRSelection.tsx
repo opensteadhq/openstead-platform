@@ -53,13 +53,15 @@ export const PITRSelection = () => {
 
   const hasReadReplicas = (databases ?? []).length > 1
 
-  const { mutateAsync: restoreFromPitr } = usePitrRestoreMutation({
+  const {
+    mutate: restoreFromPitr,
+    isPending: isRestoring,
+    isSuccess: isRestoreStarted,
+  } = usePitrRestoreMutation({
     onSuccess: (_, variables) => {
-      setTimeout(() => {
-        setShowConfirmation(false)
-        setProjectStatus({ ref: variables.ref, status: PROJECT_STATUS.RESTORING })
-        void navigate({ to: '/project/$ref', params: { ref: variables.ref } })
-      }, 3000)
+      setShowConfirmation(false)
+      setProjectStatus({ ref: variables.ref, status: PROJECT_STATUS.RESTORING })
+      void navigate({ to: '/project/$ref', params: { ref: variables.ref } })
     },
   })
 
@@ -67,12 +69,12 @@ export const PITRSelection = () => {
     backups?.physicalBackupData ?? {}
   const hasNoBackupsAvailable = !earliestPhysicalBackupDateUnix || !latestPhysicalBackupDateUnix
 
-  const onConfirmRestore = async () => {
+  const onConfirmRestore = () => {
     if (!ref) return console.error('Project ref is required')
     if (!selectedRecoveryPoint?.recoveryTimeTargetUnix)
       return console.error('Recovery time target unix is required')
 
-    await restoreFromPitr({
+    restoreFromPitr({
       ref,
       recovery_time_target_unix: selectedRecoveryPoint.recoveryTimeTargetUnix,
     })
@@ -118,6 +120,7 @@ export const PITRSelection = () => {
             <PITRForm
               earliestAvailableBackupUnix={earliestPhysicalBackupDateUnix}
               latestAvailableBackupUnix={latestPhysicalBackupDateUnix}
+              disabled={isRestoring || isRestoreStarted}
               onSubmit={(recoveryPoint) => {
                 setSelectedRecoveryPoint(recoveryPoint)
                 setShowConfirmation(true)
@@ -172,8 +175,15 @@ export const PITRSelection = () => {
               </p>
             </DialogSection>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="warning" onClick={onConfirmRestore}>
+              <AlertDialogCancel disabled={isRestoring}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="warning"
+                disabled={isRestoring || isRestoreStarted}
+                onClick={(event) => {
+                  event.preventDefault()
+                  onConfirmRestore()
+                }}
+              >
                 I understand, begin restore
               </AlertDialogAction>
             </AlertDialogFooter>

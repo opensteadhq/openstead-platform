@@ -9,6 +9,7 @@ import {
   Button,
   cn,
   CriticalIcon,
+  DialogTitle,
   RadioGroupCard,
   RadioGroupCardItem,
   SidePanel,
@@ -20,6 +21,7 @@ import { SupportLink } from '@/components/interfaces/Support/SupportLink'
 import { DocsButton } from '@/components/ui/DocsButton'
 import { UpgradeToPro } from '@/components/ui/UpgradeToPro'
 import { useProjectSettingsV2Query } from '@/data/config/project-settings-v2-query'
+import { usePitrConfigMutation } from '@/data/database/pitr-config'
 import { useOrgSubscriptionQuery } from '@/data/subscriptions/org-subscription-query'
 import { useProjectAddonRemoveMutation } from '@/data/subscriptions/project-addon-remove-mutation'
 import { useProjectAddonUpdateMutation } from '@/data/subscriptions/project-addon-update-mutation'
@@ -94,7 +96,9 @@ const PITRSidePanel = () => {
       toast.error(`Unable to disable PITR: ${error.message}`)
     },
   })
-  const isSubmitting = isUpdating || isRemoving
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const localConfig = usePitrConfigMutation({ onSuccess: closePanel })
+  const isSubmitting = isUpdating || isRemoving || localConfig.isPending
 
   const selectedAddons = addons?.selected_addons ?? []
   const availableAddons = addons?.available_addons ?? []
@@ -121,6 +125,15 @@ const PITRSidePanel = () => {
   const onConfirm = async () => {
     if (!projectRef) return console.error('Project ref is required')
 
+    if (isOpenstead) {
+      const days: Record<string, 7 | 14 | 28> = { pitr_7: 7, pitr_14: 14, pitr_28: 28 }
+      localConfig.mutate({
+        projectRef,
+        enabled: selectedCategory === 'on',
+        retention_days: days[selectedOption] ?? 7,
+      })
+      return
+    }
     if (selectedOption === 'pitr_0' && subscriptionPitr !== undefined) {
       removeAddon({ projectRef, variant: subscriptionPitr.variant.identifier })
     } else {
@@ -141,7 +154,7 @@ const PITRSidePanel = () => {
         setSelectedOption('pitr_0')
       }
     }
-  }, [visible, isLoading])
+  }, [visible, isLoading, hasHipaaAddon, subscriptionPitr])
 
   return (
     <SidePanel
@@ -169,7 +182,9 @@ const PITRSidePanel = () => {
       }
       header={
         <div className="flex w-full items-center justify-between">
-          <h4>Point in Time Recovery</h4>
+          <DialogTitle asChild>
+            <h4>Point in Time Recovery</h4>
+          </DialogTitle>
           <DocsButton href={`${DOCS_URL}/guides/platform/backups#point-in-time-recovery`} />
         </div>
       }
@@ -181,6 +196,13 @@ const PITRSidePanel = () => {
             intervals. This provides users an option to restore to any chosen point of up to seconds
             in granularity.
           </p>
+          {isOpenstead && (
+            <p className="text-sm text-foreground-light">
+              Development runtime: $0/month. No payment is collected. Enabling recovery restarts
+              your database while a physical base backup is prepared. Recovery is available only for
+              WAL already copied to the archive.
+            </p>
+          )}
 
           <div className="mt-8! pb-4">
             <div className="flex gap-3">
@@ -191,9 +213,10 @@ const PITRSidePanel = () => {
                     key={option.id}
                     className={cn(
                       'col-span-3 group space-y-1',
-                      !hasAccessToPitrVariants && 'opacity-75'
+                      (!hasAccessToPitrVariants || isSubmitting) && 'opacity-75'
                     )}
                     onClick={() => {
+                      if (isSubmitting || !canUpdatePitr) return
                       setSelectedCategory(option.id)
                       if (option.id === 'off') {
                         setSelectedOption('pitr_0')
@@ -281,7 +304,7 @@ const PITRSidePanel = () => {
                 className="flex flex-wrap gap-3"
                 value={selectedOption}
                 onValueChange={(value) => setSelectedOption(value)}
-                disabled={!hasAccessToPitrVariants}
+                disabled={!hasAccessToPitrVariants || isSubmitting}
               >
                 {availableOptions.map((option) => (
                   <RadioGroupCardItem

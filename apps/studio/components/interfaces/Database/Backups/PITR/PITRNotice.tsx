@@ -7,8 +7,11 @@ import { getPITRRetentionDuration } from './PITR.utils'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
+import { useAddonsPagePanel } from '@/state/addons-page'
 
 export const PITRNotice = () => {
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { setPanel } = useAddonsPagePanel()
   const { ref: projectRef } = useParams()
   const { data: addonsResponse } = useProjectAddonsQuery({ projectRef })
   const retentionPeriod = getPITRRetentionDuration(addonsResponse?.selected_addons ?? [])
@@ -36,26 +39,42 @@ export const PITRNotice = () => {
         <span className="text-sm text-foreground-light">
           You can also increase your recovery retention period updating your PITR add-on
         </span>
-        <ButtonTooltip
-          asChild
-          disabled={!canUpdateSubscription}
-          tooltip={{
-            content: {
-              side: 'bottom',
-              text: !canUpdateSubscription
-                ? 'You need additional permissions to amend subscriptions'
-                : undefined,
-            },
-          }}
-        >
-          <Link
-            to="/project/$ref/settings/addons"
-            params={{ ref: projectRef ?? '_' }}
-            search={{ panel: 'pitr' }}
+        {isOpenstead ? (
+          <ButtonTooltip
+            tooltip={{
+              content: {
+                text: !canUpdateSubscription
+                  ? 'You need permission to configure recovery'
+                  : undefined,
+              },
+            }}
+            disabled={!canUpdateSubscription}
+            onClick={() => setPanel('pitr')}
           >
-            Increase retention period
-          </Link>
-        </ButtonTooltip>
+            Configure retention
+          </ButtonTooltip>
+        ) : (
+          <ButtonTooltip
+            asChild
+            disabled={!canUpdateSubscription}
+            tooltip={{
+              content: {
+                side: 'bottom',
+                text: !canUpdateSubscription
+                  ? 'You need additional permissions to amend subscriptions'
+                  : undefined,
+              },
+            }}
+          >
+            <Link
+              to="/project/$ref/settings/addons"
+              params={{ ref: projectRef ?? '_' }}
+              search={{ panel: 'pitr' }}
+            >
+              Increase retention period
+            </Link>
+          </ButtonTooltip>
+        )}
       </CardFooter>
     </Card>
   )

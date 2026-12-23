@@ -5658,3 +5658,212 @@ test('F032 backups restore data, reject corrupt archives and scope single-use do
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F033 WAL recovery preserves committed history, rotates retention and rejects corrupt archives', async () => {
+  const { readFile, writeFile, readdir, access } = await import('node:fs/promises'),
+    { join } = await import('node:path'),
+    { pitrPath } = await import('../src/project-pitr-storage.ts'),
+    { projectAdmin } = await import('../src/project-connection-runtime.ts'),
+    { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f033-owner'),
+    reader = await createAccount('f033-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-pitr',
+      tier: 'tier_free',
+    })
+  ).json()
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F033 WAL Checks',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F033-Database-Test-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  const root = 'http://localhost:8083/platform/database/' + ref + '/backups/pitr'
+  const headers = {
+    Authorization: 'Bearer ' + owner.access_token,
+    'Content-Type': 'application/json',
+  }
+  const post = (path: string, body: object, token = owner.access_token) =>
+    fetch(root + path, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    })
+  async function state() {
+    return (
+      await sql<
+        import('../src/project-runtime.ts').RuntimeProject[]
+      >`select * from openstead.projects where ref=${ref}`
+    )[0]
+  }
+  async function wait(check: () => Promise<boolean>) {
+    for (let i = 0; i < 240; i++) {
+      if (await check()) return
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.fail('PITR operation deadline')
+  }
+  async function ready() {
+    await wait(async () => {
+      const [c] = await sql`select state,error from openstead.project_pitr where project_ref=${ref}`
+      assert.notEqual(c?.state, 'failed', c?.error)
+      return (
+        c?.state === 'ready' &&
+        (await state()).status === 'ACTIVE_HEALTHY' &&
+        Boolean(
+          (
+            await sql`select archived_at from openstead.project_pitr_epochs where id=(select epoch from openstead.project_pitr where project_ref=${ref})`
+          )[0]?.archived_at
+        )
+      )
+    })
+  }
+  async function restore(target: number, expected = 'succeeded') {
+    const r = await post('', { recovery_time_target_unix: target })
+    assert.equal(r.status, 202, await r.clone().text())
+    const job = await r.json()
+    await wait(async () => {
+      const [j] =
+        await sql`select status,error from openstead.project_backup_restores where id=${job.tracking_id}`
+      if (expected === 'succeeded') assert.notEqual(j.status, 'failed', j.error)
+      return j.status === expected
+    })
+    return job.tracking_id
+  }
+  try {
+    await wait(async () => (await state()).status === 'ACTIVE_HEALTHY')
+    assert.equal(
+      (
+        await fetch(root + '/status', {
+          headers: { Authorization: 'Bearer ' + reader.access_token },
+        })
+      ).status,
+      404
+    )
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    assert.equal((await post('/config', { enabled: true }, reader.access_token)).status, 403)
+    const scoped = await (
+      await request('/profile/scoped-access-tokens', owner.access_token, 'POST', {
+        name: 'F033 read only',
+        permissions: ['backups_read'],
+        organization_slugs: [org.slug],
+      })
+    ).json()
+    assert.equal(
+      (await fetch(root + '/status', { headers: { Authorization: 'Bearer ' + scoped.token } }))
+        .status,
+      200
+    )
+    assert.equal((await post('/config', { enabled: true }, scoped.token)).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await post('/config', { enabled: true })).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    assert.equal((await post('/config', { enabled: true, retention_days: 5 })).status, 400)
+    assert.equal((await post('/config', { enabled: true, retention_days: 7 })).status, 202)
+    await ready()
+    const addons = await (
+      await request('/projects/' + ref + '/billing/addons', owner.access_token)
+    ).json()
+    assert.equal(
+      addons.selected_addons.find((a: { type: string }) => a.type === 'pitr').variant.meta
+        .backup_duration_days,
+      7
+    )
+    const perms = await (await request('/profile/permissions/v2', owner.access_token)).json()
+    assert.ok(
+      perms.organizations
+        .find((o: { slug: string }) => o.slug === org.slug)
+        .projects.find((p: { ref: string }) => p.ref === ref)
+        .permissions.includes('infra_add_ons_write')
+    )
+    assert.equal(
+      (await post('', { recovery_time_target_unix: Math.floor(Date.now() / 1000) + 86400 })).status,
+      409
+    )
+    // Age only the disposable base to exercise daily rotation without waiting a day.
+    const [old] = await sql`select epoch from openstead.project_pitr where project_ref=${ref}`
+    await sql`update openstead.project_pitr_epochs set started_at=now()-interval '25 hours',archived_at=null where id=${old.epoch}`
+    await wait(
+      async () =>
+        (await sql`select epoch from openstead.project_pitr where project_ref=${ref}`)[0].epoch !==
+        old.epoch
+    )
+    await wait(async () =>
+      Boolean(
+        (
+          await sql`select archived_at from openstead.project_pitr_epochs where id=(select epoch from openstead.project_pitr where project_ref=${ref})`
+        )[0]?.archived_at
+      )
+    )
+    let db = projectAdmin(await state())
+    await db`create table public.f033_data(id int primary key,note text)`
+    await db`insert into public.f033_data values(1,'before')`
+    await new Promise((r) => setTimeout(r, 1200))
+    const [clock] = await db`select clock_timestamp() as time`
+    const target = Math.floor(clock.time.getTime() / 1000)
+    await new Promise((r) => setTimeout(r, 1200))
+    await db`insert into public.f033_data values(2,'after')`
+    await db.end()
+    await sql`update openstead.project_pitr_epochs set archived_at=null where id=(select epoch from openstead.project_pitr where project_ref=${ref})`
+    await wait(async () => {
+      const [e] =
+        await sql`select archived_at from openstead.project_pitr_epochs where id=(select epoch from openstead.project_pitr where project_ref=${ref})`
+      return e.archived_at?.getTime() > target * 1000 + 1000
+    })
+    const [epoch] = await sql`select epoch from openstead.project_pitr where project_ref=${ref}`
+    const path = pitrPath(ref, epoch.epoch),
+      files = await readdir(join(path, 'wal'))
+    const wal = join(
+      path,
+      'wal',
+      files.find((f) => /^[0-9A-F]{24}\.gz$/.test(f))!
+    )
+    const original = await readFile(wal)
+    await writeFile(wal, 'corrupt')
+    try {
+      await restore(target, 'failed')
+      assert.equal((await state()).status, 'ACTIVE_HEALTHY')
+      db = projectAdmin(await state())
+      assert.equal((await db`select count(*)::int as n from public.f033_data`)[0].n, 2)
+      await db.end()
+    } finally {
+      await writeFile(wal, original)
+    }
+    const job = await restore(target)
+    db = projectAdmin(await state())
+    assert.deepEqual(
+      [...(await db`select * from public.f033_data order by id`)],
+      [{ id: 1, note: 'before' }]
+    )
+    assert.equal(
+      (await db`select current_setting('data_directory') as path`)[0].path,
+      '/var/lib/postgresql/data/pitr-' + job
+    )
+    await db.end()
+    await ready()
+    for (const days of [14, 28]) {
+      assert.equal((await post('/config', { enabled: true, retention_days: days })).status, 202)
+      assert.equal((await (await fetch(root + '/status', { headers })).json()).retention_days, days)
+    }
+    await sql`update openstead.project_pitr_epochs set ended_at=now()-interval '29 days' where id=${old.epoch}`
+    await wait(
+      async () =>
+        !(await sql`select 1 from openstead.project_pitr_epochs where id=${old.epoch}`).length
+    )
+    await assert.rejects(access(pitrPath(ref, old.epoch)))
+    assert.equal((await post('/config', { enabled: false, retention_days: 28 })).status, 202)
+    await wait(
+      async () =>
+        (await sql`select state from openstead.project_pitr where project_ref=${ref}`)[0].state ===
+        'disabled'
+    )
+    assert.equal((await post('', { recovery_time_target_unix: target })).status, 409)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

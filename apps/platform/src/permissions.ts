@@ -50,6 +50,7 @@ permissionRoutes.get('/v2', async (c) => {
                   'api_gateway_keys_secret_read',
                   'project_admin_write',
                   'backups_write',
+                  'infra_add_ons_write',
                   'project_operations_write',
                   'data_api_config_write',
                   'infra_disk_config_write',

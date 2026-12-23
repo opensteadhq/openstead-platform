@@ -83,6 +83,12 @@ projectReplicas.post('/v1/projects/:ref/read-replicas/setup', authenticate, asyn
     const [disk] = await tx`select size_gb from openstead.project_disks where project_ref=${p.ref}`
     if (current.status !== 'ACTIVE_HEALTHY' || !disk)
       throw new HTTPException(409, { message: 'An active project with block storage is required.' })
+    const pitr =
+      await tx`select 1 from openstead.project_pitr where project_ref=${p.ref} and state in ('ready','enabling','disabling')`
+    if (pitr.length)
+      throw new HTTPException(409, {
+        message: 'Disable point-in-time recovery before adding a read replica.',
+      })
     const existing =
       await tx`select * from openstead.project_replicas where project_ref=${p.ref} and status<>'REMOVED'`
     if (existing.length) {

@@ -46,3 +46,42 @@ export interface OpensteadPaths {
     }
   }
 }
+
+export type OpensteadPitrStatus = {
+  readonly state: string
+  readonly retention_days: number
+  readonly error: string | null
+  readonly enabled: boolean
+  readonly earliest?: number
+  readonly latest?: number
+}
+export interface OpensteadPaths {
+  '/platform/database/{ref}/backups/pitr/status': Omit<BackupsPath, 'get' | 'post'> & {
+    readonly post?: never
+    readonly get: {
+      readonly parameters: { readonly path: { readonly ref: string } }
+      readonly responses: {
+        readonly 200: { readonly content: { readonly 'application/json': OpensteadPitrStatus } }
+      }
+    }
+  }
+  '/platform/database/{ref}/backups/pitr/config': Omit<BackupsPath, 'get' | 'post'> & {
+    readonly get?: never
+    readonly post: {
+      readonly parameters: { readonly path: { readonly ref: string } }
+      readonly requestBody: {
+        readonly content: {
+          readonly 'application/json': {
+            readonly enabled: boolean
+            readonly retention_days: 7 | 14 | 28
+          }
+        }
+      }
+      readonly responses: {
+        readonly 202: {
+          readonly content: { readonly 'application/json': { readonly accepted: boolean } }
+        }
+      }
+    }
+  }
+}

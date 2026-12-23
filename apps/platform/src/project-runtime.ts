@@ -104,6 +104,7 @@ export async function removeProjectRuntime(ref: string) {
   for (const name of [`openstead-project-${ref}-pooler`, n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
+  await (await import('./project-pitr-storage.ts')).removePitrArtifacts(ref)
   await (await import('./project-backup-storage.ts')).removeProjectBackupArtifacts(ref)
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
   await deleteProjectDisk(ref)

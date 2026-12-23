@@ -19,6 +19,15 @@ export async function upgradePreflight(p: RuntimeProject): Promise<OpensteadUpgr
       title: 'High Availability upgrade unavailable',
       message: 'Use a standard database project for this upgrade adapter.',
     })
+  const activePitr =
+    await sql`select 1 from openstead.project_pitr where project_ref=${p.ref} and state in ('ready','enabling','disabling')`
+  if (activePitr.length)
+    errors.push({
+      type: 'openstead_upgrade_check',
+      title: 'Disable point-in-time recovery before upgrading',
+      message:
+        'Disable PITR and create a database backup before changing the PostgreSQL major version.',
+    })
   const replicas =
     await sql`select 1 from openstead.project_replicas where project_ref=${p.ref} and status not in ('REMOVED','INIT_READ_REPLICA_FAILED')`
   if (replicas.length)

@@ -1,3 +1,4 @@
+import { projectPitr } from './project-pitr.ts'
 import { projectBackups } from './project-backups.ts'
 import { projectMigrations } from './project-migrations.ts'
 import { projectUpgrade } from './project-upgrade.ts'
@@ -161,6 +162,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   return c.json({
     entitlements: [
       {
+        feature: { key: 'pitr.available_variants', type: 'set' },
+        hasAccess: true,
+        type: 'set',
+        config: { enabled: true, set: ['pitr_7', 'pitr_14', 'pitr_28'] },
+      },
+      {
         feature: { key: 'backup.retention_days', type: 'numeric' },
         hasAccess: true,
         type: 'numeric',
@@ -199,6 +206,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
     ],
   })
 })
+app.route('/', projectPitr)
 app.route('/', projectBackups)
 app.route('/', projectMigrations)
 app.route('/', projectUpgrade)

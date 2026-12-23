@@ -234,9 +234,9 @@ export function PITRForm({
                   </p>
 
                   <p className="text-sm text-foreground-lighter mt-4 text-balance">
-                    Backups are captured every 2 minutes, allowing you to enter a time and restore
-                    your database to the closest backup point. We'll match the time you enter to the
-                    closest backup within the 2-minute window
+                    {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+                      ? 'Choose any second within the archived recovery window. Recent changes may take two minutes to become available.'
+                      : "Backups are captured every 2 minutes, allowing you to enter a time and restore your database to the closest backup point. We'll match the time you enter to the closest backup within the 2-minute window"}
                   </p>
                 </div>
               </div>

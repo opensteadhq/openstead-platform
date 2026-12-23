@@ -1,5 +1,9 @@
 import type { OpensteadPaths } from './openstead'
-export type { OpensteadUpgradeEligibility, OpensteadUpgradeCheck } from './openstead'
+export type {
+  OpensteadUpgradeEligibility,
+  OpensteadUpgradeCheck,
+  OpensteadPitrStatus,
+} from './openstead'
 import type {
   components as apiV1Components,
   operations as apiV1Operations,

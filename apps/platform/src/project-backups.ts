@@ -1,3 +1,4 @@
+import { pitrInfo } from './project-pitr.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -41,10 +42,11 @@ async function ready(p: Awaited<ReturnType<typeof projectAccess>>, allowFailed =
 async function backupList(p: Awaited<ReturnType<typeof projectAccess>>) {
   const rows =
     await sql`select id,status,created_at from openstead.project_backups where project_ref=${p.ref} and status<>'REMOVED' order by created_at desc limit 40`
+  const recovery = await pitrInfo(p.ref)
   return {
     region: p.region,
     walg_enabled: false,
-    pitr_enabled: false,
+    pitr_enabled: recovery.enabled,
     backups: rows.map((b) => ({
       id: Number(b.id),
       project_id: Number(p.id),
@@ -52,7 +54,10 @@ async function backupList(p: Awaited<ReturnType<typeof projectAccess>>) {
       inserted_at: b.created_at.toISOString(),
       isPhysicalBackup: false,
     })),
-    physicalBackupData: {},
+    physicalBackupData: {
+      earliestPhysicalBackupDateUnix: recovery.earliest,
+      latestPhysicalBackupDateUnix: recovery.latest,
+    },
   }
 }
 projectBackups.get('/platform/database/:ref/backups', authenticate, async (c) =>
@@ -113,6 +118,12 @@ projectBackups.post('/platform/database/:ref/backups/restore', authenticate, asy
       throw new HTTPException(403, { message: 'Your access changed. Refresh and try again.' })
     if (!['ACTIVE_HEALTHY', 'RESTORE_FAILED'].includes(current.status))
       throw new HTTPException(409, { message: 'Wait for the current project operation to finish.' })
+    const pitr =
+      await tx`select 1 from openstead.project_pitr where project_ref=${p.ref} and state in ('ready','enabling','disabling')`
+    if (pitr.length)
+      throw new HTTPException(409, {
+        message: 'Disable point-in-time recovery before restoring a scheduled backup.',
+      })
     const [b] =
       await tx`select * from openstead.project_backups where id=${body.id} and project_ref=${p.ref} and status='COMPLETED'`
     if (!b)
@@ -177,6 +188,7 @@ projectBackups.get('/platform/database/:ref/clone', authenticate, async (c) => {
   const data = await backupList(p)
   return c.json({
     ...data,
+    pitr_enabled: false,
     backups: data.backups.filter((b) => b.status === 'COMPLETED'),
     target_compute_size: 'nano',
     target_volume_size_gb: 1,
