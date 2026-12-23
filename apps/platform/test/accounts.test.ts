@@ -5510,3 +5510,151 @@ test('F031 CLI migrations preserve atomic history, detect drift and enforce scop
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('F032 backups restore data, reject corrupt archives and scope single-use downloads', async () => {
+  const { readFile, writeFile } = await import('node:fs/promises'),
+    { backupPath } = await import('../src/project-backup-storage.ts'),
+    { projectAdmin } = await import('../src/project-connection-runtime.ts'),
+    { removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f032-owner'),
+    reader = await createAccount('f032-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-backup',
+      tier: 'tier_free',
+    })
+  ).json()
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F032 Backup Checks',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F032-Database-Test-42!',
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  const root = 'http://localhost:8083/platform/database/' + ref + '/backups',
+    headers = { Authorization: 'Bearer ' + owner.access_token, 'Content-Type': 'application/json' }
+  async function state() {
+    return (
+      await sql<
+        import('../src/project-runtime.ts').RuntimeProject[]
+      >`select * from openstead.projects where ref=${ref}`
+    )[0]
+  }
+  async function wait(check: () => Promise<boolean>) {
+    for (let i = 0; i < 160; i++) {
+      if (await check()) return
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.fail('Backup deadline')
+  }
+  async function post(path: string, body: object = {}) {
+    return fetch(root + path, { method: 'POST', headers, body: JSON.stringify(body) })
+  }
+  async function restore(id: number, expected = 'succeeded') {
+    const r = await post('/restore', { id })
+    assert.equal(r.status, 202, await r.clone().text())
+    const j = await r.json()
+    await wait(async () => {
+      const [v] =
+        await sql`select status from openstead.project_backup_restores where id=${j.tracking_id}`
+      if (expected === 'succeeded') assert.notEqual(v.status, 'failed')
+      return v.status === expected
+    })
+  }
+  try {
+    await wait(async () => (await state()).status === 'ACTIVE_HEALTHY')
+    let db = projectAdmin(await state())
+    await db`create table public.f032_data(id int primary key,note text)`
+    await db`insert into public.f032_data values(1,'before')`
+    await db.end()
+    const r = await post('')
+    assert.equal(r.status, 202)
+    const { id } = await r.json()
+    await wait(async () => {
+      const [b] = await sql`select status from openstead.project_backups where id=${id}`
+      assert.notEqual(b.status, 'FAILED')
+      return b.status === 'COMPLETED'
+    })
+    assert.equal(
+      (await fetch(root, { headers: { Authorization: 'Bearer ' + reader.access_token } })).status,
+      404
+    )
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    assert.equal(
+      (
+        await fetch(root + '/download', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + reader.access_token,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ id }),
+        })
+      ).status,
+      403
+    )
+    const scoped = await request('/profile/scoped-access-tokens', owner.access_token, 'POST', {
+      name: 'F032 read only',
+      permissions: ['backups_read'],
+      organization_slugs: [org.slug],
+    })
+    assert.equal(scoped.status, 201)
+    const scopedToken = await scoped.json()
+    const scopedHeaders = {
+      Authorization: 'Bearer ' + scopedToken.token,
+      'Content-Type': 'application/json',
+    }
+    assert.equal((await fetch(root, { headers: scopedHeaders })).status, 200)
+    assert.equal(
+      (await fetch(root, { method: 'POST', headers: scopedHeaders, body: '{}' })).status,
+      403
+    )
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await fetch(root, { headers })).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    const ticket = await (await post('/download', { id })).json()
+    const downloaded = await fetch(ticket.fileUrl)
+    assert.equal(downloaded.status, 200)
+    assert.equal(
+      Buffer.from(await downloaded.arrayBuffer())
+        .subarray(0, 5)
+        .toString(),
+      'PGDMP'
+    )
+    assert.equal((await fetch(ticket.fileUrl)).status, 404)
+    db = projectAdmin(await state())
+    await db`insert into public.f032_data values(2,'after')`
+    await db.end()
+    await restore(id)
+    db = projectAdmin(await state())
+    assert.deepEqual([...(await db`select * from public.f032_data`)], [{ id: 1, note: 'before' }])
+    await db.end()
+    const [b] = await sql`select storage_key from openstead.project_backups where id=${id}`
+    const file = backupPath(b.storage_key),
+      original = await readFile(file)
+    await writeFile(file, 'corrupted')
+    try {
+      await restore(id, 'failed')
+      assert.equal((await state()).status, 'RESTORE_FAILED')
+      db = projectAdmin(await state())
+      assert.equal((await db`select count(*)::int as count from public.f032_data`)[0].count, 1)
+      await db.end()
+    } finally {
+      await writeFile(file, original)
+    }
+    await restore(id)
+    assert.equal((await state()).status, 'ACTIVE_HEALTHY')
+    await sql`update openstead.project_backups set created_at=now()-interval '8 days' where id=${id}`
+    await wait(
+      async () =>
+        (await sql`select status from openstead.project_backups where id=${id}`)[0].status ===
+        'REMOVED'
+    )
+    assert.equal((await post('/download', { id })).status, 404)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

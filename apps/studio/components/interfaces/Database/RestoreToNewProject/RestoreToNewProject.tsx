@@ -84,6 +84,7 @@ export const RestoreToNewProject = () => {
     FGA_PERMISSIONS.PROJECT.BACKUPS_WRITE
   )
   const PITR_ENABLED = cloneBackups?.pitr_enabled
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const PHYSICAL_BACKUPS_ENABLED = project?.is_physical_backups_enabled
   const dbVersion = getDatabaseMajorVersion(project?.dbVersion ?? '')
   const IS_PG15_OR_ABOVE = dbVersion >= 15
@@ -105,7 +106,8 @@ export const RestoreToNewProject = () => {
     {
       refetchInterval,
       refetchOnWindowFocus: false,
-      enabled: PHYSICAL_BACKUPS_ENABLED || PITR_ENABLED,
+      enabled:
+        hasAccessToRestoreToNewProject && (isOpenstead || PHYSICAL_BACKUPS_ENABLED || PITR_ENABLED),
     }
   )
   const isLoading = !isPermissionsLoaded || cloneBackupsLoading || cloneStatusLoading
@@ -189,7 +191,7 @@ export const RestoreToNewProject = () => {
     )
   }
 
-  if (!PHYSICAL_BACKUPS_ENABLED) {
+  if (!PHYSICAL_BACKUPS_ENABLED && !isOpenstead) {
     return (
       <Admonition
         type="default"
@@ -203,6 +205,8 @@ export const RestoreToNewProject = () => {
       />
     )
   }
+
+  if (isError) return <AlertError error={error} subject="Failed to retrieve backups" />
 
   if (isLoading) {
     return <GenericSkeletonLoader />
@@ -242,7 +246,7 @@ export const RestoreToNewProject = () => {
         <Admonition
           type="default"
           title="No backups found"
-          description="Backups are enabled, but no backups were found. Check again tomorrow."
+          description="No completed backups are available. Create a backup from Scheduled backups, then return here."
         />
       </>
     )

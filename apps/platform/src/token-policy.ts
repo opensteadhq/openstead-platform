@@ -10,6 +10,22 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  { method: 'GET', path: '/platform/database/{ref}/backups', permission: 'backups_read' },
+  {
+    method: 'GET',
+    path: '/platform/database/{ref}/backups/downloadable-backups',
+    permission: 'backups_read',
+  },
+  { method: 'POST', path: '/platform/database/{ref}/backups', permission: 'backups_write' },
+  { method: 'POST', path: '/platform/database/{ref}/backups/restore', permission: 'backups_write' },
+  {
+    method: 'POST',
+    path: '/platform/database/{ref}/backups/download',
+    permission: 'backups_write',
+  },
+  { method: 'GET', path: '/platform/database/{ref}/clone', permission: 'backups_read' },
+  { method: 'GET', path: '/platform/database/{ref}/clone/status', permission: 'backups_read' },
+  { method: 'POST', path: '/platform/database/{ref}/clone', permission: 'backups_write' },
   {
     method: 'GET',
     path: '/v1/projects/{ref}/database/migrations',
@@ -175,6 +191,8 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'backups_read',
+    'backups_write',
     'database_migrations_read',
     'database_migrations_write',
     'organization_config_read',
@@ -188,6 +206,8 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'backups_read',
+    'backups_write',
     'database_migrations_read',
     'database_migrations_write',
     'organization_config_read',
@@ -198,6 +218,7 @@ export const roleScopes = {
     'organization_projects_create',
   ],
   developer: [
+    'backups_read',
     'database_migrations_read',
     'database_migrations_write',
     'organization_config_read',
@@ -206,6 +227,7 @@ export const roleScopes = {
     'organization_projects_read',
   ],
   readonly: [
+    'backups_read',
     'database_migrations_read',
     'organization_config_read',
     'organization_admin_read',
@@ -228,12 +250,12 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
       message: 'This operation requires organization or account access.',
     })
   const project = path.match(
-    /^\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?$/
+    /^(?:\/v1\/projects\/([a-f0-9]{20})\/database\/migrations(?:\/\d{1,20})?|\/platform\/database\/([a-f0-9]{20})\/(?:backups(?:\/(?:restore|download|downloadable-backups))?|clone(?:\/status)?))$/
   )
   if (project) {
     const [row] = await sql<
       { organization_id: string; role: keyof typeof roleScopes }[]
-    >`select p.organization_id::text,m.role from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where p.ref=${project[1]} and m.user_id=${c.get('account').id} and p.status<>'REMOVED'`
+    >`select p.organization_id::text,m.role from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where p.ref=${project[1] ?? project[2]} and m.user_id=${c.get('account').id} and p.status<>'REMOVED'`
     if (
       !row ||
       (grant.organizationIds !== null && !grant.organizationIds.includes(row.organization_id))

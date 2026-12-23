@@ -128,6 +128,18 @@ describe('RestoringState', () => {
     expect(await screen.findByText('Restoration complete!')).toBeInTheDocument()
   })
 
+  test('completes a fast Openstead restore after a fresh healthy status response', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', 'true')
+    try {
+      mockProjectDetail(['RESTORING'])
+      mockProjectStatus(['ACTIVE_HEALTHY'])
+      customRender(<RestoringState />)
+      expect(await screen.findByText('Restoration complete!')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('clears the persisted restore start time when the restore fails', async () => {
     const storageKey = LOCAL_STORAGE_KEYS.PROJECT_RESTORING_STARTED_AT(PROJECT_REF)
     window.localStorage.setItem(storageKey, String(Date.now()))

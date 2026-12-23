@@ -21,16 +21,6 @@ projectOverview.get('/v1/projects/:ref/branches', authenticate, async (c) => {
   await projectAccess(c.get('account').id, c.req.param('ref'))
   return c.json([])
 })
-projectOverview.get('/platform/database/:ref/backups', authenticate, async (c) => {
-  const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json({
-    region: p.region,
-    walg_enabled: false,
-    pitr_enabled: false,
-    backups: [],
-    physicalBackupData: {},
-  })
-})
 projectOverview.get(
   '/platform/projects/:ref/analytics/endpoints/usage.api-counts',
   authenticate,

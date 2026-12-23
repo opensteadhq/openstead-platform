@@ -1,3 +1,4 @@
+import { UPGRADE_IMAGE, UPGRADE_BLOCK_IMAGE } from './project-upgrade-catalog.ts'
 import { haEnabled, HA_IMAGE, HA_MEMORY } from './project-ha.ts'
 import { removeProjectReplicas } from './project-replica-runtime.ts'
 import { allocateProjectDisk, BLOCK_IMAGE, deleteProjectDisk } from './project-block-storage.ts'
@@ -103,6 +104,7 @@ export async function removeProjectRuntime(ref: string) {
   for (const name of [`openstead-project-${ref}-pooler`, n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
+  await (await import('./project-backup-storage.ts')).removeProjectBackupArtifacts(ref)
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
   await deleteProjectDisk(ref)
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
@@ -154,7 +156,7 @@ async function initialize(project: RuntimeProject) {
     const dbEnv = join(temp, 'database.env')
     await writeFile(
       dbEnv,
-      `POSTGRES_DB=postgres\nPOSTGRES_USER=openstead_admin\nPOSTGRES_PASSWORD=${secret.adminPassword}\n`,
+      `POSTGRES_DB=postgres\nPOSTGRES_USER=openstead_admin\nPOSTGRES_PASSWORD=${secret.adminPassword}\nPGDATA=/var/lib/postgresql/data/pgdata\nOPENSTEAD_PGDATA=/var/lib/postgresql/data/pgdata\n`,
       { mode: 0o600 }
     )
     if (isHa && !haEnabled) throw Error('The Multigres adapter is disabled.')
@@ -221,7 +223,13 @@ async function initialize(project: RuntimeProject) {
         `${n.volume}:${blockDisk ? '/openstead-disk' : '/var/lib/postgresql/data'}`,
         '-p',
         '127.0.0.1::5432',
-        blockDisk ? BLOCK_IMAGE : 'postgres:17-alpine',
+        project.postgres_version === '18'
+          ? blockDisk
+            ? UPGRADE_BLOCK_IMAGE
+            : UPGRADE_IMAGE
+          : blockDisk
+            ? BLOCK_IMAGE
+            : 'postgres:17-alpine',
         '-c',
         'max_connections=40',
         '-c',
@@ -384,7 +392,7 @@ async function initialize(project: RuntimeProject) {
         await import('./project-connection-runtime.ts')
       ).ensureConnections({ ...project, db_port: dbPort })
     await sql.begin(async (tx) => {
-      await tx`update openstead.projects set status='ACTIVE_HEALTHY',rest_port=${restPort},updated_at=now(),provisioning_step='Ready',initialization_error=null where ref=${project.ref}`
+      await tx`update openstead.projects set status=case when exists(select 1 from openstead.project_backup_restores r where r.target_ref=${project.ref} and r.status='pending') then 'RESTORING' else 'ACTIVE_HEALTHY' end,rest_port=${restPort},updated_at=now(),provisioning_step='Ready',initialization_error=null where ref=${project.ref}`
       await tx`insert into openstead.webhook_events(id,source_key,organization_id,project_ref,type,payload)
      values(gen_random_uuid(),${'project-created:' + project.ref},${project.organization_id},${project.ref},'v1.project.created',jsonb_build_object('project_ref',${project.ref}::text,'organization_slug',(select slug from openstead.organizations where id=${project.organization_id}))) on conflict(source_key) do nothing`
     })

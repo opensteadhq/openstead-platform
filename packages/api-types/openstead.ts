@@ -34,3 +34,15 @@ export interface OpensteadPaths {
     }
   }
 }
+
+type BackupsPath = import('./types/platform').paths['/platform/database/{ref}/backups']
+export interface OpensteadPaths {
+  '/platform/database/{ref}/backups': Omit<BackupsPath, 'post'> & {
+    readonly post: {
+      readonly parameters: { readonly path: { readonly ref: string } }
+      readonly responses: {
+        readonly 202: { readonly content: { readonly 'application/json': { readonly id: number } } }
+      }
+    }
+  }
+}

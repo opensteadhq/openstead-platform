@@ -1,3 +1,4 @@
+import { projectBackups } from './project-backups.ts'
 import { projectMigrations } from './project-migrations.ts'
 import { projectUpgrade } from './project-upgrade.ts'
 import { projectConnectionApi } from './project-connection-api.ts'
@@ -160,6 +161,18 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   return c.json({
     entitlements: [
       {
+        feature: { key: 'backup.retention_days', type: 'numeric' },
+        hasAccess: true,
+        type: 'numeric',
+        config: { enabled: true, value: 7, unlimited: false, unit: 'days' },
+      },
+      {
+        feature: { key: 'backup.restore_to_new_project', type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      },
+      {
         feature: { key: 'project_pausing', type: 'boolean' },
         hasAccess: true,
         type: 'boolean',
@@ -186,6 +199,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
     ],
   })
 })
+app.route('/', projectBackups)
 app.route('/', projectMigrations)
 app.route('/', projectUpgrade)
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))

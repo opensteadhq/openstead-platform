@@ -19,7 +19,11 @@ import type {
 export type { webhooks, $defs } from './types/api-v2'
 
 export interface paths
-  extends apiV2Paths, Omit<apiV1Paths, keyof OpensteadPaths>, platformPaths, OpensteadPaths {}
+  extends
+    apiV2Paths,
+    Omit<apiV1Paths, keyof OpensteadPaths>,
+    Omit<platformPaths, keyof OpensteadPaths>,
+    OpensteadPaths {}
 export interface operations extends apiV2Operations, apiV1Operations, platformOperations {}
 
 // An empty component map is emitted as never. Intersecting it directly would erase

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
@@ -54,7 +54,7 @@ export const CreateNewProjectDialog = ({
 
   const FormSchema = z.object({
     name: z.string().min(1),
-    password: z.string().min(1),
+    password: z.string().min(12, 'Use at least 12 characters.'),
   })
 
   const form = useForm<z.infer<typeof FormSchema>>({
@@ -64,6 +64,14 @@ export const CreateNewProjectDialog = ({
       password: '',
     },
   })
+
+  useEffect(() => {
+    if (!open) {
+      form.reset()
+      setPasswordStrengthScore(0)
+      setPasswordStrengthMessage('')
+    }
+  }, [open, form])
 
   const { data: cloneBackups } = useCloneBackupsQuery(
     { projectRef: project?.ref },
@@ -89,7 +97,7 @@ export const CreateNewProjectDialog = ({
 
   const generatePassword = () => {
     const password = generateStrongPassword()
-    form.setValue('password', password)
+    form.setValue('password', password, { shouldDirty: true, shouldValidate: true })
     checkPasswordStrength(password)
   }
 
@@ -133,61 +141,72 @@ export const CreateNewProjectDialog = ({
               }
             })}
           >
-            <DialogSection className="pb-6 space-y-4 text-sm">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItemLayout label="New Project Name">
-                    <FormControl>
-                      <Input placeholder="Enter a name" type="text" {...field} />
-                    </FormControl>
-                  </FormItemLayout>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItemLayout
-                    label="Database password"
-                    description={
-                      <PasswordStrengthBar
-                        passwordStrengthScore={passwordStrengthScore as PasswordStrengthScore}
-                        password={field.value}
-                        passwordStrengthMessage={passwordStrengthMessage}
-                        generateStrongPassword={generatePassword}
-                      />
-                    }
-                  >
-                    <FormControl>
-                      <PasswordInput
-                        id="db-password"
-                        type="password"
-                        placeholder="Type in a strong password"
-                        value={field.value}
-                        copy={field.value?.length > 0}
-                        reveal
-                        onChange={(e) => {
-                          const value = e.target.value
-                          field.onChange(value)
-                          if (value == '') {
-                            setPasswordStrengthScore(-1)
-                            setPasswordStrengthMessage('')
-                          } else checkPasswordStrength(value)
-                        }}
-                      />
-                    </FormControl>
-                  </FormItemLayout>
-                )}
-              />
-            </DialogSection>
+            <fieldset disabled={cloneMutationLoading}>
+              <DialogSection className="pb-6 space-y-4 text-sm">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItemLayout label="New Project Name">
+                      <FormControl>
+                        <Input placeholder="Enter a name" type="text" {...field} />
+                      </FormControl>
+                    </FormItemLayout>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="password"
+                  render={({ field }) => (
+                    <FormItemLayout
+                      label="Database password"
+                      description={
+                        <PasswordStrengthBar
+                          passwordStrengthScore={passwordStrengthScore as PasswordStrengthScore}
+                          password={field.value}
+                          passwordStrengthMessage={passwordStrengthMessage}
+                          generateStrongPassword={generatePassword}
+                        />
+                      }
+                    >
+                      <FormControl>
+                        <PasswordInput
+                          type="password"
+                          placeholder="Type in a strong password"
+                          value={field.value}
+                          copy={field.value?.length > 0}
+                          reveal
+                          onChange={(e) => {
+                            const value = e.target.value
+                            field.onChange(value)
+                            if (value == '') {
+                              setPasswordStrengthScore(-1)
+                              setPasswordStrengthMessage('')
+                            } else checkPasswordStrength(value)
+                          }}
+                        />
+                      </FormControl>
+                    </FormItemLayout>
+                  )}
+                />
+              </DialogSection>
+            </fieldset>
             <AdditionalMonthlySpend additionalMonthlySpend={additionalMonthlySpend} />
             <DialogFooter>
-              <Button type="reset" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button
+                type="reset"
+                disabled={cloneMutationLoading}
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+              >
                 Cancel
               </Button>
-              <Button variant="primary" type="submit" loading={cloneMutationLoading}>
+              <Button
+                variant="primary"
+                type="submit"
+                loading={cloneMutationLoading}
+                disabled={cloneMutationLoading}
+              >
                 Restore to new project
               </Button>
             </DialogFooter>

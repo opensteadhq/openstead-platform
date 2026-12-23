@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { DatabaseBackupIcon, InfoIcon } from 'lucide-react'
+import { Button } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 import { PageContainer } from 'ui-patterns/PageContainer'
 import {
@@ -19,8 +20,10 @@ import { DocsButton } from '@/components/ui/DocsButton'
 import { HighAvailabilityDisabledEmptyState } from '@/components/ui/HighAvailability/HighAvailabilityDisabledEmptyState'
 import InformationBox from '@/components/ui/InformationBox'
 import { NoPermission } from '@/components/ui/NoPermission'
+import { useBackupCreateMutation } from '@/data/database/backup-create-mutation'
 import { useBackupsQuery } from '@/data/database/backups-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
+import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import {
   useIsHighAvailability,
   useIsOrioleDbInAws,
@@ -68,8 +71,14 @@ const ScheduledBackups = () => {
     isPending: isLoading,
     isError,
     isSuccess,
+    refetch,
+    isFetching,
   } = useBackupsQuery({ projectRef })
 
+  const { data: project } = useSelectedProjectQuery()
+  const { mutate: createBackup, isPending: isCreating } = useBackupCreateMutation()
+  const { can: canWriteBackups } = useAsyncCheckPermissionsV2(FGA_PERMISSIONS.PROJECT.BACKUPS_WRITE)
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const isHighAvailability = useIsHighAvailability()
   const isOrioleDbInAws = useIsOrioleDbInAws()
   const orioleDbReleaseStage = useOrioleDbReleaseStage()
@@ -103,6 +112,30 @@ const ScheduledBackups = () => {
 
   return (
     <div className="flex flex-col gap-y-4">
+      {isOpenstead && (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            loading={isFetching}
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            Refresh backups
+          </Button>
+          <Button
+            loading={isCreating}
+            disabled={
+              !canWriteBackups ||
+              project?.status !== 'ACTIVE_HEALTHY' ||
+              isCreating ||
+              backups?.backups.some((b) => b.status === 'PENDING')
+            }
+            onClick={() => createBackup({ projectRef })}
+          >
+            Create backup
+          </Button>
+        </div>
+      )}
       {isLoading && <GenericSkeletonLoader />}
 
       {isError && <AlertError error={error} subject="Failed to retrieve scheduled backups" />}
@@ -111,8 +144,9 @@ const ScheduledBackups = () => {
         <>
           {!isPitrEnabled && (
             <p className="text-sm text-foreground-light">
-              Projects are backed up daily around midnight of your project’s region and can be
-              restored at any time.
+              {isOpenstead
+                ? 'Backups are created daily in UTC and retained for seven days. You can also create a backup before making changes. Database backups do not include files stored in Storage.'
+                : 'Projects are backed up daily around midnight of your project’s region and can be restored at any time.'}
             </p>
           )}
 

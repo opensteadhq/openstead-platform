@@ -39,15 +39,13 @@ export const BackupsList = () => {
   } = useBackupRestoreMutation({
     onSuccess: () => {
       if (projectRef) {
-        setTimeout(() => {
-          setProjectStatus({ ref: projectRef, status: PROJECT_STATUS.RESTORING })
-          toast.success(
-            `Restoring database back to ${dayjs(selectedBackup?.inserted_at).format(
-              'DD MMM YYYY HH:mm:ss'
-            )}`
-          )
-          void navigate({ to: '/project/$ref', params: { ref: projectRef } })
-        }, 3000)
+        setProjectStatus({ ref: projectRef, status: PROJECT_STATUS.RESTORING })
+        toast.success(
+          `Restoring database back to ${dayjs(selectedBackup?.inserted_at).format(
+            'DD MMM YYYY HH:mm:ss'
+          )}`
+        )
+        void navigate({ to: '/project/$ref', params: { ref: projectRef } })
       }
     },
   })

@@ -48,6 +48,12 @@ export const useBackupsQuery = <TData = BackupsData>(
       typeof projectRef !== 'undefined' &&
       projectStatus !== PROJECT_STATUS.COMING_UP &&
       projectStatus !== PROJECT_STATUS.UNKNOWN,
+    refetchInterval: (query) =>
+      query.state.error
+        ? false
+        : query.state.data?.backups.some((b) => b.status === 'PENDING')
+          ? 5000
+          : false,
     ...options,
   })
 }

@@ -43,6 +43,12 @@ async function enqueue(c: Parameters<typeof authenticate>[0], action: Action) {
       throw new HTTPException(403, { message: 'Your current role cannot change this project.' })
     if (current.mfa_enforced && !c.get('mfaVerified'))
       throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    const restoring =
+      await tx`select 1 from openstead.project_backup_restores where (source_ref=${p.ref} or target_ref=${p.ref}) and status='pending'`
+    if (restoring.length)
+      throw new HTTPException(409, {
+        message: 'Wait for the database restore to finish before changing this project.',
+      })
     const [pending] =
       await tx`select * from openstead.project_lifecycle_jobs where project_ref=${p.ref} and status='pending'`
     if (pending) {

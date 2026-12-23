@@ -44,7 +44,7 @@ export const RestoringState = () => {
 
   const { invalidateProjectDetailsQuery } = useInvalidateProjectDetailsQuery()
 
-  const { data: projectStatusData } = useProjectStatusQuery(
+  const { data: projectStatusData, isFetchedAfterMount } = useProjectStatusQuery(
     { projectRef: ref },
     {
       enabled: project?.status !== PROJECT_STATUS.ACTIVE_HEALTHY,
@@ -71,7 +71,10 @@ export const RestoringState = () => {
   }
 
   const hasRestoreFailed = projectStatus === PROJECT_STATUS.RESTORE_FAILED
-  const isCompleted = hasLeftHealthyState && projectStatus === PROJECT_STATUS.ACTIVE_HEALTHY
+  const isCompleted =
+    (hasLeftHealthyState ||
+      (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && isFetchedAfterMount)) &&
+    projectStatus === PROJECT_STATUS.ACTIVE_HEALTHY
 
   const { mutate: downloadBackup, isPending: isDownloading } = useBackupDownloadMutation({
     onSuccess: (res) => {

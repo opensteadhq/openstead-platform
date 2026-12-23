@@ -1,5 +1,20 @@
 import type { TransactionSql } from 'postgres'
 export async function migrateProjects(tx: TransactionSql) {
+  await tx`create table if not exists openstead.project_backups(id bigint generated always as identity primary key,project_ref text not null references openstead.projects(ref) on delete cascade,storage_key uuid not null default gen_random_uuid() unique,status text not null default 'PENDING' check(status in ('PENDING','COMPLETED','FAILED','REMOVED')),kind text not null default 'scheduled' check(kind in ('scheduled','manual')),error text,created_at timestamptz not null default now(),finished_at timestamptz)`
+  await tx`create unique index if not exists backup_one_pending on openstead.project_backups(project_ref) where status='PENDING'`
+  await tx`create table if not exists openstead.project_backup_restores(id uuid primary key default gen_random_uuid(),backup_id bigint references openstead.project_backups(id) on delete set null,source_ref text not null references openstead.projects(ref) on delete cascade,target_ref text not null references openstead.projects(ref) on delete cascade,status text not null default 'pending' check(status in ('pending','succeeded','failed')),phase text not null default 'queued',error text,actor_id uuid references auth.users(id) on delete set null,created_at timestamptz not null default now(),finished_at timestamptz)`
+  await tx`alter table openstead.project_backup_restores alter column backup_id drop not null`
+  const [backupDelete] =
+    await tx`select confdeltype from pg_constraint where conname='project_backup_restores_backup_id_fkey' and conrelid='openstead.project_backup_restores'::regclass`
+  if (backupDelete?.confdeltype !== 'n')
+    await tx`alter table openstead.project_backup_restores drop constraint project_backup_restores_backup_id_fkey,add foreign key(backup_id) references openstead.project_backups(id) on delete set null`
+  const [sourceDelete] =
+    await tx`select confdeltype from pg_constraint where conname='project_backup_restores_source_ref_fkey' and conrelid='openstead.project_backup_restores'::regclass`
+  if (sourceDelete?.confdeltype !== 'c')
+    await tx`alter table openstead.project_backup_restores drop constraint project_backup_restores_source_ref_fkey,add foreign key(source_ref) references openstead.projects(ref) on delete cascade`
+  await tx`create unique index if not exists restore_one_pending on openstead.project_backup_restores(target_ref) where status='pending'`
+  await tx`create table if not exists openstead.backup_download_tickets(hash text primary key,backup_id bigint not null references openstead.project_backups(id) on delete cascade,user_id uuid not null references auth.users(id) on delete cascade,mfa_verified boolean not null,expires_at timestamptz not null)`
+
   await tx`alter table openstead.projects add column if not exists postgres_version text not null default '17'`
   await tx`create table if not exists openstead.project_upgrade_jobs(id uuid primary key default gen_random_uuid(),project_ref text not null references openstead.projects(ref) on delete cascade,target_version text not null,status text not null default 'pending' check(status in ('pending','succeeded','failed')),progress text not null default '0_requested',error text,actor_id uuid references auth.users(id) on delete set null,created_at timestamptz not null default now(),updated_at timestamptz not null default now())`
   await tx`create unique index if not exists upgrade_one_pending_job on openstead.project_upgrade_jobs(project_ref) where status='pending'`

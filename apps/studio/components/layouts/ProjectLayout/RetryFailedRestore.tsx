@@ -29,9 +29,12 @@ const formatBackupDate = (backup: DatabaseBackup) =>
  * Recovering a failed restore only works from a completed physical backup,
  * so anything else is left out of the list. Newest first.
  */
-export const getRetryableBackups = (backups: readonly DatabaseBackup[] = []) =>
+export const getRetryableBackups = (
+  backups: readonly DatabaseBackup[] = [],
+  allowLogical = false
+) =>
   backups
-    .filter((backup) => backup.isPhysicalBackup && backup.status === 'COMPLETED')
+    .filter((backup) => (backup.isPhysicalBackup || allowLogical) && backup.status === 'COMPLETED')
     .sort((a, b) => new Date(b.inserted_at).valueOf() - new Date(a.inserted_at).valueOf())
 
 export const RetryFailedRestore = () => {
@@ -43,7 +46,10 @@ export const RetryFailedRestore = () => {
   const { setProjectStatus } = useSetProjectStatus()
 
   const { data, isSuccess, isError, error } = useBackupsQuery({ projectRef: ref })
-  const backups = getRetryableBackups(data?.backups)
+  const backups = getRetryableBackups(
+    data?.backups,
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  )
 
   // Defaults to the latest backup until the user picks another
   const selectedBackup =

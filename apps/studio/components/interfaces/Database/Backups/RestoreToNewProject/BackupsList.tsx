@@ -28,7 +28,11 @@ export const BackupsList = ({ onSelectRestore, disabled, hasAccess }: BackupsLis
         ) : (
           <div className="divide-y">
             {cloneBackups?.backups.map((backup) => {
-              if (!backup.isPhysicalBackup) return null
+              if (
+                !backup.isPhysicalBackup &&
+                process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
+              )
+                return null
               return (
                 <div className="grid grid-cols-4 gap-4 items-center p-4" key={backup.id}>
                   <div>
@@ -43,7 +47,7 @@ export const BackupsList = ({ onSelectRestore, disabled, hasAccess }: BackupsLis
                     <Badge>{JSON.stringify(backup.status).replaceAll('"', '')}</Badge>
                   </div>
                   <div className="col-span-2 flex justify-end">
-                    {(backup.status as any) === 'COMPLETED' && (
+                    {backup.status === 'COMPLETED' && (
                       <Button
                         className="ml-auto"
                         variant="outline"

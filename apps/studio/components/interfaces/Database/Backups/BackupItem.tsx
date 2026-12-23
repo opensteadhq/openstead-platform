@@ -8,6 +8,7 @@ import { InlineLink } from '@/components/ui/InlineLink'
 import { useBackupDownloadMutation } from '@/data/database/backup-download-mutation'
 import type { DatabaseBackup } from '@/data/database/backups-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
+import { DOCS_URL } from '@/lib/constants'
 
 interface BackupItemProps {
   index: number
@@ -94,7 +95,8 @@ export const BackupItem = ({
           )}
         </div>
       )
-    return <Badge variant="warning">Backup In Progress...</Badge>
+    if (backup.status === 'FAILED') return <Badge variant="destructive">Backup failed</Badge>
+    return <Badge variant="warning">Creating backup...</Badge>
   }
 
   return (
@@ -120,9 +122,7 @@ export const BackupItem = ({
             ) : (
               <span>SQL-based backups of your entire database.</span>
             )}{' '}
-            <InlineLink href="https://supabase.com/blog/postgresql-physical-logical-backups">
-              Learn more
-            </InlineLink>
+            <InlineLink href={`${DOCS_URL}/guides/platform/backups`}>Learn more</InlineLink>
           </TooltipContent>
         </Tooltip>
       </div>

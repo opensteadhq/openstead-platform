@@ -3,7 +3,7 @@ import { listReplicaRecords } from './project-replica-runtime.ts'
 import { assertComputeCapacity, computeAddons } from './project-compute.ts'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
 import { randomBytes } from 'node:crypto'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { SignJWT } from 'jose'
 import postgres from 'postgres'
@@ -111,13 +111,12 @@ projects.get('/available-regions', async (c) => {
       : {},
   })
 })
-projects.post('/', async (c) => {
+export async function createProject(c: Context<Env>, body: z.infer<typeof createSchema>) {
   if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'disabled')
     throw new HTTPException(503, {
       message: 'Project provisioning is not configured. Contact the Openstead operator.',
     })
-  const body = createSchema.parse(await c.req.json()),
-    actor = c.get('account'),
+  const actor = c.get('account'),
     org = await membership(actor.id, body.organization_slug, ['owner', 'administrator'])
   const grant = c.get('tokenGrant')
   if (grant?.organizationIds && !grant.organizationIds.includes(String(org.id)))
@@ -190,8 +189,11 @@ projects.post('/', async (c) => {
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
     return p
   })
-  return c.json({ ...projectResponse(p), organization_slug: org.slug }, 201)
-})
+  return { ...projectResponse(p), organization_slug: org.slug }
+}
+projects.post('/', async (c) =>
+  c.json(await createProject(c, createSchema.parse(await c.req.json())), 201)
+)
 projects.get('/', async (c) => {
   const rows = await sql<
     RuntimeProject[]
