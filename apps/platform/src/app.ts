@@ -1,3 +1,4 @@
+import { projectGraphql } from './project-graphql.ts'
 import { projectPitr } from './project-pitr.ts'
 import { projectBackups } from './project-backups.ts'
 import { projectMigrations } from './project-migrations.ts'
@@ -63,6 +64,7 @@ const dashboardCors = cors({
     'x-openstead-query-id',
     'X-Pg-Application-Name',
     'X-Connection-Encrypted',
+    'x-graphql-authorization',
     'X-Supabase-Client-Platform',
     'X-Supabase-Client-Platform-Version',
   ],
@@ -95,7 +97,9 @@ const dataCors = cors({
   allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/rest\/v1(?:\/|$)/.test(c.req.path)
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql)\/v1(?:\/|$)/.test(
+    c.req.path
+  )
     ? dataCors(c, next)
     : dashboardCors(c, next)
 )
@@ -104,7 +108,9 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/rest\/v1(?:\/|$)/.test(c.req.path)
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql)\/v1(?:\/|$)/.test(
+      c.req.path
+    )
   )
     throw new HTTPException(403, { message: 'This origin is not permitted.' })
   const length = Number(c.req.header('content-length') ?? 0)
@@ -118,6 +124,7 @@ app.route('/', projectCompute)
 app.route('/', projectDisk)
 app.route('/', projectReplicas)
 app.route('/', projectHa)
+app.route('/', projectGraphql)
 app.route('/', projectApiConfig)
 app.route('/', projectConnectionApi)
 app.route('/', projectOverview)

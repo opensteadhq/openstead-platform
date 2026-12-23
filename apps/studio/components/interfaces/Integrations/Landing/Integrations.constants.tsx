@@ -486,7 +486,7 @@ const SUPABASE_INTEGRATIONS: Array<IntegrationDefinition> = [
     ),
     description: 'Run GraphQL queries through our interactive in-browser IDE',
     docsUrl: `${DOCS_URL}/guides/database/extensions/pg_graphql`,
-    author: authorSupabase,
+    author: { ...authorSupabase, name: 'Openstead', websiteUrl: 'https://openstead.tech' },
     navigation: [
       {
         route: 'overview',

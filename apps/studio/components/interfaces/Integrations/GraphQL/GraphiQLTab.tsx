@@ -24,6 +24,7 @@ import { useProjectPostgrestConfigQuery } from '@/data/config/project-postgrest-
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { API_URL, IS_PLATFORM } from '@/lib/constants'
+import { getErrorMessage } from '@/lib/get-error-message'
 import { getRoleImpersonationJWT } from '@/lib/role-impersonation'
 import { useGetImpersonatedRoleState } from '@/state/role-impersonation-state'
 
@@ -44,8 +45,8 @@ const GraphiQLEditorSettings = ({ theme }: { theme: 'dark' | 'light' }) => {
 
   useEffect(() => {
     if (!monaco) return
-    monaco.editor.defineTheme('supabase', getTheme(theme))
-    monaco.editor.setTheme('supabase')
+    monaco.editor.defineTheme('openstead', getTheme(theme))
+    monaco.editor.setTheme('openstead')
   }, [monaco, theme])
 
   useEffect(() => {
@@ -120,8 +121,8 @@ export const GraphiQLTab = () => {
         try {
           const token = await getRoleImpersonationJWT(projectRef, jwtSecret, role)
           userAuthorization = 'Bearer ' + token
-        } catch (err: any) {
-          toast.error(`Failed to get JWT for role: ${err.message}`)
+        } catch (err) {
+          toast.error(`Failed to get JWT for role: ${getErrorMessage(err)}`)
         }
       }
 
@@ -174,7 +175,7 @@ export const GraphiQLTab = () => {
           key={graphiqlKey}
           fetcher={fetcher}
           forcedTheme={currentTheme}
-          editorTheme={{ dark: 'supabase', light: 'supabase' }}
+          editorTheme={{ dark: 'openstead', light: 'openstead' }}
           className={styles.root}
           plugins={plugins}
         />

@@ -6108,3 +6108,145 @@ test('F034 generated REST API honors RLS, schema profiles, SDK requests and publ
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F035 native GraphQL enforces RLS, introspection, schema exposure and dashboard permissions', async () => {
+  const { projectAdmin } = await import('../src/project-connection-runtime.ts'),
+    { removeProjectRuntime, openRuntimeSecrets } = await import('../src/project-runtime.ts'),
+    { runtimeApiKey } = await import('../src/project-gateway.ts')
+  const owner = await createAccount('f035-owner'),
+    reader = await createAccount('f035-reader')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-graphql',
+      tier: 'tier_free',
+    })
+  ).json()
+  const created = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F035 GraphQL Checks',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F035-Database-Test-42!',
+  })
+  assert.equal(created.status, 201, await created.clone().text())
+  const { ref } = await created.json(),
+    path = '/projects/' + ref + '/api/graphql'
+  const state = async () =>
+    (
+      await sql<
+        import('../src/project-runtime.ts').RuntimeProject[]
+      >`select * from openstead.projects where ref=${ref}`
+    )[0]
+  try {
+    for (let i = 0; i < 120 && (await state()).status !== 'ACTIVE_HEALTHY'; i++)
+      await new Promise((r) => setTimeout(r, 250))
+    const p = await state()
+    assert.equal(p.status, 'ACTIVE_HEALTHY')
+    const db = projectAdmin(p)
+    try {
+      assert.equal(
+        (await db`select extversion from pg_extension where extname='pg_graphql'`)[0]?.extversion,
+        '1.6.3'
+      )
+      await db`create table public.f035_notes(id int primary key, body text,visible boolean)`
+      await db`insert into public.f035_notes values(1,'public',true),(2,'private',false)`
+      await db`grant select,insert,update,delete on public.f035_notes to postgres,anon,authenticated,service_role`
+      await db`alter table public.f035_notes enable row level security`
+      await db`create policy visible_notes on public.f035_notes for select to anon using(visible)`
+      await db`create policy owner_notes on public.f035_notes to postgres using(true) with check(true)`
+      await db`comment on schema public is 'GraphQL test @graphql({"introspection":true,"max_rows":20})'`
+    } finally {
+      await db.end()
+    }
+    const query = '{ f035_notesCollection { edges { node { id body } } } }'
+    const anon = await runtimeApiKey(ref, 'anon', openRuntimeSecrets(p.runtime_secrets!).jwtSecret),
+      service = await runtimeApiKey(
+        ref,
+        'service_role',
+        openRuntimeSecrets(p.runtime_secrets!).jwtSecret
+      )
+    const publicQuery = (q: string, key = anon, extra: Record<string, string> = {}) =>
+      fetch('http://localhost:8083/project/' + ref + '/graphql/v1', {
+        method: 'POST',
+        headers: { apikey: key, 'Content-Type': 'application/json', ...extra },
+        body: JSON.stringify({ query: q }),
+      })
+    const r = await publicQuery(query)
+    assert.equal(r.status, 200, await r.clone().text())
+    assert.deepEqual(
+      (await r.json()).data.f035_notesCollection.edges.map(
+        (e: { node: { id: number } }) => e.node.id
+      ),
+      [1]
+    )
+    assert.equal(
+      (await (await publicQuery(query, service)).json()).data.f035_notesCollection.edges.length,
+      2
+    )
+    assert.ok((await (await publicQuery('{__schema{queryType{name}}}')).json()).data.__schema)
+    const admin = await request(path, owner.access_token, 'POST', { query })
+    assert.equal(admin.status, 200, await admin.clone().text())
+    assert.equal((await admin.json()).data.f035_notesCollection.edges.length, 2)
+    assert.equal((await request(path, reader.access_token, 'POST', { query })).status, 404)
+    await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    assert.equal((await request(path, reader.access_token, 'POST', { query })).status, 200)
+    const mutation =
+      'mutation { insertIntof035_notesCollection(objects:[{id:3,body:"new",visible:true}]) { affectedCount } }'
+    const denied = await request(path, reader.access_token, 'POST', { query: mutation })
+    const deniedBody = await denied.json()
+    assert.ok(denied.status === 400 || deniedBody.errors)
+    const write = await request(path, owner.access_token, 'POST', { query: mutation })
+    assert.equal(write.status, 200)
+    assert.equal((await write.json()).data.insertIntof035_notesCollection.affectedCount, 1)
+    const introspection = await request(
+      '/pg-meta/' +
+        ref +
+        '/query?name=pg-graphql-schema-comment&key=pg-graphql-schema-comment-public',
+      owner.access_token,
+      'POST',
+      { query: "select obj_description('public'::regnamespace,'pg_namespace') as comment;" }
+    )
+    assert.equal(introspection.status, 200, await introspection.clone().text())
+    const disable = await request(
+      '/pg-meta/' + ref + '/query?name=graphql-introspection-set',
+      owner.access_token,
+      'POST',
+      {
+        query: `comment on schema public is 'GraphQL test @graphql({"introspection":false,"max_rows":20})';`,
+      }
+    )
+    assert.equal(disable.status, 200, await disable.clone().text())
+    assert.ok((await (await publicQuery('{__schema{queryType{name}}}')).json()).errors)
+    assert.ok((await (await publicQuery(query)).json()).data)
+    const invalid = await publicQuery(query, 'invalid')
+    assert.equal(invalid.status, 401)
+    const foreign = await runtimeApiKey(
+      '00000000000000000000',
+      'anon',
+      openRuntimeSecrets(p.runtime_secrets!).jwtSecret
+    )
+    assert.equal((await publicQuery(query, foreign)).status, 401)
+    assert.equal(
+      (await publicQuery(query, anon, { Origin: 'https://client.example' })).headers.get(
+        'access-control-allow-origin'
+      ),
+      '*'
+    )
+    const malformed = await request(path, owner.access_token, 'POST', { query: 'not graphql' })
+    assert.equal(malformed.status, 200)
+    assert.ok((await malformed.json()).errors)
+    await sql`update openstead.organizations set mfa_enforced=true where id=${org.id}`
+    assert.equal((await request(path, owner.access_token, 'POST', { query })).status, 403)
+    await sql`update openstead.organizations set mfa_enforced=false where id=${org.id}`
+    const config = { db_schema: '', db_extra_search_path: 'public', max_rows: 1000, db_pool: 10 }
+    assert.equal(
+      (await request('/projects/' + ref + '/config/postgrest', owner.access_token, 'PATCH', config))
+        .status,
+      200
+    )
+    assert.equal((await publicQuery(query)).status, 503)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

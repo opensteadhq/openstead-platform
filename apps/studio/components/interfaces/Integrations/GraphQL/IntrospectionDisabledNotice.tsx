@@ -8,6 +8,7 @@ import { PG_GRAPHQL_CONFIG_DOCS_URL } from './constants'
 import { IntrospectionConfirmModal } from './IntrospectionConfirmModal'
 import { useSetIntrospection } from './useSetIntrospection'
 import { InlineLink } from '@/components/ui/InlineLink'
+import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { useLocalStorageQuery } from '@/hooks/misc/useLocalStorage'
 
 interface IntrospectionDisabledNoticeProps {
@@ -23,6 +24,7 @@ export const IntrospectionDisabledNotice = ({
 }: IntrospectionDisabledNoticeProps) => {
   const { ref: projectRef } = useParams()
   const [showConfirm, setShowConfirm] = useState(false)
+  const { can: canWrite } = useAsyncCheckPermissionsV2(FGA_PERMISSIONS.PROJECT.DATABASE_WRITE)
   const [isCollapsed, setIsCollapsed] = useLocalStorageQuery(
     LOCAL_STORAGE_KEYS.GRAPHQL_INTROSPECTION_NOTICE_COLLAPSED(projectRef ?? ''),
     false
@@ -45,7 +47,7 @@ export const IntrospectionDisabledNotice = ({
             GraphQL introspection is disabled — docs explorer and autocomplete are unavailable.
           </span>
           <div className="flex items-center gap-1">
-            <Button size="tiny" onClick={() => setShowConfirm(true)}>
+            <Button size="tiny" disabled={!canWrite} onClick={() => setShowConfirm(true)}>
               Enable introspection
             </Button>
             <Button
@@ -75,7 +77,9 @@ export const IntrospectionDisabledNotice = ({
               .
             </p>
             <div className="mt-3">
-              <Button onClick={() => setShowConfirm(true)}>Enable introspection</Button>
+              <Button disabled={!canWrite} onClick={() => setShowConfirm(true)}>
+                Enable introspection
+              </Button>
             </div>
           </Admonition>
           <Button

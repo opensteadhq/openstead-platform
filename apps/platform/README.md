@@ -412,3 +412,22 @@ The original Data API overview, schema/table/function selectors, limits form, en
 PostgREST serves the project's tables, views and functions with database grants and row level security applied. The gateway supports GET/HEAD/POST/PUT/PATCH/DELETE, schema profile headers, range/count responses, browser CORS and RPC. OpenAPI responses advertise the public project gateway instead of the container address. Dashboard schema introspection requires current project membership and organization MFA, supports an explicitly selected exposed schema, and returns actionable disabled/unavailable states. Configuration and exposure changes invalidate generated documentation caches.
 
 Acceptance: in-app checks verified saving row/pool limits, generated table and RPC navigation, JavaScript/Bash examples, the original API URL/enable controls, disabled documentation guidance and successful re-enable. A real PostgreSQL/PostgREST integration test covers CRUD, PUT, joins, filters, pagination/count/HEAD, anonymous and authenticated RLS isolation, denied writes, RPC, a published SDK request, schema profiles, configuration permissions, MFA, CORS and disable/re-enable. This verifies the local runtime; no hosted deployment or production billing is implied. SSO and Stripe partner onboarding remain pending.
+
+## F035 GraphQL
+
+The original GraphQL integration, GraphiQL editor, history, docs explorer and introspection confirmation controls are retained with Openstead branding. The local GraphQL adapter executes the upstream `pg_graphql` extension inside the project database. It does not translate GraphQL into an alternate API implementation.
+
+Build the PostgreSQL 17 image with the pinned upstream 1.6.3 release (architecture-specific SHA-256 verification):
+
+```sh
+docker --context desktop-linux build -t openstead-local-postgres:17 apps/platform/runtime/graphql
+docker --context desktop-linux build --build-arg POSTGRES_BASE=openstead-local-postgres:17 -t openstead-local-block-postgres:17 apps/platform/runtime/block-disk
+```
+
+Set `OPENSTEAD_POSTGRES_IMAGE=openstead-local-postgres:17` in the ignored local platform environment for new standard PostgreSQL 17 projects. Newly initialized projects install the extension when its binary is available. Existing Alpine projects are unchanged; they require a compatible database migration before GraphQL is available. PostgreSQL major upgrades with this extension remain blocked by the existing unsupported-extension preflight until a compatible target adapter is supplied.
+
+The customer endpoint is `POST /project/{ref}/graphql/v1`, with a project `apikey` and optional application-user bearer token. The account-authenticated editor uses `POST /platform/projects/{ref}/api/graphql`; Openstead account sessions and application credentials stay separate. Queries use the exposed Data API schemas, database grants, RLS and a bounded transaction. Read-only organization members cannot commit mutations, organization MFA is enforced, and scoped tokens require the declared database operation permission. Disabling the Data API disables GraphQL too. Schema introspection remains opt-in through the original confirmation flow, preserving other schema comment options.
+
+Automated acceptance covers real extension queries, anonymous RLS, service-role reads, dashboard membership, read-only mutation rejection, authorized writes, malformed queries, project-key scope, CORS, MFA, introspection and disabled API behavior. The schema comment parser/configuration tests cover preserving existing directives and malformed input. This is the local PostgreSQL 17 adapter; hosted rollout and existing-project migrations are separate operations. SSO and Stripe partner onboarding remain pending.
+
+F035 browser acceptance: the original GraphiQL editor executed a real table query. After explicit confirmation, enabling introspection populated the original docs explorer with the generated table and its `id`/`title` fields. Disabling introspection cleared schema discovery while the same table query continued to return data. The disposable project and its runtime were cleaned up; the retained F025 project was unchanged.

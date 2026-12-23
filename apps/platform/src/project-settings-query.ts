@@ -25,7 +25,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
     editorQuery || cancellation
       ? z.string().uuid().parse(c.req.header('x-openstead-query-id'))
       : undefined
-  const tableQuery = isTableQuery(name) || key.includes('-infinite_tables')
+  const graphqlQuery = name === 'graphql-introspection-set' || name === 'pg-graphql-schema-comment'
+  const tableQuery = graphqlQuery || isTableQuery(name) || key.includes('-infinite_tables')
   const body = z
     .object({
       query: z.string().min(1).max(980000),

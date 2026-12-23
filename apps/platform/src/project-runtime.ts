@@ -22,6 +22,10 @@ export const runtimeSettings = z
       .string()
       .regex(/^[a-zA-Z0-9_-]+$/)
       .default('default'),
+    OPENSTEAD_POSTGRES_IMAGE: z
+      .string()
+      .regex(/^[a-zA-Z0-9._/@:-]+$/)
+      .default('postgres:17-alpine'),
     OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
   })
   .parse(process.env)
@@ -230,7 +234,7 @@ async function initialize(project: RuntimeProject) {
             : UPGRADE_IMAGE
           : blockDisk
             ? BLOCK_IMAGE
-            : 'postgres:17-alpine',
+            : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
         '-c',
         'max_connections=40',
         '-c',
@@ -291,6 +295,12 @@ async function initialize(project: RuntimeProject) {
           await tx`alter default privileges for role postgres in schema public grant execute on functions to anon,authenticated,service_role`
         }
       })
+      const [graphql] = await admin`select 1 from pg_available_extensions where name='pg_graphql'`
+      if (graphql) {
+        await admin`create extension if not exists pg_graphql`
+        await admin`grant usage on schema graphql to postgres,anon,authenticated,service_role`
+        await admin`grant execute on all functions in schema graphql to postgres,anon,authenticated,service_role`
+      }
       if (secret.autoRls) await admin.unsafe(AUTO_RLS_SQL)
       const [{ initialized }] = await sql<
         { initialized: boolean }[]

@@ -10,6 +10,7 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  { method: 'POST', path: '/platform/projects/{ref}/api/graphql', permission: 'database_write' },
   {
     method: 'GET',
     path: '/platform/database/{ref}/backups/pitr/status',

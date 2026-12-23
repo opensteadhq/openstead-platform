@@ -3,6 +3,7 @@ import { Button } from 'ui'
 
 import { IntrospectionConfirmModal } from './IntrospectionConfirmModal'
 import { useSetIntrospection } from './useSetIntrospection'
+import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 
 interface IntrospectionEnabledNoticeProps {
   schema: string
@@ -16,6 +17,7 @@ export const IntrospectionEnabledNotice = ({
   onDisabled,
 }: IntrospectionEnabledNoticeProps) => {
   const [showConfirm, setShowConfirm] = useState(false)
+  const { can: canWrite } = useAsyncCheckPermissionsV2(FGA_PERMISSIONS.PROJECT.DATABASE_WRITE)
 
   const { apply, isPending, sql, existingDirectiveIsMalformed, otherExistingKeys } =
     useSetIntrospection({
@@ -33,7 +35,7 @@ export const IntrospectionEnabledNotice = ({
           GraphQL introspection is enabled for this project, so schemas are discoverable through the
           API.
         </span>
-        <Button size="tiny" onClick={() => setShowConfirm(true)}>
+        <Button size="tiny" disabled={!canWrite} onClick={() => setShowConfirm(true)}>
           Disable introspection
         </Button>
       </div>
