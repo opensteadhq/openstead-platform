@@ -519,6 +519,12 @@ describe('getSemanticVersion', () => {
 })
 
 describe('getDatabaseMajorVersion', () => {
+  it.each([
+    ['17', 17],
+    ['18', 18],
+  ])('accepts Openstead major version %s', (version, expected) => {
+    expect(getDatabaseMajorVersion(version)).toEqual(expected)
+  })
   it('should return the database major version', () => {
     const result = getDatabaseMajorVersion('supabase-postgres-14.1.0.88')
 

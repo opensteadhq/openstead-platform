@@ -347,6 +347,7 @@ export const getSemanticVersion = (version: string) => {
 
 export const getDatabaseMajorVersion = (version: string) => {
   if (!version) return 0
+  if (/^\d{1,3}$/.test(version)) return Number(version)
 
   const formattedSemver = formatSemver(version)
   if (!formattedSemver) return 0

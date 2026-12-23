@@ -63,7 +63,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   subscription_id: '',
   connectionString: `openstead-primary:${p.ref}`,
   db_host: '127.0.0.1',
-  dbVersion: '17',
+  dbVersion: p.postgres_version ?? '17',
   restUrl: `${config.SITE_URL.replace(':8082', ':8083')}/project/${p.ref}/rest/v1`,
   is_branch_enabled: false,
   is_physical_backups_enabled: false,
