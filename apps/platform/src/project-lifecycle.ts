@@ -80,7 +80,7 @@ projectLifecycle.post('/:ref/pause', async (c) => {
 })
 projectLifecycle.post('/:ref/restore', async (c) => {
   z.object({
-    postgres_engine: z.literal('17').optional(),
+    postgres_engine: z.enum(['17', '18']).optional(),
     release_channel: z.literal('ga').optional(),
   })
     .strict()

@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { components, platformComponents } from 'api-types'
+import type { components, platformComponents, OpensteadUpgradeEligibility } from 'api-types'
 import { mockAnimationsApi } from 'jsdom-testing-mocks'
 import { HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -115,4 +115,35 @@ describe('ProjectUpgradeAlert collation notice', () => {
 
     expect(within(dialog).queryByText(COLLATION_TITLE)).not.toBeInTheDocument()
   })
+})
+
+it('shows Openstead PostgreSQL 18 in the original upgrade dialog', async () => {
+  mockUpgradeContext([])
+  addAPIMock({
+    method: 'get',
+    path: '/v1/projects/:ref/upgrade/eligibility',
+    response: () =>
+      HttpResponse.json<OpensteadUpgradeEligibility>({
+        eligible: true,
+        current_app_version: 'openstead-postgres-17.7',
+        current_app_version_release_channel: 'ga',
+        latest_app_version: 'openstead-postgres-18',
+        target_upgrade_versions: [
+          { postgres_version: '18', release_channel: 'ga', app_version: 'openstead-postgres-18' },
+        ],
+        duration_estimate_hours: 1,
+        legacy_auth_custom_roles: [],
+        objects_to_be_dropped: [],
+        unsupported_extensions: [],
+        user_defined_objects_in_internal_schemas: [],
+        validation_errors: [],
+        warnings: [],
+      }),
+  })
+  renderAlert({ isCollationUxEnabled: false })
+  await screen.findByText('The latest version of Postgres (18) is available for your project.')
+  await userEvent.click(screen.getByRole('button', { name: 'Upgrade project' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText(/Postgres 17.7/)).toBeInTheDocument()
+  expect(within(dialog).getByRole('combobox')).toHaveTextContent('18')
 })

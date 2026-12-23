@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { configKeys } from './keys'
 import { get, handleError, unguarded } from '@/data/fetchers'
 import { PROJECT_STATUS } from '@/lib/constants'
+import type { StudioError } from '@/lib/errors/studio-errors'
 import { UseCustomQueryOptions } from '@/types'
 
 export type ProjectUpgradingStatusVariables = {
@@ -35,7 +36,7 @@ export async function getProjectUpgradingStatus(
 }
 
 export type ProjectUpgradingStatusData = Awaited<ReturnType<typeof getProjectUpgradingStatus>>
-export type ProjectUpgradingStatusError = unknown
+export type ProjectUpgradingStatusError = StudioError
 
 export const useProjectUpgradingStatusQuery = <TData = ProjectUpgradingStatusData>(
   { projectRef, projectStatus, trackingId }: ProjectUpgradingStatusVariables,
@@ -47,10 +48,11 @@ export const useProjectUpgradingStatusQuery = <TData = ProjectUpgradingStatusDat
   const client = useQueryClient()
 
   const query = useQuery({
-    queryKey: configKeys.upgradeStatus(projectRef),
+    queryKey: configKeys.upgradeStatus(projectRef, trackingId),
     queryFn: ({ signal }) => getProjectUpgradingStatus({ projectRef, trackingId }, signal),
     enabled: enabled && typeof projectRef !== 'undefined',
     refetchInterval: (query) => {
+      if (query.state.error) return false
       const data = query.state.data
       if (!data) return false
 

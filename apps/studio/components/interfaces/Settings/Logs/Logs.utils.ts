@@ -993,7 +993,7 @@ export function buildLogsPrompt(
   const sqlContext = sqlQuery
     ? `\n\n**Query used:**\n${fenceCodeBlock(sqlQuery.trim(), 'sql')}`
     : ''
-  const header = `I have ${rows.length} Supabase log entr${rows.length === 1 ? 'y' : 'ies'}${serviceContext} I'd like help debugging:\n\n`
+  const header = `I have ${rows.length} Openstead log entr${rows.length === 1 ? 'y' : 'ies'}${serviceContext} I'd like help debugging:\n\n`
   const body = formatLogsAsMarkdown(rows)
   const omittedContext =
     omittedCount > 0

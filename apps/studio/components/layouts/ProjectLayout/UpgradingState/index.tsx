@@ -18,6 +18,7 @@ import { Button, SuccessCheck, Tooltip, TooltipContent, TooltipTrigger } from 'u
 
 import { DATABASE_UPGRADE_MESSAGES } from './UpgradingState.constants'
 import { SupportLink } from '@/components/interfaces/Support/SupportLink'
+import { AlertError } from '@/components/ui/AlertError'
 import { useProjectUpgradingStatusQuery } from '@/data/config/project-upgrade-status-query'
 import { databaseKeys } from '@/data/database/keys'
 import { useInvalidateProjectDetailsQuery } from '@/data/projects/project-detail-query'
@@ -36,7 +37,12 @@ export const UpgradingState = () => {
   const queryClient = useQueryClient()
   const { invalidateProjectDetailsQuery } = useInvalidateProjectDetailsQuery()
 
-  const { data } = useProjectUpgradingStatusQuery(
+  const {
+    data,
+    error: queryError,
+    isError,
+    refetch,
+  } = useProjectUpgradingStatusQuery(
     {
       projectRef: ref,
       projectStatus: project?.status,
@@ -67,17 +73,34 @@ export const UpgradingState = () => {
   const refetchProjectDetails = async () => {
     setLoading(true)
 
-    if (!ref) return
+    if (!ref) {
+      setLoading(false)
+      return
+    }
     // The collation check is read once per page load, so a result from before the upgrade would
     // otherwise hide what the upgrade changed
-    await queryClient.invalidateQueries({
-      queryKey: databaseKeys.dbIntegrity(ref, 'collation_check'),
-    })
-    await invalidateProjectDetailsQuery(ref)
+    try {
+      await queryClient.invalidateQueries({
+        queryKey: databaseKeys.dbIntegrity(ref, 'collation_check'),
+      })
+      await invalidateProjectDetailsQuery(ref)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const subject = 'Upgrade failed for project'
   const message = `Upgrade information:\n• Initiated at: ${initiated_at}\n• Target Version: ${target_version}\n• Error: ${error}`
+
+  if (isError)
+    return (
+      <AlertError
+        error={queryError}
+        subject="Failed to retrieve upgrade progress"
+        projectRef={ref}
+        additionalActions={<Button onClick={() => refetch()}>Retry</Button>}
+      />
+    )
 
   return (
     <div className="w-full mx-auto my-16 space-y-16 max-w-7xl">
@@ -118,8 +141,8 @@ export const UpgradingState = () => {
                 <div className="space-y-2">
                   <p className="text-center">We ran into an issue while upgrading your project</p>
                   <p className="mt-4 text-center text-sm text-foreground-light w-full md:w-[450px] mx-auto">
-                    Your project is back online and its data is not affected. Please reach out to us
-                    via our support form for assistance with the upgrade.
+                    The upgrade did not finish. Return to the project to check its recovery status
+                    and review the upgrade logs before trying again.
                   </p>
                 </div>
                 <div className="flex items-center mx-auto space-x-2">
@@ -156,12 +179,10 @@ export const UpgradingState = () => {
                 <div className="space-y-2">
                   {isPerformingFullPhysicalBackup ? (
                     <div>
-                      <p className="text-center">Performing a full backup</p>
+                      <p className="text-center">Finalizing upgrade</p>
                       <p className="text-sm text-center text-foreground-light">
-                        Upgrade is now complete, and your project is online. A full backup is now
-                        being performed to ensure that there is a proper base backup available
-                        post-upgrade. This can take from a few minutes up to several hours depending
-                        on the size of your database.
+                        The database migration is complete. Connection endpoints and API services
+                        are being checked before the project returns online.
                       </p>
                     </div>
                   ) : (

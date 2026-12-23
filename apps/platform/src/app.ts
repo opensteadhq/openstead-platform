@@ -1,3 +1,4 @@
+import { projectUpgrade } from './project-upgrade.ts'
 import { projectConnectionApi } from './project-connection-api.ts'
 import { sqlContent } from './sql-content.ts'
 import { projectDatabaseConfig } from './project-database-config.ts'
@@ -183,6 +184,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
     ],
   })
 })
+app.route('/', projectUpgrade)
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
 app.onError((error, c) => {
   if (error instanceof SyntaxError) return c.json({ message: 'Send a valid JSON request.' }, 400)

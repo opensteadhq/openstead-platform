@@ -1,3 +1,5 @@
+import type { OpensteadPaths } from './openstead'
+export type { OpensteadUpgradeEligibility, OpensteadUpgradeCheck } from './openstead'
 import type {
   components as apiV1Components,
   operations as apiV1Operations,
@@ -16,7 +18,8 @@ import type {
 
 export type { webhooks, $defs } from './types/api-v2'
 
-export interface paths extends apiV2Paths, apiV1Paths, platformPaths {}
+export interface paths
+  extends apiV2Paths, Omit<apiV1Paths, keyof OpensteadPaths>, platformPaths, OpensteadPaths {}
 export interface operations extends apiV2Operations, apiV1Operations, platformOperations {}
 
 // An empty component map is emitted as never. Intersecting it directly would erase

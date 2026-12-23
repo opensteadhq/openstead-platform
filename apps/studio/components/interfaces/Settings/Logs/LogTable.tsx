@@ -489,7 +489,7 @@ export const LogTable = ({
           variant="text"
           text={`Results ${data && data.length ? `(${data.length})` : ''}`}
           results={data}
-          fileName={`supabase-logs-${ref}.csv`}
+          fileName={`openstead-logs-${ref}`}
           enableCopyShortcuts={selectedRowsData.length === 0}
         />
       </div>

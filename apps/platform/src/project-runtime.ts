@@ -56,6 +56,7 @@ export function openRuntimeSecrets(value: string) {
   )
 }
 export type RuntimeProject = {
+  postgres_version?: string
   ref: string
   organization_id: number
   name: string
@@ -101,6 +102,7 @@ export async function removeProjectRuntime(ref: string) {
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
   for (const name of [`openstead-project-${ref}-pooler`, n.rest, n.db])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
+  await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
   await deleteProjectDisk(ref)
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])

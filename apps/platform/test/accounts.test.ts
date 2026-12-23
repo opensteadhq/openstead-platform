@@ -5088,3 +5088,237 @@ test('F029 connection endpoints enforce pooling, TLS, networks, timeouts and pas
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('F030 upgrades a real database and recovers an interrupted upgrade', async () => {
+  const postgres = (await import('postgres')).default
+  const { openRuntimeSecrets, removeProjectRuntime } = await import('../src/project-runtime.ts')
+  const owner = await createAccount('f030-owner'),
+    reader = await createAccount('f030-reader'),
+    outsider = await createAccount('f030-outsider')
+  const org = await (
+    await request('/organizations', owner.access_token, 'POST', {
+      name: prefix + '-upgrades',
+      tier: 'tier_free',
+    })
+  ).json()
+  await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+  const response = await request('/projects', owner.access_token, 'POST', {
+    organization_slug: org.slug,
+    name: 'F030 Upgrade',
+    cloud_provider: 'AWS',
+    db_region: 'local',
+    db_pass: 'F030-Database-Test-42!',
+    db_sql:
+      "create extension citext; create table public.f030_probe(id int primary key,value citext);insert into public.f030_probe values(1,'preserved'); create role f030_app login password 'F030-App-Test-42!'; grant connect on database postgres to f030_app; grant usage on schema public to f030_app; grant select on public.f030_probe to f030_app;",
+  })
+  assert.equal(response.status, 201, await response.clone().text())
+  const { ref } = await response.json()
+  const path = '/v1/projects/' + ref + '/upgrade'
+  async function call(suffix: string, method = 'GET', body?: object, token = owner.access_token) {
+    return fetch('http://localhost:8083' + path + suffix, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  }
+  try {
+    for (let i = 0; i < 120; i++) {
+      const [p] = await sql`select status from openstead.projects where ref=${ref}`
+      if (p.status === 'ACTIVE_HEALTHY') break
+      assert.notEqual(p.status, 'INIT_FAILED')
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.equal((await call('/eligibility')).status, 200)
+    assert.equal((await (await call('/eligibility')).json()).eligible, true)
+    assert.equal(
+      (await call('', 'POST', { target_version: '18' }, reader.access_token)).status,
+      403
+    )
+    assert.equal((await call('/eligibility', 'GET', undefined, outsider.access_token)).status, 404)
+    assert.equal((await call('', 'POST', { target_version: '99' })).status, 400)
+    const ssl = await fetch('http://localhost:8083/v1/projects/' + ref + '/ssl-enforcement', {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + owner.access_token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requestedConfig: { database: true } }),
+    })
+    assert.equal(ssl.status, 200)
+    // A persisted interrupted job must restore the original runtime rather than retry a half-finished migration.
+    const [interrupted] =
+      await sql`insert into openstead.project_upgrade_jobs(project_ref,target_version,progress) values(${ref},'18','4_attached_volume_to_original_instance') returning id`
+    await sql`update openstead.projects set status='UPGRADING' where ref=${ref}`
+    for (let i = 0; i < 100; i++) {
+      const [j] =
+        await sql`select status from openstead.project_upgrade_jobs where id=${interrupted.id}`
+      if (j.status === 'failed') break
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    const [recovered] = await sql`select status from openstead.projects where ref=${ref}`
+    assert.equal(recovered.status, 'ACTIVE_HEALTHY')
+    const [source] = await sql`select * from openstead.projects where ref=${ref}`
+    const sourceDb = postgres({
+      host: '127.0.0.1',
+      port: source.db_port,
+      username: 'postgres',
+      password: openRuntimeSecrets(source.runtime_secrets).password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      await sourceDb.unsafe(
+        `create function public.f030_compatibility_check(value text) returns boolean language plpgsql immutable as $$ begin if current_setting('server_version_num')::int>=180000 then raise exception 'Simulated incompatible user constraint'; end if; return true; end $$; alter table public.f030_probe add constraint compatibility_check check (public.f030_compatibility_check(value::text));`
+      )
+    } finally {
+      await sourceDb.end()
+    }
+    const failing = await call('', 'POST', { target_version: '18' })
+    assert.equal(failing.status, 202)
+    const failingId = (await failing.json()).tracking_id
+    let failed: any
+    for (let i = 0; i < 180; i++) {
+      failed = await (await call('/status?tracking_id=' + failingId)).json()
+      if (failed.databaseUpgradeStatus?.status !== 0) break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    assert.equal(failed.databaseUpgradeStatus.status, 2, 'An incompatible restore must fail safely')
+    const [restored] = await sql`select * from openstead.projects where ref=${ref}`
+    assert.equal(restored.status, 'ACTIVE_HEALTHY')
+    assert.equal(restored.postgres_version, '17')
+    const restoredDb = postgres({
+      host: '127.0.0.1',
+      port: restored.db_port,
+      username: 'postgres',
+      password: openRuntimeSecrets(restored.runtime_secrets).password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      const [probe] = await restoredDb`select value from public.f030_probe`
+      assert.equal(probe.value, 'preserved')
+      await restoredDb.unsafe(
+        'alter table public.f030_probe drop constraint compatibility_check; drop function public.f030_compatibility_check(text);'
+      )
+    } finally {
+      await restoredDb.end()
+    }
+    const started = await call('', 'POST', { target_version: '18', release_channel: 'ga' })
+    assert.equal(started.status, 202, await started.clone().text())
+    const { tracking_id } = await started.json()
+    let done: any
+    for (let i = 0; i < 240; i++) {
+      done = await (await call('/status?tracking_id=' + tracking_id)).json()
+      if (done.databaseUpgradeStatus?.status !== 0) break
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    if (done.databaseUpgradeStatus?.status !== 1) {
+      const logs =
+        await sql`select event_message from openstead.project_upgrade_logs where project_ref=${ref}`
+      assert.fail(JSON.stringify({ done, logs }))
+    }
+    assert.equal((await (await call('/eligibility')).json()).eligible, false)
+    const [p] = await sql`select * from openstead.projects where ref=${ref}`
+    assert.equal(p.postgres_version, '18')
+    const db = postgres({
+      host: '127.0.0.1',
+      port: p.db_port,
+      username: 'postgres',
+      password: openRuntimeSecrets(p.runtime_secrets).password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      const [probe] =
+        await db`select value,current_setting('server_version_num')::int as version from public.f030_probe where id=1`
+      assert.equal(probe.value, 'preserved')
+      assert.ok(probe.version >= 180000)
+      assert.ok(probe.version < 190000)
+    } finally {
+      await db.end()
+    }
+    const [connections] =
+      await sql`select * from openstead.project_connections where project_ref=${ref}`
+    assert.equal(connections.config.ssl, true)
+    const appDb = postgres({
+      host: '127.0.0.1',
+      port: connections.session_port,
+      username: 'f030_app',
+      password: 'F030-App-Test-42!',
+      database: 'postgres',
+      ssl: { ca: connections.certificate, rejectUnauthorized: true },
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      const [row] = await appDb`select value from public.f030_probe`
+      assert.equal(row.value, 'preserved')
+    } finally {
+      await appDb.end()
+    }
+    // An interruption after cutover must preserve writes already accepted by the new lineage.
+    const newDb = postgres({
+      host: '127.0.0.1',
+      port: p.db_port,
+      username: 'postgres',
+      password: openRuntimeSecrets(p.runtime_secrets).password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      await newDb`insert into public.f030_probe values(2,'post-cutover write')`
+    } finally {
+      await newDb.end()
+    }
+    const [committed] =
+      await sql`insert into openstead.project_upgrade_jobs(project_ref,target_version,progress) values(${ref},'18','9_completed_upgrade') returning id`
+    await sql`update openstead.projects set status='UPGRADING' where ref=${ref}`
+    for (let i = 0; i < 120; i++) {
+      const [job] =
+        await sql`select status from openstead.project_upgrade_jobs where id=${committed.id}`
+      if (job.status !== 'pending') {
+        assert.equal(job.status, 'succeeded')
+        break
+      }
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    const [online] =
+      await sql`select status,postgres_version,db_port from openstead.projects where ref=${ref}`
+    assert.equal(online.status, 'ACTIVE_HEALTHY')
+    assert.equal(online.postgres_version, '18')
+    const onlineDb = postgres({
+      host: '127.0.0.1',
+      port: online.db_port,
+      username: 'postgres',
+      password: openRuntimeSecrets(p.runtime_secrets).password,
+      database: 'postgres',
+      max: 1,
+      connect_timeout: 3,
+    })
+    try {
+      const [row] = await onlineDb`select value from public.f030_probe where id=2`
+      assert.equal(row.value, 'post-cutover write')
+    } finally {
+      await onlineDb.end()
+    }
+    const logQuery = new URLSearchParams({
+      sql: 'select id, pg_upgrade_logs.timestamp, event_message from pg_upgrade_logs order by timestamp desc limit 100',
+      iso_timestamp_start: '2026-01-01T00:00:00Z',
+      iso_timestamp_end: '2030-01-01T00:00:00Z',
+    })
+    const logs = await request(
+      '/projects/' + ref + '/analytics/endpoints/logs.all?' + logQuery,
+      owner.access_token
+    )
+    assert.equal(logs.status, 200, await logs.clone().text())
+    assert.ok((await logs.json()).result.length >= 8)
+    assert.equal((await call('', 'POST', { target_version: '18' })).status, 409)
+  } finally {
+    await removeProjectRuntime(ref)
+    await sql`delete from openstead.projects where ref=${ref}`
+  }
+})

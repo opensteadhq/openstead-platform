@@ -271,7 +271,7 @@ export const PreviewFilterPanel = ({
             variant="default"
             align="center"
             results={csvData ?? []}
-            fileName={`supabase-${logName}-${ref}.csv`}
+            fileName={`openstead-${logName}-${ref}`}
           />
         )}
       </div>

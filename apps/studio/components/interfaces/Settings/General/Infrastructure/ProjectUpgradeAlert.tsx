@@ -77,8 +77,14 @@ export const ProjectUpgradeAlert = () => {
   const isDiskSizeUpdated = diskAttributes?.attributes.size_gb !== includedDiskGB
 
   const { data } = useProjectUpgradeEligibilityQuery({ projectRef: ref })
-  const currentPgVersion = (data?.current_app_version ?? '').split('supabase-postgres-')[1]
-  const latestPgVersion = (data?.latest_app_version ?? '').split('supabase-postgres-')[1]
+  const currentPgVersion = (data?.current_app_version ?? '').replace(
+    /^(?:supabase|openstead)-postgres-/,
+    ''
+  )
+  const latestPgVersion = (data?.latest_app_version ?? '').replace(
+    /^(?:supabase|openstead)-postgres-/,
+    ''
+  )
 
   const durationEstimateHours = data?.duration_estimate_hours || 1
   const legacyAuthCustomRoles = data?.legacy_auth_custom_roles || []
@@ -113,7 +119,7 @@ export const ProjectUpgradeAlert = () => {
   }
 
   const FormSchema = z.object({
-    postgresVersionSelection: z.string(),
+    postgresVersionSelection: z.string().min(1, 'Select a Postgres version.'),
   })
 
   const form = useForm<z.infer<typeof FormSchema>>({
@@ -136,7 +142,12 @@ export const ProjectUpgradeAlert = () => {
       <AlertTitle>Your project can be upgraded to the latest version of Postgres</AlertTitle>
       <AlertDescription>
         <p>The latest version of Postgres ({latestPgVersion}) is available for your project.</p>
-        <Dialog open={showUpgradeModal} onOpenChange={(open) => setShowUpgradeModal(open)}>
+        <Dialog
+          open={showUpgradeModal}
+          onOpenChange={(open) => {
+            if (!isUpgrading) setShowUpgradeModal(open)
+          }}
+        >
           <DialogTrigger asChild>
             <ButtonTooltip
               size="tiny"
@@ -175,7 +186,7 @@ export const ProjectUpgradeAlert = () => {
                       All services will be offline and you will not be able to downgrade back to
                       Postgres {currentPgVersion}.
                     </p>
-                    {isDiskSizeUpdated && (
+                    {isDiskSizeUpdated && !data?.current_app_version.startsWith('openstead-') && (
                       <Markdown className="text-foreground">{`Your current disk size of ${diskAttributes?.attributes.size_gb}GB will also be
                       [right-sized](${DOCS_URL}/guides/platform/upgrading#disk-sizing) with the upgrade.`}</Markdown>
                     )}
@@ -264,15 +275,21 @@ export const ProjectUpgradeAlert = () => {
                       render={({ field }) => (
                         <FormItemLayout label="Select the version of Postgres to upgrade to">
                           <FormControl>
-                            <Select value={field.value} onValueChange={field.onChange}>
+                            <Select
+                              disabled={isUpgrading}
+                              value={field.value}
+                              onValueChange={field.onChange}
+                            >
                               <SelectTrigger>
                                 <SelectValue placeholder="Select a Postgres version" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectGroup>
                                   {(data?.target_upgrade_versions || [])?.map((value) => {
-                                    const postgresVersion =
-                                      value.app_version.split('supabase-postgres-')[1]
+                                    const postgresVersion = value.app_version.replace(
+                                      /^(?:supabase|openstead)-postgres-/,
+                                      ''
+                                    )
                                     return (
                                       <SelectItem
                                         key={formatValue(value)}

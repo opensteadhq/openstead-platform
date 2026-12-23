@@ -37,14 +37,12 @@ export const ProjectUpgradeFailedBanner = () => {
   const subject = 'Upgrade failed for project'
   const message = `Upgrade information:\n• Initiated at: ${initiated_at}\n• Error: ${error}`
 
-  const initiatedAtEncoded = encodeURIComponent(
-    dayjs.utc(initiated_at ?? 0).format('YYYY-MM-DDTHH:mm:ss')
-  )
+  const initiatedAtEncoded = encodeURIComponent(dayjs.utc(initiated_at ?? 0).toISOString())
   const latestStatusAtEncoded = encodeURIComponent(
     dayjs
       .utc(latest_status_at ?? 0)
       .utcOffset(0)
-      .format('YYYY-MM-DDTHH:mm:ss')
+      .toISOString()
   )
   const timestampFilter = `its=${initiatedAtEncoded}&ite=${latestStatusAtEncoded}`
 
@@ -81,8 +79,8 @@ export const ProjectUpgradeFailedBanner = () => {
         }
       >
         <div>
-          Your project and its data are not affected. Please reach out to us via our support form
-          for assistance with the upgrade.
+          The upgrade did not finish. Review the upgrade logs before trying again, or contact
+          support for help with recovery.
         </div>
         {showPostgresUpgradeLogs && (
           <div>

@@ -1,5 +1,9 @@
 import type { TransactionSql } from 'postgres'
 export async function migrateProjects(tx: TransactionSql) {
+  await tx`alter table openstead.projects add column if not exists postgres_version text not null default '17'`
+  await tx`create table if not exists openstead.project_upgrade_jobs(id uuid primary key default gen_random_uuid(),project_ref text not null references openstead.projects(ref) on delete cascade,target_version text not null,status text not null default 'pending' check(status in ('pending','succeeded','failed')),progress text not null default '0_requested',error text,actor_id uuid references auth.users(id) on delete set null,created_at timestamptz not null default now(),updated_at timestamptz not null default now())`
+  await tx`create unique index if not exists upgrade_one_pending_job on openstead.project_upgrade_jobs(project_ref) where status='pending'`
+  await tx`create table if not exists openstead.project_upgrade_logs(id bigint generated always as identity primary key,job_id uuid not null references openstead.project_upgrade_jobs(id) on delete cascade,project_ref text not null references openstead.projects(ref) on delete cascade,event_message text not null,timestamp timestamptz not null default now())`
   await tx`create table if not exists openstead.project_connections(project_ref text primary key references openstead.projects(ref) on delete cascade,config jsonb not null,port integer,session_port integer,certificate text)`
   await tx`alter table openstead.project_connections add column if not exists session_port integer,add column if not exists credential_revision text,add column if not exists adapter_version integer not null default 0,add column if not exists applied boolean not null default false`
   await tx`alter table openstead.projects add column if not exists id bigint generated always as identity unique`

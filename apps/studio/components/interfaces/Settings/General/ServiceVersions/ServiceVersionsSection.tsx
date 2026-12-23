@@ -78,7 +78,7 @@ export const ServiceVersionsSection = () => {
 
   const isOnLatestVersion = current_app_version === latest_app_version
   const currentPgVersion = (current_app_version ?? '')
-    .split('supabase-postgres-')[1]
+    .replace(/^(?:supabase|openstead)-postgres-/, '')
     ?.replace('-orioledb', '')
   const isVisibleReleaseChannel =
     current_app_version_release_channel &&
@@ -86,7 +86,10 @@ export const ServiceVersionsSection = () => {
       ? current_app_version_release_channel
       : undefined
   const isOrioleDb = useIsOrioleDb()
-  const latestPgVersion = (latest_app_version ?? '').split('supabase-postgres-')[1]
+  const latestPgVersion = (latest_app_version ?? '').replace(
+    /^(?:supabase|openstead)-postgres-/,
+    ''
+  )
 
   const isInactive = project?.status === 'INACTIVE'
   const hasReadReplicas = (databases ?? []).length > 1

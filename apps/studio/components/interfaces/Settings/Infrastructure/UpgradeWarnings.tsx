@@ -36,6 +36,8 @@ export const ReadReplicasWarning = ({ latestPgVersion }: { latestPgVersion: stri
 
 const getValidationErrorTitle = (error: ProjectUpgradeEligibilityValidationError): string => {
   switch (error.type) {
+    case 'openstead_upgrade_check':
+      return error.title
     case 'objects_depending_on_pg_cron':
       return (error.dependents ?? []).join(', ') || 'Objects depending on pg_cron'
     case 'indexes_referencing_ll_to_earth':
@@ -64,6 +66,8 @@ const getValidationErrorTitle = (error: ProjectUpgradeEligibilityValidationError
 
 const getValidationErrorDescription = (error: ProjectUpgradeEligibilityValidationError): string => {
   switch (error.type) {
+    case 'openstead_upgrade_check':
+      return error.message
     case 'objects_depending_on_pg_cron':
       return 'Remove objects that depend on pg_cron'
     case 'indexes_referencing_ll_to_earth':
