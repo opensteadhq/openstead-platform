@@ -1,3 +1,4 @@
+import { mergeDrainConfig } from './project-log-drain-config.ts'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -58,8 +59,12 @@ for (const method of ['post', 'put'] as const)
       return c.json(wire(r), 201)
     }
     const token = z.string().uuid().parse(c.req.param('token'))
+    const [existing] =
+      await sql`select config_encrypted from openstead.project_log_drains where token=${token} and project_ref=${p.ref}`
+    if (!existing) throw new HTTPException(404, { message: 'Log drain not found.' })
+    const merged = mergeDrainConfig(b.config, openDrainConfig(existing.config_encrypted))
     const [r] =
-      await sql`update openstead.project_log_drains set name=${b.name},description=${b.description},config_encrypted=${sealDrainConfig(b.config)} where token=${token} and project_ref=${p.ref} returning *`
+      await sql`update openstead.project_log_drains set name=${b.name},description=${b.description},config_encrypted=${sealDrainConfig(merged)} where token=${token} and project_ref=${p.ref} returning *`
     if (!r) throw new HTTPException(404, { message: 'Log drain not found.' })
     return c.json(wire(r))
   })
