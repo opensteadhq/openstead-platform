@@ -1,3 +1,4 @@
+import { postgresPreloadArguments } from './project-integrations-runtime.ts'
 import { writeFile, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sql } from './database.ts'
@@ -197,7 +198,7 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
       `127.0.0.1:${p.db_port}:5432`,
       image,
       'postgres',
-      ...(image.endsWith(':17-wrappers') ? ['-c', 'shared_preload_libraries=supabase_vault'] : []),
+      ...postgresPreloadArguments(image),
       '-D',
       `/var/lib/postgresql/data/restore-${j.id}`,
       '-c',

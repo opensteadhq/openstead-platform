@@ -303,9 +303,11 @@ async function initialize(project: RuntimeProject) {
             : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
         '-c',
         'wal_level=logical',
-        ...(project.postgres_version !== '18'
-          ? postgresPreloadArguments(runtimeSettings.OPENSTEAD_POSTGRES_IMAGE)
-          : []),
+        ...postgresPreloadArguments(
+          project.postgres_version === '18'
+            ? UPGRADE_IMAGE
+            : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE
+        ),
         '-c',
         'max_replication_slots=10',
         '-c',

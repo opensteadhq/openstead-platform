@@ -48,7 +48,7 @@ try {
     connect_timeout: 2,
   })
   let ready = false
-  for (let n = 0; n < 60 && !ready; n++) {
+  for (const deadline = Date.now() + 120000; Date.now() < deadline && !ready;) {
     try {
       await admin`select 1`
       ready = true
@@ -76,6 +76,14 @@ try {
   })
   const [role] = await customer`select rolsuper from pg_roles where rolname=current_user`
   assert.equal(role.rolsuper, false)
+  await customer`select 42 as f066_statistics_probe`
+  const [statistics] =
+    await customer`select count(*)::int as count from extensions.pg_stat_statements where query like '%f066_statistics_probe%'`
+  assert.ok(
+    statistics.count > 0,
+    'project owner can read collected statement text without superuser access'
+  )
+  await assert.rejects(customer`select rolpassword from pg_authid`)
   await customer`create table public.f059_cron_result(id int)`
   const [job] =
     await customer`select cron.schedule('f059-check','1 second','insert into public.f059_cron_result values(1)') as id`

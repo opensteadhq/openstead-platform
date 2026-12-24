@@ -19,6 +19,7 @@ const writeKeys = new Set([
 export async function executeSettingsQuery(c: Context<Env>) {
   const key = c.req.query('key') ?? ''
   const name = c.req.query('name') ?? key
+  const statReset = name === 'pg-stat-statements-reset'
   const editorQuery = name === 'sql-editor'
   const cancellation = name === 'cancel-editor-query'
   const executionId =
@@ -31,6 +32,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
   )
   const observabilityRead = [
     'cache-hit-rates',
+    'report-db-query',
     'slow-queries-count',
     'query-performance',
     'query-performance-infinite',
@@ -48,6 +50,11 @@ export async function executeSettingsQuery(c: Context<Env>) {
     })
     .strict()
     .parse(await c.req.json())
+  if (
+    statReset &&
+    !/^\s*select\s+(?:extensions\.)?pg_stat_statements_reset\(\)\s*;?\s*$/i.test(body.query)
+  )
+    throw new HTTPException(400, { message: 'Use the Query Performance reset control.' })
   const reset =
     key === '' &&
     body.query.trim().replace(/;$/, '').toLowerCase() ===
@@ -56,6 +63,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
     !readKey.test(key) &&
     !writeKeys.has(key) &&
     !reset &&
+    !statReset &&
     !tableQuery &&
     !editorQuery &&
     !cancellation
@@ -80,7 +88,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
     tableQuery || editorQuery
       ? await planTableQuery(body.query, observabilityRead ? 'report' : queryMode)
       : null
-  const write = writeKeys.has(key) || reset || plan?.write === true
+  const write = writeKeys.has(key) || reset || statReset || plan?.write === true
   if ((authRead || observabilityRead) && write)
     throw new HTTPException(403, { message: 'Auth user queries must be read-only.' })
   const p = await projectAccess(
@@ -148,8 +156,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
   const db = postgres({
     host: '127.0.0.1',
     port,
-    username: reset ? 'openstead_admin' : 'postgres',
-    password: reset ? secret.adminPassword : secret.password,
+    username: reset || statReset ? 'openstead_admin' : 'postgres',
+    password: reset || statReset ? secret.adminPassword : secret.password,
     database: 'postgres',
     max: 1,
     types: {
@@ -188,6 +196,10 @@ export async function executeSettingsQuery(c: Context<Env>) {
   }
   c.req.raw.signal.addEventListener('abort', abort, { once: true })
   try {
+    if (statReset) {
+      await db`select extensions.pg_stat_statements_reset()`
+      return c.json([])
+    }
     if (reset) {
       await db`alter role authenticator reset pgrst.db_schemas`
       await db`notify pgrst,'reload config'`

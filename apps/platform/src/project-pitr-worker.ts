@@ -1,3 +1,4 @@
+import { postgresPreloadArguments } from './project-integrations-runtime.ts'
 import { cp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sql } from './database.ts'
@@ -250,7 +251,7 @@ export async function restorePitr(
       '-p',
       `127.0.0.1:${p.db_port}:5432`,
       image,
-      ...(image.endsWith(':17-wrappers') ? ['-c', 'shared_preload_libraries=supabase_vault'] : []),
+      ...postgresPreloadArguments(image),
       '-D',
       stage,
       '-c',

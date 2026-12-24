@@ -4,21 +4,28 @@ export function postgresPreloadArguments(image: string) {
   if (image.endsWith(':17-integrations'))
     return [
       '-c',
-      'shared_preload_libraries=supabase_vault,pg_cron,pg_net',
+      'shared_preload_libraries=supabase_vault,pg_cron,pg_net,pg_stat_statements',
       '-c',
       'cron.database_name=postgres',
       '-c',
       'cron.use_background_workers=on',
     ]
-  return image.endsWith(':17-wrappers') ? ['-c', 'shared_preload_libraries=supabase_vault'] : []
+  return image.endsWith(':17-wrappers')
+    ? ['-c', 'shared_preload_libraries=supabase_vault,pg_stat_statements']
+    : ['-c', 'shared_preload_libraries=pg_stat_statements']
 }
 
 export async function initializeProjectIntegrations(admin: postgres.Sql) {
   const available = await admin<
     { name: string }[]
-  >`select name from pg_available_extensions where name in ('pg_cron','pgmq','pg_net')`
+  >`select name from pg_available_extensions where name in ('pg_cron','pgmq','pg_net','pg_stat_statements')`
   const names = new Set(available.map((row) => row.name))
   await admin`create schema if not exists extensions`
+  if (names.has('pg_stat_statements')) {
+    await admin`create extension if not exists pg_stat_statements with schema extensions`
+    await admin`grant usage on schema extensions to postgres`
+    await admin`grant pg_read_all_stats to postgres with inherit true`
+  }
   if (names.has('pg_cron')) {
     await admin`create extension if not exists pg_cron`
     await admin`grant usage on schema cron to postgres`
