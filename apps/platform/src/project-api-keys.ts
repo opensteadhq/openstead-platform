@@ -1,3 +1,4 @@
+import { isLegacyProjectKey, disconnectLegacyRealtime } from './project-api-key-token.ts'
 import { Hono, type Context, type Next } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { randomUUID } from 'node:crypto'
@@ -30,12 +31,19 @@ export async function normalizeProjectKeys(c: Context<Env>, next: Next) {
   const opaque = values.filter((v): v is string =>
     Boolean(v?.startsWith('os_publishable_') || v?.startsWith('os_secret_'))
   )
-  if (!opaque.length) return next()
+  if (!values.some(Boolean)) return next()
   const [project] =
     await sql`select runtime_secrets from openstead.projects where ref=${match[1]} and status<>'REMOVED'`
   if (!project?.runtime_secrets)
     throw new HTTPException(401, { message: 'Invalid project API key.' })
   const secret = openRuntimeSecrets(project.runtime_secrets)
+  if (
+    !secret.legacyApiKeysEnabled &&
+    (await isLegacyProjectKey(match[1], secret.jwtSecret, values))
+  )
+    throw new HTTPException(401, {
+      message: 'Legacy project API keys are disabled. Use a publishable or secret API key.',
+    })
   for (const value of new Set(opaque)) {
     const key = secret.apiKeys.find((k) => tokenHash(k.value) === tokenHash(value))
     if (!key) throw new HTTPException(401, { message: 'Invalid or revoked project API key.' })
@@ -78,7 +86,27 @@ projectApiKeys.get(path + '/legacy', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
-  return c.json({ enabled: true })
+  return c.json({
+    enabled: p.runtime_secrets ? openRuntimeSecrets(p.runtime_secrets).legacyApiKeysEnabled : true,
+  })
+})
+projectApiKeys.put(path + '/legacy', authenticate, async (c) => {
+  const p = await access(c),
+    enabled = z.enum(['true', 'false']).parse(c.req.query('enabled')) === 'true'
+  await sql.begin(async (tx) => {
+    const [row] =
+      await tx`select runtime_secrets from openstead.projects where ref=${p.ref} for update`
+    const secret = openRuntimeSecrets(row.runtime_secrets)
+    if (!enabled && !secret.apiKeys.some((k) => k.type === 'publishable'))
+      throw new HTTPException(409, {
+        message: 'Create a publishable API key before disabling legacy keys.',
+      })
+    secret.legacyApiKeysEnabled = enabled
+    await tx`update openstead.projects set runtime_secrets=${sealRuntimeSecrets(secret)} where ref=${p.ref}`
+    await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${p.organization_id},'project.legacy_api_keys_updated',${tx.json({ project_ref: p.ref, enabled })})`
+  })
+  if (!enabled) disconnectLegacyRealtime(p.ref)
+  return c.json({ enabled })
 })
 projectApiKeys.post(path, authenticate, async (c) => {
   const p = await access(c),

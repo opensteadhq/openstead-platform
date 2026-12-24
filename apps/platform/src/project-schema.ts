@@ -61,4 +61,5 @@ export async function migrateProjects(tx: TransactionSql) {
   await tx`create table if not exists openstead.replica_lag_samples(identifier text not null references openstead.project_replicas(identifier) on delete cascade,sampled_at timestamptz not null default now(),lag_seconds double precision,lag_bytes bigint,primary key(identifier,sampled_at))`
   await tx`alter table openstead.projects add column if not exists high_availability boolean not null default false,add column if not exists ha_admin_port integer`
   await tx`create index if not exists project_organization_idx on openstead.projects(organization_id)`
+  await tx`create table if not exists openstead.project_signing_key_rollouts(project_ref text primary key references openstead.projects(ref) on delete cascade,actor_id uuid references auth.users(id) on delete set null,action text not null,retry_at timestamptz not null default now(),created_at timestamptz not null default now())`
 }

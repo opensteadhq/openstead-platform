@@ -1,3 +1,4 @@
+import { publicSigningJwk } from './project-signing-key-schema.ts'
 import { drainAuthLogs } from './project-auth-log-collector.ts'
 import { generateKeyPair, exportJWK } from 'jose'
 import { createHash } from 'node:crypto'
@@ -99,17 +100,22 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: `/project/${ref}/auth/v1/verify`,
     GOTRUE_SMTP_HOST: config.SMTP_HOST || 'host.docker.internal',
   }
-  if (secrets.authSigningKey) {
-    env.GOTRUE_JWT_KEY_ID = secrets.authSigningKey.kid
+  if (secrets.authSigningKey || secrets.signingKeys.length) {
+    env.GOTRUE_JWT_KEY_ID = secrets.authSigningKey?.kid ?? 'legacy'
     env.GOTRUE_JWT_KEYS = JSON.stringify([
-      { ...secrets.authSigningKey, key_ops: ['sign', 'verify'] },
+      ...(secrets.authSigningKey
+        ? [{ ...secrets.authSigningKey, key_ops: ['sign', 'verify'] }]
+        : []),
+      ...secrets.signingKeys
+        .filter((k) => k.status !== 'revoked' && k.id !== secrets.authSigningKey?.kid)
+        .map((k) => ({ ...publicSigningJwk(k.private_jwk), key_ops: ['verify'] })),
       {
         kty: 'oct',
         k: Buffer.from(secrets.jwtSecret).toString('base64url'),
         kid: 'legacy',
         alg: 'HS256',
         use: 'sig',
-        key_ops: ['verify'],
+        key_ops: secrets.authSigningKey ? ['verify'] : ['sign', 'verify'],
       },
     ])
   }

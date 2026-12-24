@@ -1,3 +1,4 @@
+import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
 import { reconcileServiceLogs, stopServiceLogs } from './project-service-logs.ts'
 import { runStandaloneCompute } from './standalone-compute-runtime.ts'
 import { reconcileEdgeLogCollectors, stopEdgeLogCollectors } from './project-edge-log-collector.ts'
@@ -27,6 +28,7 @@ import { config } from './config.ts'
 import { migrate, sql } from './database.ts'
 
 await migrate()
+void recoverSigningKeyRollouts()
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.PORT }, () =>
   console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
 )
@@ -74,6 +76,7 @@ const configTimer = setInterval(
   () =>
     void reconcileApiConfigs()
       .then(() => reconcileProjectAuth())
+      .then(() => recoverSigningKeyRollouts())
       .catch(() => console.error('API configuration reconciliation failed.')),
   15000
 )

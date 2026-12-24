@@ -1,3 +1,4 @@
+import { verificationKeys } from './project-signing-key-schema.ts'
 import { ensureAdvancedStorage } from './project-storage-advanced-runtime.ts'
 import { STORAGE_IMAGE, validateStorageImage } from './project-storage-source.ts'
 import { ensureStorageControl } from './project-storage-control.ts'
@@ -147,11 +148,10 @@ export async function ensureProjectStorage(project: RuntimeProject) {
     }
     if (project.storage_advanced)
       Object.assign(env, await ensureAdvancedStorage(project, temp, names))
-    if (secrets.authSigningKey) {
-      const { d, p, q, dp, dq, qi, ...publicKey } = secrets.authSigningKey
+    if (verificationKeys(secrets).length) {
       env.JWT_JWKS = JSON.stringify({
         keys: [
-          publicKey,
+          ...verificationKeys(secrets),
           {
             kty: 'oct',
             k: Buffer.from(secrets.jwtSecret).toString('base64url'),

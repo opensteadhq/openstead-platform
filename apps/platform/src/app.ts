@@ -1,3 +1,4 @@
+import { projectSigningKeys } from './project-signing-keys.ts'
 import { projectServiceLogs, captureGatewayLog } from './project-service-logs.ts'
 import { vercelIntegration } from './vercel-integration.ts'
 import { projectApiKeys, normalizeProjectKeys } from './project-api-keys.ts'
@@ -338,6 +339,7 @@ app.route('/', projectEdgeSecrets)
 app.route('/', standaloneComputeGateway)
 app.route('/', githubIntegration)
 app.route('/', vercelIntegration)
+app.route('/', projectSigningKeys)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)

@@ -1,3 +1,4 @@
+import { signingKeySchema } from './project-signing-key-schema.ts'
 import { projectKeySchema } from './project-api-key-schema.ts'
 import {
   initializeProjectIntegrations,
@@ -44,6 +45,8 @@ const key = createHash('sha256')
   .digest()
 const secretsSchema = z.object({
   apiKeys: z.array(projectKeySchema).default([]),
+  signingKeys: z.array(signingKeySchema).default([]),
+  legacyApiKeysEnabled: z.boolean().default(true),
   password: z.string(),
   edgeSecrets: z.record(z.string()).default({}),
   edgeSecretUpdatedAt: z.record(z.string()).default({}),

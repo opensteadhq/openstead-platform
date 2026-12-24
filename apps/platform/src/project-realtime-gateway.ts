@@ -1,3 +1,5 @@
+import { isLegacyProjectKey, registerLegacyRealtime } from './project-api-key-token.ts'
+import { openRuntimeSecrets } from './project-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { request } from 'node:http'
@@ -40,6 +42,27 @@ export function attachRealtimeUpgrades(server: Server) {
       const p = match && (await target(match[1]))
       if (!p) {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+        return
+      }
+      const allowed = await sql.begin(async (tx) => {
+        const [row] =
+          await tx`select runtime_secrets from openstead.projects where ref=${p.ref} for share`
+        if (!row?.runtime_secrets) return false
+        const secret = openRuntimeSecrets(row.runtime_secrets)
+        const legacy = await isLegacyProjectKey(p.ref, secret.jwtSecret, [
+          url.searchParams.get('apikey') ?? undefined,
+          url.searchParams.get('access_token') ?? undefined,
+          req.headers.authorization?.replace(/^Bearer /i, ''),
+        ])
+        if (legacy && !secret.legacyApiKeysEnabled) return false
+        if (legacy) {
+          const unregister = registerLegacyRealtime(p.ref, () => socket.destroy())
+          socket.on('close', unregister)
+        }
+        return true
+      })
+      if (!allowed) {
+        socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
         return
       }
       const upstream = request({

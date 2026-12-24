@@ -1,7 +1,8 @@
+import { verifyProjectAuthToken } from './project-signing-token.ts'
 import { recordEdgeInvocation } from './project-edge-telemetry.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { jwtVerify, importJWK } from 'jose'
+import { jwtVerify } from 'jose'
 import { sql } from './database.ts'
 import { openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
 import { edgeSlug } from './project-edge-runtime.ts'
@@ -39,14 +40,7 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
     } catch {
       try {
         if (!secret.authSigningKey) throw Error('No signing key')
-        const { d, p: prime, q, dp, dq, qi, ...key } = secret.authSigningKey
-        const { payload } = await jwtVerify(token, await importJWK(key, 'RS256'), {
-          algorithms: ['RS256'],
-          issuer: `http://localhost:8083/project/${ref}/auth/v1`,
-          audience: 'authenticated',
-          requiredClaims: ['sub', 'exp'],
-        })
-        if (payload.role !== 'authenticated') throw Error('Invalid role')
+        await verifyProjectAuthToken(token, ref, secret)
       } catch {
         recordEdgeInvocation(ref, f.id, c.req.method, 401, performance.now() - started, pathname)
         throw new HTTPException(401, { message: 'A valid project access token is required.' })

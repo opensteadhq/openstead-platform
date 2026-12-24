@@ -1,28 +1,19 @@
+import { runtimeApiKey } from './project-api-key-token.ts'
+export { runtimeApiKey } from './project-api-key-token.ts'
+import { verifyProjectAuthToken } from './project-signing-token.ts'
 import { presentProjectKey } from './project-api-keys.ts'
 import { normalizeThirdPartyToken } from './project-third-party-auth.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { z } from 'zod'
 import { recordApiMetric } from './project-overview.ts'
 import { Hono, type Handler } from 'hono'
-import { jwtVerify, SignJWT, importJWK } from 'jose'
+import { jwtVerify, SignJWT } from 'jose'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 export const projectGateway = new Hono<Env>()
-export async function runtimeApiKey(ref: string, role: 'anon' | 'service_role', secret: string) {
-  const [project] = await sql<
-    { created_at: Date }[]
-  >`select created_at from openstead.projects where ref=${ref}`
-  // Project keys must remain identical across requests and process restarts.
-  const issuedAt = Math.floor(new Date(project?.created_at ?? Date.now()).getTime() / 1000)
-  return new SignJWT({ role, ref, iss: 'openstead-project' })
-    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setIssuedAt(issuedAt)
-    .setExpirationTime(issuedAt + 10 * 365 * 24 * 60 * 60)
-    .sign(new TextEncoder().encode(secret))
-}
 projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'), true)
   if (p.mfa_enforced && !c.get('mfaVerified'))
@@ -285,14 +276,7 @@ const dataGateway: Handler<Env> = async (c) => {
   } catch {
     try {
       if (runtimeSecret.authSigningKey) {
-        const { d, p: prime, q, dp, dq, qi, ...publicKey } = runtimeSecret.authSigningKey
-        const { payload } = await jwtVerify(bearer, await importJWK(publicKey, 'RS256'), {
-          algorithms: ['RS256'],
-          issuer: `http://localhost:8083/project/${p.ref}/auth/v1`,
-          audience: 'authenticated',
-          requiredClaims: ['sub', 'exp'],
-        })
-        if (payload.role !== 'authenticated') throw Error('Invalid application role')
+        const payload = await verifyProjectAuthToken(bearer, p.ref, runtimeSecret)
         authorization =
           'Bearer ' +
           (await new SignJWT(payload)

@@ -1,3 +1,4 @@
+import { verificationKeys } from './project-signing-key-schema.ts'
 import { createHmac } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -47,6 +48,25 @@ export async function realtimeAdmin(
     signal: AbortSignal.timeout(30000),
   })
 }
+export async function refreshRealtimeSigningKeys(p: RuntimeProject) {
+  if (!/^[a-f0-9]{20}$/.test(p.ref) || !p.runtime_secrets)
+    throw Error('Project credentials are unavailable.')
+  const binding = await docker(['port', `openstead-project-${p.ref}-realtime`, '4000/tcp'])
+  const match = /^127\.0\.0\.1:(\d+)\s*$/.exec(binding)
+  if (!match) throw Error('Realtime must bind to the local gateway.')
+  const port = Number(match[1])
+  if (port < 1 || port > 65535) throw Error('Invalid Realtime port.')
+  const secret = openRuntimeSecrets(p.runtime_secrets)
+  const response = await realtimeAdmin(
+    { ...p, realtime_port: port },
+    '/api/tenants/' + p.ref,
+    'PUT',
+    { tenant: { jwt_jwks: { keys: verificationKeys(secret) } } }
+  )
+  if (!response.ok) throw Error('Realtime signing trust could not be refreshed.')
+  await sql`update openstead.projects set realtime_port=${port} where ref=${p.ref}`
+}
+
 export async function ensureProjectRealtime(p: RuntimeProject) {
   if (!/^[a-f0-9]{20}$/.test(p.ref) || !p.runtime_secrets || !p.db_port)
     throw Error('Project database is unavailable.')
@@ -201,8 +221,8 @@ export async function ensureProjectRealtime(p: RuntimeProject) {
           external_id: p.ref,
           name: p.ref,
           jwt_secret: secret.jwtSecret,
-          ...(secret.authSigningKey
-            ? { jwt_jwks: { keys: [publicJwk(secret.authSigningKey)] } }
+          ...(verificationKeys(secret).length
+            ? { jwt_jwks: { keys: verificationKeys(secret) } }
             : {}),
           extensions: [
             {
@@ -246,8 +266,4 @@ export async function ensureProjectRealtime(p: RuntimeProject) {
     await db.end()
     await rm(temp, { recursive: true, force: true })
   }
-}
-function publicJwk(key: Record<string, unknown>) {
-  const { d, p, q, dp, dq, qi, ...publicKey } = key
-  return publicKey
 }
