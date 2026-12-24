@@ -1,3 +1,4 @@
+import { migrateBilling } from './billing-schema.ts'
 import { migratePipelines } from './project-pipeline-schema.ts'
 import { migrateMarketplace } from './marketplace-schema.ts'
 import { migrateStandaloneCompute } from './standalone-compute-schema.ts'
@@ -51,6 +52,7 @@ export async function migrate() {
       created_at timestamptz not null default now(), primary key(organization_id,user_id)
     )`
     await tx`alter table openstead.organizations add column if not exists mfa_enforced boolean not null default false`
+    await tx`alter table openstead.organizations add column if not exists opt_in_tags text[] not null default '{}'`
     await tx`create table if not exists openstead.invitations (
       id bigint generated always as identity primary key,
       organization_id bigint not null references openstead.organizations(id) on delete cascade,
@@ -130,5 +132,6 @@ export async function migrate() {
     await migrateMarketplace(tx)
     await migrateStandaloneCompute(tx)
     await migrateSqlEditor(tx)
+    await migrateBilling(tx)
   })
 }

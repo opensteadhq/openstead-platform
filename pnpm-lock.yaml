@@ -587,6 +587,9 @@ importers:
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
+      stripe:
+        specifier: 23.4.0
+        version: 23.4.0(@types/node@26.6.6)
       ws:
         specifier: 8.23.1
         version: 8.23.1
@@ -13600,6 +13603,15 @@ packages:
   stripe@17.7.0:
     resolution: {integrity: sha512-aT2BU9KkizY9SATf14WhhYVv2uOapBWX0OFWF4xvcj1mPaNotlSc2CsxpS4DS46ZueSppmCF5BX1sNYBtwBvfw==}
     engines: {node: '>=12.*'}
+
+  stripe@23.4.0:
+    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   strnum@2.2.3:
     resolution: {integrity: sha512-oKx6RUCuHfT3oyVjtnrmn19H1SiCqgJSg+54XqURKp5aCMbrXrhLjRN9TjuwMjiYstZ0MzDrHqkGZ5dFTKd+zg==}
@@ -27542,6 +27554,10 @@ snapshots:
     dependencies:
       '@types/node': 26.6.6
       qs: 6.16.1
+
+  stripe@23.4.0(@types/node@26.6.6):
+    optionalDependencies:
+      '@types/node': 26.6.6
 
   strnum@2.2.3: {}
 

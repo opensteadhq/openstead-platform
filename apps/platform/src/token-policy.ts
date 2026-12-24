@@ -11,6 +11,53 @@ export type TokenGrant = {
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
   ...[
+    'customer',
+    'tax-ids',
+    'payments',
+    'billing/plans',
+    'billing/credits/balance',
+    'billing/credits/ledger',
+    'billing/invoices',
+    'billing/invoices/upcoming',
+    'billing/invoices/{invoice_id}',
+    'billing/invoices/{invoice_id}/receipt',
+  ].map((path) => ({
+    method: 'GET' as const,
+    path: `/platform/organizations/{slug}/${path}`,
+    permission: 'billing_read',
+  })),
+  {
+    method: 'POST',
+    path: '/platform/organizations/{slug}/billing/credits/orders/{id}/refund',
+    permission: 'billing_write',
+  },
+  {
+    method: 'HEAD',
+    path: '/platform/organizations/{slug}/billing/invoices',
+    permission: 'billing_read',
+  },
+  ...(['PUT', 'POST', 'DELETE'] as const).flatMap((method) =>
+    [
+      'customer',
+      'payments',
+      'payments/default',
+      'payments/setup-intent',
+      'billing/subscription',
+      'billing/subscription/preview',
+      'billing/subscription/confirm',
+      'billing/checkout',
+      'billing/portal',
+      'billing/credits/top-up',
+      'billing/credits/preview',
+      'billing/credits/redeem',
+      'billing/invoices/{invoice_id}/payment-link',
+    ].map((path) => ({
+      method,
+      path: `/platform/organizations/{slug}/${path}`,
+      permission: 'billing_write',
+    }))
+  ),
+  ...[
     '/platform/organizations/{slug}/usage',
     '/platform/organizations/{slug}/usage/daily',
     '/platform/organizations/{slug}/billing/subscription',
@@ -443,6 +490,7 @@ export const tokenEndpoints = [
 export const roleScopes = {
   owner: [
     'billing_read',
+    'billing_write',
     'realtime_config_read',
     'edge_functions_read',
     'storage_read',

@@ -1,0 +1,30 @@
+import type postgres from 'postgres'
+export async function migrateBilling(tx: postgres.TransactionSql) {
+  await tx`create table if not exists openstead.billing_accounts(
+    organization_id bigint primary key references openstead.organizations(id) on delete cascade,
+    stripe_customer_id text unique, subscription_id text unique,
+    plan text not null default 'free', subscription_status text,
+    billing_name text not null default '', address jsonb, tax_id jsonb,
+    additional_emails text[] not null default '{}',
+    indirect_tax_registration_declaration text, spend_cap boolean not null default true,
+    updated_at timestamptz not null default now())`
+  await tx`create table if not exists openstead.billing_account_attempts(id bigint generated always as identity primary key,user_id uuid not null references auth.users(id) on delete cascade,created_at timestamptz not null default now())`
+  await tx`create index if not exists billing_account_attempts_recent on openstead.billing_account_attempts(user_id,created_at)`
+  await tx`create table if not exists openstead.billing_attempts(id bigint generated always as identity primary key,organization_id bigint not null references openstead.organizations(id) on delete cascade,action text not null,created_at timestamptz not null default now())`
+  await tx`create index if not exists billing_attempts_recent on openstead.billing_attempts(organization_id,action,created_at)`
+  await tx`create table if not exists openstead.billing_events(
+    id text primary key, type text not null, processed_at timestamptz not null default now())`
+  await tx`create table if not exists openstead.billing_credit_orders(
+    id uuid primary key, organization_id bigint not null references openstead.organizations(id),
+    amount_cents integer not null check(amount_cents>0), total_cents integer not null,
+    payment_intent_id text unique, balance_transaction_id text unique,
+    refunded_cents integer not null default 0, status text not null default 'pending',
+    tax_calculation_id text, created_at timestamptz not null default now())`
+  await tx`alter table openstead.billing_credit_orders add column if not exists tax_transaction_id text`
+  await tx`alter table openstead.billing_credit_orders add column if not exists refund_id text`
+  await tx`alter table openstead.billing_credit_orders add column if not exists credits_refunded_cents integer not null default 0`
+  await tx`create table if not exists openstead.billing_credit_codes(
+    code_hash text primary key, amount_cents integer not null check(amount_cents>0),
+    expires_at timestamptz not null, organization_id bigint references openstead.organizations(id),
+    redeemed_by bigint references openstead.organizations(id), balance_transaction_id text)`
+}

@@ -1,3 +1,4 @@
+import { billingAddressAutocomplete } from '@/lib/billing/address-options'
 /**
  * Set up as a separate component, as we need any component using stripe/elements to be wrapped in Elements.
  *
@@ -329,10 +330,7 @@ export const NewPaymentMethodElement = forwardRef(
     const addressOptions: StripeAddressElementOptions = useMemo(
       () => ({
         mode: 'billing',
-        autocomplete: {
-          apiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY!,
-          mode: 'google_maps_api',
-        },
+        autocomplete: billingAddressAutocomplete(),
         display: { name: purchasingAsBusiness ? 'organization' : 'full' },
         // Use live form state (stripeAddress) so the address survives remounts triggered
         // by the purchasingAsBusiness toggle (which changes the key prop). Without this,

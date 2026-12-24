@@ -21,7 +21,7 @@ export interface PlanColumnProps {
  */
 const PLAN_BENEFIT_HEADLINES: Partial<Record<PricingInformation['id'], string>> = {
   tier_pro: 'More compute, daily backups, no pausing, and email support whenever you need it.',
-  tier_team: 'Compliance, access controls, and priority support for teams shipping to production.',
+  tier_team: 'Roles, permissions, and organization controls for teams shipping to production.',
 }
 
 export const PlanColumn = ({

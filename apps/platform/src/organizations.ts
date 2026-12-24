@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { changeOrganizationSubscription } from './billing-subscriptions.ts'
+import { billingAccount, addressSchema, taxSchema } from './billing-stripe.ts'
+import { saveBillingProfile } from './billing-api.ts'
 import { organizationProjectList } from './projects.ts'
 import { HTTPException } from 'hono/http-exception'
 import type { platformComponents } from 'api-types'
@@ -15,6 +19,11 @@ export const orgResponse = (o: {
   name: string
   billing_email: string
   role: string
+  billing_plan?: 'free' | 'pro' | 'team' | 'enterprise' | 'platform'
+  stripe_customer_id?: string | null
+  subscription_id?: string | null
+  spend_cap?: boolean
+  opt_in_tags?: string[]
   mfa_enforced?: boolean
 }) =>
   ({
@@ -25,21 +34,31 @@ export const orgResponse = (o: {
     is_owner: o.role === 'owner',
     billing_partner: null,
     integration_source: null,
-    stripe_customer_id: null,
-    subscription_id: null,
-    opt_in_tags: [],
+    stripe_customer_id: o.stripe_customer_id ?? null,
+    subscription_id: o.subscription_id ?? null,
+    opt_in_tags: o.opt_in_tags ?? [],
     restriction_data: {},
     restriction_status: null,
-    usage_billing_enabled: false,
+    usage_billing_enabled:
+      o.billing_plan !== undefined && o.billing_plan !== 'free' && o.spend_cap === false,
     organization_requires_mfa: o.mfa_enforced ?? false,
     requires_indirect_tax_declaration: false,
     organization_missing_address: true,
     organization_missing_tax_id: true,
-    plan: { id: 'free', name: 'Free' },
+    plan: {
+      id: o.billing_plan ?? 'free',
+      name: {
+        free: 'Free',
+        pro: 'Pro',
+        team: 'Team',
+        enterprise: 'Enterprise',
+        platform: 'Platform',
+      }[o.billing_plan ?? 'free'],
+    },
   }) satisfies platformComponents['schemas']['OrganizationResponse_Output']
 organizations.get('/', async (c) => {
   const rows =
-    await sql`select o.*,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
+    await sql`select o.*,m.role,b.plan as billing_plan,b.stripe_customer_id,b.subscription_id,b.spend_cap from openstead.organizations o join openstead.memberships m on m.organization_id=o.id left join openstead.billing_accounts b on b.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
   const grant = c.get('tokenGrant')
   const visible = grant?.organizationIds
     ? rows.filter((o) => grant.organizationIds!.includes(String(o.id)))
@@ -53,6 +72,11 @@ organizations.get('/', async (c) => {
         billing_email: o.billing_email,
         role: o.role,
         mfa_enforced: o.mfa_enforced,
+        opt_in_tags: o.opt_in_tags,
+        billing_plan: o.billing_plan,
+        stripe_customer_id: o.stripe_customer_id,
+        subscription_id: o.subscription_id,
+        spend_cap: o.spend_cap,
       })
     )
   )
@@ -61,11 +85,19 @@ organizations.post('/', async (c) => {
   const body = z
     .object({
       name: z.string().trim().min(1).max(80),
-      tier: z.literal('tier_free'),
+      tier: z.enum(['tier_free', 'tier_pro', 'tier_team', 'tier_payg']),
+      payment_method: z.string().regex(/^pm_/).optional(),
+      billing_name: z.string().trim().min(1).max(200).optional(),
+      address: addressSchema.optional(),
+      tax_id: taxSchema.optional(),
       kind: z.string().optional(),
       size: z.string().optional(),
     })
     .parse(await c.req.json())
+  if (body.tier !== 'tier_free' && (!body.payment_method || !body.address))
+    throw new HTTPException(400, {
+      message: 'Add a payment method and billing address to create a paid organization.',
+    })
   const user = c.get('account')
   const prefix =
     body.name
@@ -81,6 +113,25 @@ organizations.post('/', async (c) => {
     await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${user.id},${org.id},'organization.created')`
     return org
   })
+  if (body.tier !== 'tier_free') {
+    await billingAccount(Number(created.id))
+    await saveBillingProfile(
+      Number(created.id),
+      { address: body.address, billing_name: body.billing_name, tax_id: body.tax_id },
+      user.id
+    )
+    const result = await changeOrganizationSubscription(
+      Number(created.id),
+      { tier: body.tier, payment_method: body.payment_method },
+      user.id,
+      z
+        .string()
+        .uuid()
+        .parse(c.req.header('Idempotency-Key') ?? randomUUID())
+    )
+    if (result.pending_payment_intent_secret) return c.json(result, 202)
+    return c.json(orgResponse(await membership(user.id, slug)), 201)
+  }
   return c.json(
     orgResponse({
       id: Number(created.id),
@@ -115,6 +166,13 @@ organizations.patch('/:slug', async (c) => {
     .object({
       name: z.string().trim().min(1).max(80).optional(),
       billing_email: z.string().email().max(254).optional(),
+      opt_in_tags: z
+        .array(
+          z.enum(['AI_SQL_GENERATOR_OPT_IN', 'AI_LOG_GENERATOR_OPT_IN', 'AI_DATA_GENERATOR_OPT_IN'])
+        )
+        .max(3)
+        .transform((v) => [...new Set(v)])
+        .optional(),
     })
     .strict()
     .parse(await c.req.json())
@@ -142,6 +200,13 @@ organizations.delete('/:slug', async (c) => {
     if (!owner)
       throw new HTTPException(403, {
         message: 'Only an owner can delete this organization.',
+      })
+    const [billing] =
+      await tx`select subscription_id,stripe_customer_id from openstead.billing_accounts where organization_id=${org.id}`
+    if (billing?.subscription_id)
+      throw new HTTPException(409, {
+        message:
+          'Cancel the subscription and wait until the billing period ends before deleting this organization.',
       })
     const [project] =
       await tx`select 1 from openstead.projects where organization_id=${org.id} and status<>'REMOVED' limit 1`

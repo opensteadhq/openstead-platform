@@ -45,6 +45,7 @@ import { useCreditTopUpPreview } from '@/data/organizations/organization-credit-
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
 import { subscriptionKeys } from '@/data/subscriptions/keys'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
+import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 import { formatCurrency } from '@/lib/helpers'
 
@@ -153,6 +154,7 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
   }
 
   const initHcaptcha = async () => {
+    if (LOCAL_BILLING_VERIFICATION) return 'openstead-local'
     if (topUpModalVisible && captchaRef) {
       let token = captchaToken
 
@@ -178,6 +180,8 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
   const [paymentIntentSecret, setPaymentIntentSecret] = useState('')
   const [paymentIntentConfirmation, setPaymentIntentConfirmation] = useState<PaymentIntentResult>()
 
+  const purchaseAttempt = useRef<{ amount: number; key: string } | null>(null)
+
   const onSubmit: SubmitHandler<CreditTopUpForm> = async ({ amount }) => {
     setPaymentIntentConfirmation(undefined)
 
@@ -191,10 +195,13 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
       return
     }
 
+    if (purchaseAttempt.current?.amount !== amount)
+      purchaseAttempt.current = { amount, key: crypto.randomUUID() }
     await topUpCredits(
       {
         slug,
         amount,
+        idempotencyKey: purchaseAttempt.current.key,
         payment_method_id: paymentMethodResult.paymentMethod.id,
         hcaptchaToken: token,
         address: paymentMethodResult.address,
@@ -244,6 +251,7 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
   }
 
   const onSuccessfulPayment = async () => {
+    purchaseAttempt.current = null
     onTopUpDialogVisibilityChange(false)
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: subscriptionKeys.orgSubscription(slug) }),
@@ -298,10 +306,10 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
           <DialogTitle>Top Up Credits</DialogTitle>
           <DialogDescription className="space-y-2">
             <p className="prose text-sm">
-              On successful payment, an invoice will be issued and you'll be granted credits equal
-              to the pre-tax amount. Credits will be applied to future invoices only. They cannot be
-              used to pay or adjust outstanding invoices. Credits are non-refundable and do not
-              expire.
+              On successful payment, a payment receipt will be issued and you'll be granted credits
+              equal to the pre-tax amount. Credits will be applied to future invoices only. They
+              cannot be used to pay or adjust outstanding invoices. Credits are non-refundable and
+              do not expire.
             </p>
             <p className="prose text-sm">
               For larger discounted credit packages, please reach out to us via{' '}

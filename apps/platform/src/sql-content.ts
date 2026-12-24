@@ -1,3 +1,4 @@
+import { notebookInput, prepareNotebook } from './explorer-notebook.ts'
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -15,9 +16,9 @@ export const sqlContent = new Hono<Env>()
 sqlContent.use('*', authenticate)
 async function access(c: Context<Env>) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
-  if (c.req.query('type') && !['sql', 'report'].includes(c.req.query('type')!))
+  if (c.req.query('type') && !['sql', 'report', 'notebook'].includes(c.req.query('type')!))
     throw new HTTPException(503, {
-      message: 'Only saved database SQL queries are available in this content store.',
+      message: 'This content type is not supported.',
     })
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
@@ -190,9 +191,10 @@ sqlContent.put('/:ref/content', async (c) => {
       id: uuid.default(randomUUID),
       name: title,
       description: z.string().max(2000).default(''),
-      type: z.enum(['sql', 'report']),
+      type: z.enum(['sql', 'report', 'notebook']),
       visibility: z.enum(['user', 'project']),
       content: z.union([
+        notebookInput,
         z.object({
           sql: z.string().max(980000),
           content_id: z.string(),
@@ -224,11 +226,21 @@ sqlContent.put('/:ref/content', async (c) => {
   const result = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${b.id},0))`
     const [existing] =
-      await tx`select owner_id,project_ref from openstead.sql_content where id=${b.id}`
+      await tx`select owner_id,project_ref,content from openstead.sql_content where id=${b.id}`
     if (existing && (existing.owner_id != owner || existing.project_ref !== p.ref))
       throw new HTTPException(404, { message: 'Query not found.' })
+    let content = b.content
+    if (b.type === 'notebook') {
+      try {
+        content = prepareNotebook(b.content, existing?.content)
+      } catch {
+        throw new HTTPException(400, {
+          message: 'Notebook cell identities or content are invalid.',
+        })
+      }
+    }
     const [row] =
-      await tx`insert into openstead.sql_content(id,project_ref,owner_id,name,description,visibility,content,folder_id,favorite,last_updated_by,type) values(${b.id},${p.ref},${owner},${b.name},${b.description},${b.visibility},${tx.json(b.content)},${b.folder_id ?? null},${b.favorite ?? false},${owner},${b.type}) on conflict(id) do update set type=excluded.type,name=excluded.name,description=excluded.description,visibility=excluded.visibility,content=excluded.content,folder_id=excluded.folder_id,favorite=coalesce(${b.favorite ?? null},openstead.sql_content.favorite),updated_at=now(),last_updated_by=${owner} returning *`
+      await tx`insert into openstead.sql_content(id,project_ref,owner_id,name,description,visibility,content,folder_id,favorite,last_updated_by,type) values(${b.id},${p.ref},${owner},${b.name},${b.description},${b.visibility},${tx.json(content)},${b.folder_id ?? null},${b.favorite ?? false},${owner},${b.type}) on conflict(id) do update set type=excluded.type,name=excluded.name,description=excluded.description,visibility=excluded.visibility,content=excluded.content,folder_id=excluded.folder_id,favorite=coalesce(${b.favorite ?? null},openstead.sql_content.favorite),updated_at=now(),last_updated_by=${owner} returning *`
     return row
   })
   return c.json(wire({ ...result, type: b.type, project_id: p.id }))

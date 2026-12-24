@@ -44,6 +44,7 @@ import { useOrganizationTaxIdQuery } from '@/data/organizations/organization-tax
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
 import { SetupIntentResponse } from '@/data/stripe/setup-intent-mutation'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
+import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 
 const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
@@ -203,6 +204,10 @@ const PaymentMethodSelection = forwardRef(function PaymentMethodSelection(
     }
 
     const loadPaymentForm = async () => {
+      if (isAddingNewPaymentMethod && LOCAL_BILLING_VERIFICATION) {
+        await loadSetupIntent('openstead-local')
+        return
+      }
       if (isAddingNewPaymentMethod && captchaRef) {
         let token = captchaToken
 

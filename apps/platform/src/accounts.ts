@@ -112,7 +112,6 @@ async function getProfile(user: { id: string; email: string }) {
     disabled_features: [
       'project_creation:show_high_availability',
       'project_settings:custom_domains',
-      'billing:all',
       'profile:show_analytics_and_marketing',
       'profile:show_connections',
       'organization:show_sso_settings',

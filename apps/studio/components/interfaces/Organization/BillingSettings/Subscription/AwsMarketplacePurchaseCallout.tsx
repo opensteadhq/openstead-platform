@@ -8,6 +8,7 @@ import { MANAGED_BY } from '@/lib/constants/infrastructure'
 const AWS_MARKETPLACE_URL = 'https://supabase.com/aws-marketplace'
 
 export function AwsMarketplacePurchaseCallout() {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return null
   return (
     <Admonition
       type="default"

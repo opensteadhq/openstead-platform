@@ -83,7 +83,7 @@ describe('Subscription', () => {
     expect(screen.getByText('More information')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Compare plans/ })).toHaveAttribute(
       'href',
-      'https://supabase.com/pricing#compare-plans'
+      'https://openstead.tech/pricing#compare-plans'
     )
     expect(screen.getByRole('link', { name: /AWS Marketplace/ })).toHaveAttribute(
       'href',

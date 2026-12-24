@@ -27,7 +27,7 @@ import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useChe
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import { MANAGED_BY } from '@/lib/constants/infrastructure'
 
-const COMPARE_PLANS_URL = 'https://supabase.com/pricing#compare-plans'
+const COMPARE_PLANS_URL = 'https://openstead.tech/pricing#compare-plans'
 const AWS_MARKETPLACE_URL = 'https://supabase.com/aws-marketplace'
 
 const Subscription = () => {
@@ -58,6 +58,7 @@ const Subscription = () => {
   // `billing_via_partner !== true` is true when the field is still undefined.
   // Also require billing-read: disabled queries can keep a cached isSuccess.
   const canPurchaseThroughAws =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
     canReadSubscriptions &&
     isSuccess &&
     canChangeTier &&

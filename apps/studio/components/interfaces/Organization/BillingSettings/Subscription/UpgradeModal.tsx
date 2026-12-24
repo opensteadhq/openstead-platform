@@ -76,8 +76,8 @@ const UpgradeSurveyModal = ({
         <DialogHeader>
           <DialogTitle>We're excited for your upgrade</DialogTitle>
           <DialogDescription>
-            What reasons motivated your decision to upgrade? Your feedback helps us improve Supabase
-            as much as we can.
+            What reasons motivated your decision to upgrade? Your feedback helps us improve
+            Openstead as much as we can.
           </DialogDescription>
         </DialogHeader>
         <DialogSectionSeparator />

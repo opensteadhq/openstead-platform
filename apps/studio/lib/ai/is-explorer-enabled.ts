@@ -13,6 +13,7 @@ import { getServerFlags, type TrustedUserEmail } from '@/lib/server/configcat'
 // (a decoded, signature-checked JWT claim), not a raw request param.
 export async function isExplorerEnabled(userEmail?: TrustedUserEmail): Promise<boolean> {
   if (!IS_PLATFORM) return false
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return true
 
   const flags = await getServerFlags(userEmail)
   return flags.some((flag) => flag.settingKey === 'explorer' && flag.settingValue === true)

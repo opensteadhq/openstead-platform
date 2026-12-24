@@ -35,6 +35,7 @@ export async function updateOrgSubscription({
   if (paymentMethod !== undefined) payload.payment_method = paymentMethod
 
   const { error, data } = await put(`/platform/organizations/{slug}/billing/subscription`, {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: {
       payment_method: payload.payment_method,
       tier: payload.tier,

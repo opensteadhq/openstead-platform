@@ -11,6 +11,7 @@ import { TaxIdFormValues, TaxIdSchema } from './BillingCustomerDataForm'
 import { TAX_IDS } from './TaxID.constants'
 import { getEffectiveTaxCountry, resolveStoredTaxId, sanitizeTaxIdValue } from './TaxID.utils'
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
+import { billingAddressAutocomplete } from '@/lib/billing/address-options'
 
 type StripeAddressValue = StripeAddressElementChangeEvent['value']
 type StripeAddressValidationState = 'unknown' | 'complete' | 'incomplete'
@@ -70,10 +71,7 @@ export function useBillingCustomerDataForm({
     () => ({
       mode: 'billing',
       fields: { phone: 'never' },
-      autocomplete: {
-        apiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY!,
-        mode: 'google_maps_api' as const,
-      },
+      autocomplete: billingAddressAutocomplete(),
       display: { name: 'full' as const },
       defaultValues: initialStripeAddressValue,
     }),

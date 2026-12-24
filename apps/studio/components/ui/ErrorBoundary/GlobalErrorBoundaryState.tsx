@@ -43,8 +43,8 @@ export const GlobalErrorBoundaryState = ({ error, resetErrorBoundary }: Fallback
       <header className="h-12 absolute top-0 w-full border-b px-4 flex items-center">
         <Link to="/" className="items-center justify-center">
           <img
-            alt="Supabase"
-            src={`${BASE_PATH}/img/supabase-logo.svg`}
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/openstead-header-v1.svg`}
             className={largeLogo ? 'h-[20px]' : 'h-[18px]'}
           />
         </Link>

@@ -1,0 +1,248 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { HTTPException } from 'hono/http-exception'
+import { billingApi, billingAccess, saveBillingProfile } from './billing-api.ts'
+import {
+  addressSchema,
+  taxSchema,
+  billingAccount,
+  ensureCustomer,
+  ownedMethod,
+  planPrices,
+  stripeClient,
+  syncSubscription,
+} from './billing-stripe.ts'
+import { sql } from './database.ts'
+import { config } from './config.ts'
+const change = z.object({
+  tier: z.enum(['tier_free', 'tier_pro', 'tier_team', 'tier_payg']),
+  payment_method: z.string().regex(/^pm_/).optional(),
+  address: addressSchema.optional(),
+  tax_id: taxSchema.optional(),
+  billing_name: z.string().trim().min(1).max(200).optional(),
+})
+const normalized = (tier: string) =>
+  tier === 'tier_free' ? 'free' : tier === 'tier_team' ? 'team' : 'pro'
+billingApi.post('/platform/organizations/:slug/billing/subscription/preview', async (c) => {
+  const org = await billingAccess(c),
+    b = change.parse(await c.req.json()),
+    a = await billingAccount(Number(org.id)),
+    prices = await planPrices(),
+    tier = normalized(b.tier)
+  const next = prices.find((p) => p.tier === tier),
+    old = prices.find((p) => p.tier === a.plan),
+    up = (next?.amount ?? 0) > (old?.amount ?? 0)
+  const sub = a.stripe_customer_id ? await syncSubscription(a.stripe_customer_id) : undefined
+  const currentItem = sub?.items.data[0]
+  let invoice
+  if (next && up)
+    invoice = await stripeClient().invoices.createPreview({
+      automatic_tax: { enabled: true },
+      ...(a.stripe_customer_id
+        ? { customer: a.stripe_customer_id }
+        : { customer_details: { address: b.address ?? a.address } }),
+      ...(sub && currentItem
+        ? {
+            subscription: sub.id,
+            subscription_details: {
+              items: [{ id: currentItem.id, price: next.id }],
+              proration_behavior: 'always_invoice',
+            },
+          }
+        : { subscription_details: { items: [{ price: next.id }] } }),
+    })
+  const [count] =
+    await sql`select count(*)::int as n from openstead.projects where organization_id=${org.id} and status<>'REMOVED'`
+  return c.json({
+    slug: org.slug,
+    billed_via_partner: false,
+    plan_change_type: tier === a.plan ? 'none' : up ? 'upgrade' : 'downgrade',
+    number_of_projects: count.n,
+    breakdown: invoice
+      ? invoice.lines.data.map((l) => ({
+          description: l.description ?? 'Subscription',
+          total_price: l.amount / 100,
+          quantity: l.quantity ?? 1,
+        }))
+      : [],
+    projects: [],
+    pending_subscription_flow: true,
+    monthly_invoice_tax_status: invoice?.total_taxes?.length ? 'calculated' : 'not_applicable',
+    upfront_charge: invoice
+      ? {
+          total: invoice.amount_due / 100,
+          taxable_amount: invoice.subtotal / 100,
+          customer_balance: invoice.starting_balance / 100,
+          prorated_credit:
+            invoice.lines.data.filter((l) => l.amount < 0).reduce((n, l) => n - l.amount, 0) / 100,
+          tax: null,
+          tax_status: invoice.total_taxes?.length ? 'calculated' : 'not_applicable',
+        }
+      : null,
+  })
+})
+export async function changeOrganizationSubscription(
+  orgId: number,
+  b: z.infer<typeof change>,
+  userId: string,
+  key: string
+) {
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(${orgId},7322)`
+    return performOrganizationSubscriptionChange(orgId, b, userId, key)
+  })
+}
+async function performOrganizationSubscriptionChange(
+  orgId: number,
+  b: z.infer<typeof change>,
+  userId: string,
+  key: string
+) {
+  const org = { id: orgId },
+    customer = await ensureCustomer(orgId),
+    client = stripeClient(),
+    prices = await planPrices(),
+    tier = normalized(b.tier),
+    next = prices.find((p) => p.tier === tier)
+  const sub = await syncSubscription(customer),
+    a = await billingAccount(Number(org.id)),
+    item = sub?.items.data[0]
+  if (sub && tier === a.plan) {
+    await sql`update openstead.billing_accounts set spend_cap=${b.tier !== 'tier_payg'} where organization_id=${org.id}`
+    return { pending_payment_intent_secret: null }
+  }
+  if (b.address || b.billing_name || b.tax_id)
+    await saveBillingProfile(
+      Number(org.id),
+      { address: b.address, billing_name: b.billing_name, tax_id: b.tax_id },
+      userId
+    )
+  if (b.payment_method) {
+    await ownedMethod(b.payment_method, customer, true)
+    await client.paymentMethods.attach(b.payment_method, { customer })
+    await client.customers.update(customer, {
+      invoice_settings: { default_payment_method: b.payment_method },
+    })
+  }
+  if (tier === 'free') {
+    if (sub)
+      await client.subscriptions.update(
+        sub.id,
+        { cancel_at_period_end: true },
+        { idempotencyKey: `${org.id}-${key}` }
+      )
+    return { pending_payment_intent_secret: null }
+  }
+  if (!next) throw new HTTPException(400, { message: 'Choose a configured billing plan.' })
+  let result
+  if (sub && item) {
+    const current = prices.find((p) => p.tier === a.plan)
+    if (next.amount < (current?.amount ?? 0)) {
+      if (sub.schedule)
+        throw new HTTPException(409, {
+          message: 'A plan change is already scheduled. Review it in the billing portal.',
+        })
+      const schedule = await client.subscriptionSchedules.create(
+        { from_subscription: sub.id },
+        { idempotencyKey: `schedule-${org.id}-${key}` }
+      )
+      await client.subscriptionSchedules.update(
+        schedule.id,
+        {
+          end_behavior: 'release',
+          phases: [
+            {
+              items: sub.items.data.map((i) => ({ price: i.price.id, quantity: i.quantity ?? 1 })),
+              start_date: schedule.current_phase!.start_date,
+              end_date: item.current_period_end,
+            },
+            {
+              items: [{ price: next.id, quantity: 1 }],
+              duration: { interval: 'month', interval_count: 1 },
+            },
+          ],
+        },
+        { idempotencyKey: `phases-${org.id}-${key}` }
+      )
+      return { pending_payment_intent_secret: null }
+    }
+    if (sub.schedule)
+      throw new HTTPException(409, {
+        message: 'Review the scheduled plan change in the billing portal before upgrading.',
+      })
+    result = await client.subscriptions.update(
+      sub.id,
+      {
+        items: [{ id: item.id, price: next.id }],
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        cancel_at_period_end: false,
+        expand: ['latest_invoice.confirmation_secret'],
+      },
+      { idempotencyKey: `${org.id}-${key}` }
+    )
+  } else {
+    result = await client.subscriptions.create(
+      {
+        customer,
+        automatic_tax: { enabled: true },
+        items: [{ price: next.id }],
+        payment_behavior: 'default_incomplete',
+        payment_settings: { save_default_payment_method: 'on_subscription' },
+        metadata: { openstead_organization_id: String(org.id), openstead_plan: tier },
+        expand: ['latest_invoice.confirmation_secret'],
+      },
+      { idempotencyKey: `${org.id}-${key}` }
+    )
+  }
+  await syncSubscription(customer)
+  const invoice = typeof result.latest_invoice === 'object' ? result.latest_invoice : null
+  return { pending_payment_intent_secret: invoice?.confirmation_secret?.client_secret ?? null }
+}
+billingApi.put('/platform/organizations/:slug/billing/subscription', async (c) => {
+  const org = await billingAccess(c, true),
+    b = change.parse(await c.req.json()),
+    key = z
+      .string()
+      .uuid()
+      .parse(c.req.header('Idempotency-Key') ?? randomUUID())
+  return c.json(await changeOrganizationSubscription(Number(org.id), b, c.get('account').id, key))
+})
+billingApi.post('/platform/organizations/:slug/billing/subscription/confirm', async (c) => {
+  const org = await billingAccess(c, true),
+    b = z.object({ payment_intent_id: z.string().regex(/^pi_/) }).parse(await c.req.json()),
+    a = await billingAccount(Number(org.id)),
+    intent = await stripeClient().paymentIntents.retrieve(b.payment_intent_id)
+  const customer = typeof intent.customer === 'string' ? intent.customer : intent.customer?.id
+  if (!a.stripe_customer_id || customer !== a.stripe_customer_id)
+    throw new HTTPException(404, { message: 'Payment not found for this organization.' })
+  await syncSubscription(a.stripe_customer_id)
+  if (intent.status !== 'succeeded')
+    return c.json({ message: 'Payment confirmation is still pending.' }, 202)
+  return c.json({ pending_payment_intent_secret: null })
+})
+billingApi.post('/platform/organizations/:slug/billing/checkout', async (c) => {
+  const org = await billingAccess(c, true),
+    b = z.object({ tier: z.enum(['pro', 'team']) }).parse(await c.req.json()),
+    customer = await ensureCustomer(Number(org.id)),
+    a = await billingAccount(Number(org.id))
+  if (a.subscription_id)
+    throw new HTTPException(409, {
+      message: 'Manage the existing subscription from billing settings.',
+    })
+  const price = (await planPrices()).find((p) => p.tier === b.tier)!
+  const session = await stripeClient().checkout.sessions.create(
+    {
+      customer,
+      automatic_tax: { enabled: true },
+      mode: 'subscription',
+      line_items: [{ price: price.id, quantity: 1 }],
+      client_reference_id: String(org.id),
+      subscription_data: { metadata: { openstead_organization_id: String(org.id) } },
+      success_url: `${config.SITE_URL}/org/${org.slug}/billing?checkout=success`,
+      cancel_url: `${config.SITE_URL}/org/${org.slug}/billing?checkout=canceled`,
+    },
+    { idempotencyKey: `checkout-${org.id}-${c.req.header('Idempotency-Key') ?? randomUUID()}` }
+  )
+  return c.json({ url: session.url })
+})

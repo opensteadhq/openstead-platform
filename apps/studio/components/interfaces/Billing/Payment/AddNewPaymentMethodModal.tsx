@@ -10,6 +10,7 @@ import AddPaymentMethodForm from './AddPaymentMethodForm'
 import { getStripeElementsAppearanceOptions } from './Payment.utils'
 import { useOrganizationPaymentMethodSetupIntent } from '@/data/organizations/organization-payment-method-setup-intent-mutation'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
+import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 
 interface AddNewPaymentMethodModalProps {
@@ -58,6 +59,10 @@ const AddNewPaymentMethodModal = ({
     }
 
     const loadPaymentForm = async () => {
+      if (visible && LOCAL_BILLING_VERIFICATION) {
+        await initSetupIntent('openstead-local')
+        return
+      }
       if (visible && captchaRef) {
         let token = captchaToken
 

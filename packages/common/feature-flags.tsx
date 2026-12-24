@@ -340,7 +340,7 @@ export function useFlag<T = boolean>(name: string) {
         : ''
     ) as T
   if (
-    (name === 'storageVersioningPrivateAlpha' || name === 'healthAdvisor') &&
+    (name === 'storageVersioningPrivateAlpha' || name === 'healthAdvisor' || name === 'explorer') &&
     process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   )
     return true as T

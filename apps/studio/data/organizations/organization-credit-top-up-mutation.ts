@@ -9,6 +9,7 @@ import type { UseCustomMutationOptions } from '@/types'
 export type OrganizationCreditTopUpVariables = {
   payment_method_id: string
   amount: number
+  idempotencyKey?: string
   slug?: string
   hcaptchaToken?: string | null
   address?: CustomerAddress | null
@@ -18,6 +19,7 @@ export type OrganizationCreditTopUpVariables = {
 
 export async function topUpCredits({
   payment_method_id,
+  idempotencyKey,
   amount,
   slug,
   hcaptchaToken,
@@ -43,6 +45,7 @@ export async function topUpCredits({
         slug,
       },
     },
+    headers: { 'Idempotency-Key': idempotencyKey ?? crypto.randomUUID() },
     body: {
       payment_method_id,
       amount,

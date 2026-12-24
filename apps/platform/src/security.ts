@@ -156,10 +156,16 @@ export async function membership(userId: string, slug: string, allowed?: readonl
       role: Role
       billing_email: string
       mfa_enforced: boolean
+      opt_in_tags: string[]
+      billing_plan?: 'free' | 'pro' | 'team' | 'enterprise' | 'platform'
+      stripe_customer_id?: string | null
+      subscription_id?: string | null
+      spend_cap?: boolean
     }[]
   >`
-    select o.id,o.slug,o.name,o.billing_email,o.mfa_enforced,m.role from openstead.organizations o
+    select o.id,o.slug,o.name,o.billing_email,o.mfa_enforced,o.opt_in_tags,m.role,b.plan as billing_plan,b.stripe_customer_id,b.subscription_id,b.spend_cap from openstead.organizations o
     join openstead.memberships m on m.organization_id=o.id
+    left join openstead.billing_accounts b on b.organization_id=o.id
     where o.slug=${slug} and m.user_id=${userId}`
   if (!row) throw new HTTPException(404, { message: 'Organization not found.' })
   if (allowed && !allowed.includes(row.role))

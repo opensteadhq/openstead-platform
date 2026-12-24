@@ -1,3 +1,10 @@
+import Stripe from 'stripe'
+import { billingWebhooks } from './billing-webhooks.ts'
+import { billingApi } from './billing-api.ts'
+import './billing-subscriptions.ts'
+import './billing-invoices.ts'
+import './billing-credits.ts'
+import './billing-new-organizations.ts'
 import { pipelineUsageApi } from './project-pipeline-usage-api.ts'
 import { productionPipelineReady } from './project-pipeline-metering.ts'
 import { projectPipelines } from './project-pipelines.ts'
@@ -95,6 +102,7 @@ const dashboardCors = cors({
     'Authorization',
     'Content-Type',
     'Version',
+    'Idempotency-Key',
     'X-Request-Id',
     'X-Client-Info',
     'x-openstead-query-id',
@@ -104,7 +112,8 @@ const dashboardCors = cors({
     'X-Supabase-Client-Platform',
     'X-Supabase-Client-Platform-Version',
   ],
-  allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowMethods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  exposeHeaders: ['X-Total-Count'],
   credentials: true,
 })
 const dataCors = cors({
@@ -254,6 +263,8 @@ app.route('/platform/organizations', members)
 app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', oauthApps)
 app.route('/platform/organizations', oauthSecrets)
+app.route('/', billingWebhooks)
+app.route('/', billingApi)
 app.route('/', pipelineUsageApi)
 app.route('/platform/organizations', organizations)
 app.route('/platform/projects', sqlContent)
@@ -392,6 +403,25 @@ app.onError((error, c) => {
       },
       400
     )
+  if (error instanceof Stripe.errors.StripeError) {
+    const status =
+      error.type === 'StripeCardError'
+        ? 402
+        : error.type === 'StripeInvalidRequestError'
+          ? 400
+          : 503
+    return c.json(
+      {
+        message:
+          error.type === 'StripeCardError'
+            ? 'Payment failed. Check your payment method or use another card.'
+            : error.type === 'StripeInvalidRequestError'
+              ? 'Check the billing details and try again.'
+              : 'Billing could not connect to the payment provider. Try again shortly.',
+      },
+      status
+    )
+  }
   if (error instanceof HTTPException) return c.json({ message: error.message }, error.status)
   console.error('Account operation failed', error instanceof Error ? error.name : 'UnknownError')
   return c.json(

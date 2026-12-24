@@ -670,3 +670,50 @@ This is the development database lifecycle, with the development provisioner's c
 Connections can opt into `new_branch_per_pr`. Signed same-repository PR events targeting the connected default branch enqueue durable jobs. Fork PRs are excluded. The worker creates an isolated preview, waits for readiness, checks the current immutable head commit, and applies ordered SQL files from the configured working directory's `supabase/migrations`. Existing migration checksums must match. SQL and migration entries commit together. Later PR updates reuse the preview and preserve its rows. Close events remove only previews owned by that integration and PR. New events supersede pending older work; duplicate deliveries do not duplicate jobs. Failed jobs retain bounded attempts and a credential-free error. Project capacity and administrator access checks still apply. MFA-enforced organizations currently require a separately designed unattended authorization flow; their jobs fail closed.
 
 Runtime acceptance used disposable projects and simulated GitHub provider responses to verify PR create, update/data preservation, migration history and close/runtime cleanup. Signed webhook acceptance verified queue insertion, duplicate deliveries and supersession. Event unit tests and disconnected-integration retry tests pass. This is not a claim of a live external GitHub PR test. A public, reachable signed-webhook endpoint and the GitHub App's PR subscription are required for external delivery. Production push deployment remains disabled. Migration rebase is available through the original branch push action and has separate runtime acceptance.
+
+### F072–F076 Explorer and direct billing
+
+Explorer notebooks use the original dashboard editor and the project content store. Markdown,
+database and log cells are validated; server cell IDs cannot be assigned from another notebook.
+Organization owners can save or revoke AI context consent through the existing controls. Assistant
+execution retains the original authenticated tool/approval pipeline and needs a separately configured
+AI provider credential. No provider credential is supplied by this implementation.
+
+Direct organization billing uses Stripe and the original subscription, payment, credits and address
+components. Configure these only in ignored environment files:
+
+- Platform: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM`,
+  `STRIPE_CREDIT_TAX_CODE`, `STRIPE_WEBHOOK_SECRET`, and production `HCAPTCHA_SECRET_KEY`.
+- Dashboard: `NEXT_PUBLIC_STRIPE_PUBLIC_KEY`, production `NEXT_PUBLIC_HCAPTCHA_SITE_KEY`.
+- Production webhook: `POST /platform/stripe/webhook`; subscribe to subscription created/updated/
+  deleted, invoice paid/payment_failed, payment_intent.succeeded and charge.refunded.
+
+Use price IDs for active monthly USD licensed prices in the same Stripe account as both keys.
+The production backend rejects test credentials. Never commit keys or customer payment details.
+The development captcha exception requires a development build and a loopback site URL; billing
+setup and credit attempts remain rate-limited. Production fails closed without captcha configuration.
+
+Subscription changes are serialized per organization. Upgrades use pending payment confirmation;
+downgrades take effect at the next billing period through a schedule, and cancellation preserves
+service until period end. Payment methods and invoices are checked against the organization's
+customer. Credit purchases require a UUID idempotency key, apply credit only after payment succeeds,
+record an immutable provider balance entry and reconcile duplicate webhooks. Credit refunds reverse
+credits and reconcile the associated tax transaction for full refunds. Partial refunds initiated outside
+the application need tax review. Purchase credit codes are stored as hashes and redeemed under a row lock.
+
+Acceptance commands (non-production fixtures only):
+
+```sh
+node --env-file=.env test/explorer-notebook.integration.mjs
+node --env-file=.env test/billing.integration.mjs
+```
+
+The billing integration test mocks Stripe writes and rejects unexpected external requests. It covers
+consent persistence, profile dry-run/save, country/tax validation, payment/invoice ownership, upgrade,
+spend-cap state, scheduled cancellation, credit retry/ledger/refund and signed duplicate webhooks.
+Live account/catalog/tax reads and the original browser payment forms have separate acceptance checks;
+a successful live charge, recurring invoice/dunning cycle and externally reachable webhook delivery
+are not established by these local tests. Plan spend-cap state is persisted; per-service quota enforcement
+and additional recipient invoice-email delivery require the production usage/mail workers.
+
+F071 warehouse, live GitHub webhooks, Vercel, Zoho SSO and Stripe partner onboarding remain deferred.

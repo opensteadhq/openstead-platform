@@ -6,6 +6,7 @@ import { NewOrgForm } from '@/components/interfaces/Organization/NewOrg/NewOrgFo
 import WizardLayout from '@/components/layouts/WizardLayout'
 import { SetupIntentResponse, useSetupIntent } from '@/data/stripe/setup-intent-mutation'
 import { useCustomContent } from '@/hooks/custom-content/useCustomContent'
+import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { buildStudioPageTitle } from '@/lib/page-title'
 
 export const Route = createFileRoute('/_app/new/')({
@@ -63,6 +64,10 @@ function Wizard() {
     if (selectedPlan == null || selectedPlan === 'FREE') return
     if (intent != null && !force) return
 
+    if (LOCAL_BILLING_VERIFICATION) {
+      await initSetupIntent('openstead-local')
+      return
+    }
     if (captchaRef) {
       let token = captchaToken
 

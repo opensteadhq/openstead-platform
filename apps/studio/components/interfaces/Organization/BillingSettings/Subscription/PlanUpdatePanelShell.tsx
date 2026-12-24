@@ -89,12 +89,12 @@ export function PlanUpdateFullScreenShell({
       {children}
       <div className="flex justify-center gap-2">
         <Button asChild variant="secondary" iconRight={<ArrowUpRightIcon />}>
-          <a href="https://supabase.com/pricing#compare-plans" target="_blank" rel="noreferrer">
+          <a href="https://openstead.tech/pricing#compare-plans" target="_blank" rel="noreferrer">
             Compare plans
           </a>
         </Button>
         <Button asChild iconRight={<ArrowUpRightIcon />}>
-          <a href="https://supabase.com/pricing#faq" target="_blank" rel="noreferrer">
+          <a href="https://openstead.tech/pricing#faq" target="_blank" rel="noreferrer">
             Pricing FAQ
           </a>
         </Button>
