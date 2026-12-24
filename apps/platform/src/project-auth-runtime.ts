@@ -255,7 +255,7 @@ export async function reconcileProjectAuth() {
   try {
     const projects = await sql<
       RuntimeProject[]
-    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and auth_port is not null and runtime_secrets is not null`
+    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null and db_port is not null`
     for (const project of projects) {
       const connection = await sql.reserve()
       const lock = 'project-auth:' + project.ref
@@ -278,7 +278,8 @@ export async function reconcileProjectAuth() {
             `openstead-project-${current.ref}-auth`,
           ])
         } catch {}
-        if (revision !== authRevision(desired)) await ensureProjectAuth(current, desired)
+        if (!current.auth_port || revision !== authRevision(desired))
+          await ensureProjectAuth(current, desired)
       } finally {
         if (locked) await connection`select pg_advisory_unlock(hashtext(${lock}))`
         connection.release()
