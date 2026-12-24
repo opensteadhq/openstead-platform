@@ -1,4 +1,4 @@
-import { projectServiceLogs } from './project-service-logs.ts'
+import { projectServiceLogs, captureGatewayLog } from './project-service-logs.ts'
 import { projectApiKeys, normalizeProjectKeys } from './project-api-keys.ts'
 import { standaloneCompute, standaloneComputeGateway } from './standalone-compute.ts'
 import { githubIntegration } from './github-integration.ts'
@@ -179,6 +179,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
 })
+app.use('/project/*', captureGatewayLog)
 app.use('/project/*', normalizeProjectKeys)
 app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)

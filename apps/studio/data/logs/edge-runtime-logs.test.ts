@@ -2,6 +2,7 @@ import { HttpResponse } from 'msw'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 
+import { isNativeEdgeLogSearch } from './edge-runtime-logs'
 import { getLegacyEdgeRuntimeLogs } from './legacy-edge-runtime-logs'
 import { getUnifiedLogsCount } from './unified-logs-count-query'
 import { getUnifiedLogs } from './unified-logs-infinite-query'
@@ -31,6 +32,22 @@ const search = () =>
 describe('Openstead function log transport', () => {
   beforeEach(() => vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', 'true'))
   afterEach(() => vi.unstubAllEnvs())
+  it('routes the original combined gateway/database selection and rejects unsupported sources', () => {
+    expect(
+      isNativeEdgeLogSearch({
+        ...search(),
+        scope: undefined,
+        filter: ['log_type:in:edge,postgres'],
+      })
+    ).toBe(true)
+    expect(
+      isNativeEdgeLogSearch({
+        ...search(),
+        scope: undefined,
+        filter: ['log_type:in:postgres,pipeline'],
+      })
+    ).toBe(false)
+  })
   it('routes native database logs through the service collector', async () => {
     addAPIMock({
       method: 'post',

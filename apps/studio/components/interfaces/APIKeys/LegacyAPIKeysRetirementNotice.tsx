@@ -17,8 +17,8 @@ export const LegacyAPIKeysRetirementNotice = () => {
     <Admonition
       type="default"
       layout="responsive"
-      title="Legacy API keys will be retired in early 2027"
-      description="Migrate to publishable and secret API keys to avoid disruption."
+      title="Migrate to publishable and secret API keys"
+      description="Your existing legacy keys remain valid until you disable them."
       actions={
         <>
           <Button asChild variant="default">

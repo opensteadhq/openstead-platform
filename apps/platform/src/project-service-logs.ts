@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, chmodSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createInterface } from 'node:readline'
-import { Hono } from 'hono'
+import { Hono, type Context, type Next } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
@@ -18,6 +18,7 @@ const sources = {
   storage: 'storage',
   realtime: 'realtime',
   pooler: 'supavisor',
+  auth: 'auth',
 } as const
 const stores = new Map<string, DatabaseSync>(),
   workers = new Map<
@@ -219,6 +220,38 @@ export async function purgeServiceLogs(ref: string) {
   for (const name of failures)
     if (name.startsWith(`openstead-project-${ref}-`)) failures.delete(name)
 }
+export async function captureGatewayLog(c: Context<Env>, next: Next) {
+  const match = /^\/project\/([a-f0-9]{20})\//.exec(c.req.path)
+  if (!match || c.req.method === 'OPTIONS') return next()
+  const started = Date.now()
+  await next()
+  try {
+    const [project] =
+      await sql`select 1 from openstead.projects where ref=${match[1]} and status<>'REMOVED'`
+    if (!project) return
+    const status = c.res.status
+    const metadata = {
+      method: c.req.method,
+      pathname: c.req.path.slice(0, 2048),
+      status,
+      duration_ms: Date.now() - started,
+    }
+    const db = store(match[1])
+    db.prepare('insert into logs values(?,?,?,?,?,?)').run(
+      randomUUID(),
+      Date.now() * 1000,
+      'edge',
+      status >= 500 ? 'error' : status >= 400 ? 'warning' : 'success',
+      `${c.req.method} ${status}`,
+      JSON.stringify(metadata)
+    )
+    db.prepare('delete from logs where timestamp<?').run((Date.now() - 7 * 86400000) * 1000)
+    failures.delete(`openstead-project-${match[1]}-gateway`)
+  } catch {
+    failures.add(`openstead-project-${match[1]}-gateway`)
+    console.error('Gateway log persistence failed. Check the log storage volume.')
+  }
+}
 const querySchema = z
   .object({
     start: z.string().datetime(),
@@ -267,23 +300,30 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
       (!requested || requested.includes(type)) &&
       failures.has(`openstead-project-${p.ref}-${suffix}`)
   )
-  if (unavailable)
+  if (
+    unavailable ||
+    ((!requested || requested.includes('edge')) &&
+      failures.has(`openstead-project-${p.ref}-gateway`))
+  )
     throw new HTTPException(503, {
       message: 'Service log collection is unavailable and will retry.',
     })
-  const rows = raw.map((r) => ({
-    id: String(r.id),
-    timestamp: Number(r.timestamp),
-    log_type: String(r.log_type),
-    level: String(r.level),
-    event_message: String(r.event_message),
-    metadata: JSON.parse(String(r.metadata)),
-    method: null,
-    pathname: null,
-    status: null,
-    log_count: null,
-    logs: null,
-  }))
+  const rows = raw.map((r) => {
+    const metadata = JSON.parse(String(r.metadata))
+    return {
+      id: String(r.id),
+      timestamp: Number(r.timestamp),
+      log_type: String(r.log_type),
+      level: String(r.level),
+      event_message: String(r.event_message),
+      metadata,
+      method: metadata.method ?? null,
+      pathname: metadata.pathname ?? null,
+      status: metadata.status ?? null,
+      log_count: null,
+      logs: null,
+    }
+  })
   const filtered = rows.filter((row) =>
     q.filters.every((f) => {
       const v = String(row[f.column] ?? '')

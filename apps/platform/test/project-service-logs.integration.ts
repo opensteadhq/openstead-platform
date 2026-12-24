@@ -49,6 +49,29 @@ assert.ok(
   ),
   'native error persisted and queried'
 )
+await fetch(`http://localhost:8083/project/${f.ref}/rest/v1/?api_key=never-record-this`, {
+  headers: { apikey: 'invalid' },
+})
+const gateway = await fetch(path, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    ...query,
+    filters: [{ column: 'log_type', operator: 'in', value: 'edge,postgres' }],
+  }),
+})
+assert.equal(gateway.status, 200, await gateway.clone().text())
+const gatewayRows = (await gateway.json()).result
+assert.ok(
+  gatewayRows.some(
+    (row: { log_type: string; method: string; status: number }) =>
+      row.log_type === 'edge' && row.method === 'GET' && row.status === 401
+  )
+)
+assert.ok(
+  !JSON.stringify(gatewayRows).includes('never-record-this'),
+  'gateway query strings are excluded'
+)
 assert.equal(
   (
     await fetch(path, {
