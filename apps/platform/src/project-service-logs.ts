@@ -271,6 +271,14 @@ export async function captureGatewayLog(c: Context<Env>, next: Next) {
       pathname: c.req.path.slice(0, 2048),
       status,
       duration_ms: Date.now() - started,
+      request_bytes: /^\d+$/.test(c.req.header('content-length') ?? '')
+        ? Number(c.req.header('content-length'))
+        : null,
+      response_bytes: /^\d+$/.test(c.res.headers.get('content-length') ?? '')
+        ? Number(c.res.headers.get('content-length'))
+        : null,
+      cache_status: c.res.headers.get('cf-cache-status'),
+      error_code: c.res.headers.get('x-sb-error-code') ?? c.res.headers.get('sb-error-code'),
     }
     const db = store(match[1])
     db.prepare('insert into logs values(?,?,?,?,?,?)').run(
@@ -428,3 +436,12 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
       : 'active',
   })
 })
+
+export function reportServiceEvents(ref: string, start: number, end: number) {
+  const rows = store(ref)
+    .prepare('select * from logs where timestamp>=? and timestamp<? order by timestamp limit 10001')
+    .all(start * 1000, end * 1000)
+  if (rows.length > 10000)
+    throw new HTTPException(422, { message: 'Narrow the report time range.' })
+  return rows
+}

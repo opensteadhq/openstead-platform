@@ -51,7 +51,7 @@ export function parseAuthLog(line: string) {
       'provider',
       'metering',
     ])
-      if (['string', 'number'].includes(typeof row[key]))
+      if (['string', 'number', 'boolean'].includes(typeof row[key]))
         attributes[key] = String(row[key]).slice(0, 512)
     if (typeof row.auth_event?.actor_id === 'string')
       attributes['auth_event.actor_id'] = row.auth_event.actor_id

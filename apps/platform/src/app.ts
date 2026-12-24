@@ -1,3 +1,4 @@
+import { projectReportAnalytics } from './project-report-analytics.ts'
 import { projectBranches } from './project-branches.ts'
 import { projectLogDrains } from './project-log-drains.ts'
 import { projectAdvisors } from './project-advisors.ts'
@@ -359,6 +360,7 @@ app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)
 app.route('/', projectBackups)
 app.route('/', projectMigrations)
+app.route('/', projectReportAnalytics)
 app.route('/', projectUpgrade)
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
 app.onError((error, c) => {
