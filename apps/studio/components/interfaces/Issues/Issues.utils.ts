@@ -70,7 +70,7 @@ export function buildIssuePrompt(issue: Issue) {
   })
 
   return [
-    'Look into this Supabase issue in my project and suggest a fix.',
+    'Look into this Openstead issue in my project and suggest a fix.',
     '',
     `Title: ${issue.title}`,
     `Severity: ${issue.severity}`,

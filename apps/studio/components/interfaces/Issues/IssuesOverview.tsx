@@ -43,7 +43,7 @@ export const IssuesOverview = () => {
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl text-foreground">Issues</h1>
             <p className="text-sm text-foreground-light">
-              Problems found in this project by Supabase checks
+              Problems found in this project by Openstead checks
             </p>
           </div>
           <DocsButton href={`${DOCS_URL}/guides/observability/advisors`} />
