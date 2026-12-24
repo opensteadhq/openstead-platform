@@ -8,7 +8,7 @@ export const ObservabilityOverviewFooter = () => {
         <InlineLink href={`${DOCS_URL}/guides/troubleshooting`}>
           View our troubleshooting guides
         </InlineLink>{' '}
-        for solutions to common Supabase issues.{' '}
+        for solutions to common Openstead issues.{' '}
       </p>
     </div>
   )

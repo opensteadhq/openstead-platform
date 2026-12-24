@@ -27,11 +27,24 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
       .object({ CPUPerc: z.string(), MemPerc: z.string() })
       .parse(JSON.parse(await docker(['stats', '--no-stream', '--format', '{{json .}}', name])))
     const quota = z
-      .object({ NanoCpus: z.number(), Memory: z.number() })
+      .object({
+        NanoCpus: z.number(),
+        Memory: z.number(),
+        CpuQuota: z.number(),
+        CpuPeriod: z.number(),
+      })
       .parse(JSON.parse(await docker(['inspect', '--format', '{{json .HostConfig}}', name])))
-    const cpu = parseFloat(stats.CPUPerc) / (quota.NanoCpus / 1e9),
+    const cpuAllocation =
+      quota.NanoCpus > 0
+        ? quota.NanoCpus / 1e9
+        : quota.CpuQuota > 0 && quota.CpuPeriod > 0
+          ? quota.CpuQuota / quota.CpuPeriod
+          : null
+    const cpu = cpuAllocation
+        ? parseFloat(stats.CPUPerc) / cpuAllocation
+        : parseFloat(stats.CPUPerc),
       ram = parseFloat(stats.MemPerc)
-    if (!Number.isFinite(cpu) || !Number.isFinite(ram) || quota.NanoCpus <= 0 || quota.Memory <= 0)
+    if (!Number.isFinite(cpu) || !Number.isFinite(ram) || quota.Memory <= 0)
       throw Error('Invalid runtime metrics')
     const secret = openRuntimeSecrets(p.runtime_secrets)
     const db = postgres({

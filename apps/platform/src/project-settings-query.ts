@@ -29,9 +29,18 @@ export async function executeSettingsQuery(c: Context<Env>) {
   const authRead = /^(users-infinite|users-count|user|index-statuses|index-worker-status)$/.test(
     name
   )
-  const observabilityRead = name === 'cache-hit-rates'
+  const observabilityRead = [
+    'cache-hit-rates',
+    'slow-queries-count',
+    'query-performance',
+    'query-performance-infinite',
+  ].includes(name)
   const tableQuery =
-    observabilityRead || authRead || graphqlQuery || isTableQuery(name) || key.includes('-infinite_tables')
+    observabilityRead ||
+    authRead ||
+    graphqlQuery ||
+    isTableQuery(name) ||
+    key.includes('-infinite_tables')
   const body = z
     .object({
       query: z.string().min(1).max(980000),
