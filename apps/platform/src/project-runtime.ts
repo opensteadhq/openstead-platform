@@ -1,3 +1,7 @@
+import {
+  initializeProjectIntegrations,
+  postgresPreloadArguments,
+} from './project-integrations-runtime.ts'
 import { stopAuthLogCollector } from './project-auth-log-collector.ts'
 import { purgeAuthLogStore } from './project-auth-log-store.ts'
 import { authConfigSchema } from './project-auth-config.ts'
@@ -28,7 +32,7 @@ export const runtimeSettings = z
     OPENSTEAD_POSTGRES_IMAGE: z
       .string()
       .regex(/^[a-zA-Z0-9._/@:-]+$/)
-      .default('openstead/project-postgres:17-wrappers'),
+      .default('openstead/project-postgres:17-integrations'),
     OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
   })
   .parse(process.env)
@@ -291,9 +295,8 @@ async function initialize(project: RuntimeProject) {
             : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
         '-c',
         'wal_level=logical',
-        ...(project.postgres_version !== '18' &&
-        runtimeSettings.OPENSTEAD_POSTGRES_IMAGE.endsWith(':17-wrappers')
-          ? ['-c', 'shared_preload_libraries=supabase_vault']
+        ...(project.postgres_version !== '18'
+          ? postgresPreloadArguments(runtimeSettings.OPENSTEAD_POSTGRES_IMAGE)
           : []),
         '-c',
         'max_replication_slots=10',
@@ -365,6 +368,7 @@ async function initialize(project: RuntimeProject) {
         await admin`grant usage on schema graphql to postgres,anon,authenticated,service_role`
         await admin`grant execute on all functions in schema graphql to postgres,anon,authenticated,service_role`
       }
+      await initializeProjectIntegrations(admin)
       if (secret.autoRls) await admin.unsafe(AUTO_RLS_SQL)
       const [{ initialized }] = await sql<
         { initialized: boolean }[]

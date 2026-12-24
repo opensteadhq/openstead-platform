@@ -195,6 +195,7 @@ export const tokenEndpoints = [
     path: '/platform/projects/{ref}/api-keys/temporary',
     permission: 'api_gateway_keys_secret_read',
   },
+  { method: 'POST', path: '/platform/database/{ref}/hook-enable', permission: 'database_write' },
   { method: 'POST', path: '/platform/projects/{ref}/api/graphql', permission: 'database_write' },
   {
     method: 'GET',

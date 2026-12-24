@@ -1,0 +1,22 @@
+FROM openstead/project-postgres:17-wrappers AS builder
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git build-essential postgresql-server-dev-17 libcurl4-openssl-dev ca-certificates
+RUN git clone https://github.com/opensteadhq/pg_cron.git /tmp/pg_cron \
+ && git -C /tmp/pg_cron checkout 5cedfa472ccc83567aa23ec645925ed8489a7797 \
+ && make -C /tmp/pg_cron PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no \
+ && make -C /tmp/pg_cron PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no DESTDIR=/artifacts install
+RUN git clone https://github.com/opensteadhq/pg_net.git /tmp/pg_net \
+ && git -C /tmp/pg_net checkout b05467fb7f6b0be4818eae2da9b0d9216c836222 \
+ && make -C /tmp/pg_net PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no \
+ && make -C /tmp/pg_net PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no DESTDIR=/artifacts install
+RUN git clone https://github.com/opensteadhq/pgmq.git /tmp/pgmq \
+ && git -C /tmp/pgmq checkout 85461cc64753f861f5b692bcedc63c0fdf6c5343 \
+ && make -C /tmp/pgmq/pgmq-extension PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config \
+ && make -C /tmp/pgmq/pgmq-extension PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config DESTDIR=/artifacts install
+FROM openstead/project-postgres:17-wrappers
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libcurl4 && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /artifacts/ /
+LABEL org.openstead.pg_cron.source="https://github.com/opensteadhq/pg_cron" org.openstead.pg_cron.revision="5cedfa472ccc83567aa23ec645925ed8489a7797" \
+ org.openstead.pg_net.source="https://github.com/opensteadhq/pg_net" org.openstead.pg_net.revision="b05467fb7f6b0be4818eae2da9b0d9216c836222" \
+ org.openstead.pgmq.source="https://github.com/opensteadhq/pgmq" org.openstead.pgmq.revision="85461cc64753f861f5b692bcedc63c0fdf6c5343"

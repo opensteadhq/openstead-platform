@@ -68,6 +68,15 @@ function containsWrite(value: unknown): boolean {
       const call = z
         .object({ funcname: z.array(z.object({ String: z.object({ sval: z.string() }) })) })
         .safeParse(child)
+      if (call.success) {
+        const parts = call.data.funcname.map((part) => part.String.sval)
+        const schema = parts.length > 1 ? parts.at(-2) : undefined
+        const fn = parts.at(-1)!
+        if (schema === 'cron' && !['job_cache_invalidate'].includes(fn)) return true
+        if (schema === 'pgmq' && !['list_queues', 'metrics', 'metrics_all'].includes(fn))
+          return true
+        if (schema === 'net') return true
+      }
       if (
         call.success &&
         ['setval', 'nextval', 'create_secret', 'update_secret'].includes(
@@ -80,6 +89,32 @@ function containsWrite(value: unknown): boolean {
   })
 }
 const wrapperQueries = new Set([
+  'cron-job-run-details-page-count',
+  'cron-job-run-details-delete-by-ctid',
+  'cron-job',
+  'cron-jobs',
+  'cron-jobs-count',
+  'cron-jobs-minimal',
+  'database-cron-job-create',
+  'database-cron-jobs-toggle',
+  'database-cron-jobs-delete',
+  'database-cron-jobs-runs-infinite',
+  'database-cron-jobs-count-estimate',
+  'database-cron-timezone',
+  'schedule-clean-up',
+  'list-queues',
+  'database-queue-messages-infinite',
+  'database-queue-messages-delete',
+  'database-queue-messages-read',
+  'database-queue-messages-archive',
+  'database-queue-messages-send',
+  'database-queues-create',
+  'database-queues-purge',
+  'database-queues-delete',
+  'database-queues-metrics-precise',
+  'database-queues-metrics-estimate',
+  'queues-postgrest-expose',
+  'toggle-queues-exposure',
   'fdws',
   'create-fdw',
   'update-fdw',

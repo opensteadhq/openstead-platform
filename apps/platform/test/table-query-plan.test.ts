@@ -221,3 +221,21 @@ test('native wrapper and Vault operations use the project SQL broker with write 
     true
   )
 })
+
+test('integration SQL routes preserve write checks for mutating extension functions', async () => {
+  for (const name of [
+    'cron-jobs',
+    'database-cron-job-create',
+    'list-queues',
+    'database-queue-messages-send',
+  ])
+    assert.equal(isTableQuery(name), true)
+  for (const query of [
+    "select cron.schedule('test','* * * * *','select 1')",
+    "select pgmq.read('test',30,1)",
+    "select pgmq.send('test','{}'::jsonb)",
+    "select net.http_get('https://example.com')",
+  ])
+    assert.equal((await planTableQuery(query)).write, true)
+  assert.equal((await planTableQuery('select pgmq.list_queues()')).write, false)
+})
