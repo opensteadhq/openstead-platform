@@ -14,6 +14,7 @@ export async function migrateSqlEditor(tx: TransactionSql) {
     favorite boolean not null default false, inserted_at timestamptz not null default now(),
     updated_at timestamptz not null default now(), last_updated_by bigint references openstead.profiles(id)
   )`
+  await tx`alter table openstead.sql_content add column if not exists type text not null default 'sql'`
   await tx`create index if not exists sql_content_project_idx on openstead.sql_content(project_ref,owner_id)`
   await tx`create table if not exists openstead.sql_history (
     id uuid primary key default gen_random_uuid(), project_ref text not null references openstead.projects(ref) on delete cascade,

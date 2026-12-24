@@ -15,7 +15,7 @@ export const sqlContent = new Hono<Env>()
 sqlContent.use('*', authenticate)
 async function access(c: Context<Env>) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
-  if (c.req.query('type') && c.req.query('type') !== 'sql')
+  if (c.req.query('type') && !['sql', 'report'].includes(c.req.query('type')!))
     throw new HTTPException(503, {
       message: 'Only saved database SQL queries are available in this content store.',
     })
@@ -32,7 +32,7 @@ async function ownedFolder(ref: string, owner: number, id: string) {
   return row
 }
 async function contentRows(ref: string, owner: number) {
-  return sql`select c.*,p.id as project_id,'sql' as type,jsonb_build_object('id',c.owner_id::int,'username',u.username) as owner,jsonb_build_object('id',v.id::int,'username',v.username) as updated_by from openstead.sql_content c join openstead.projects p on p.ref=c.project_ref join openstead.profiles u on u.id=c.owner_id left join openstead.profiles v on v.id=c.last_updated_by where c.project_ref=${ref} and (c.owner_id=${owner} or c.visibility='project')`
+  return sql`select c.*,p.id as project_id,c.type as type,jsonb_build_object('id',c.owner_id::int,'username',u.username) as owner,jsonb_build_object('id',v.id::int,'username',v.username) as updated_by from openstead.sql_content c join openstead.projects p on p.ref=c.project_ref join openstead.profiles u on u.id=c.owner_id left join openstead.profiles v on v.id=c.last_updated_by where c.project_ref=${ref} and (c.owner_id=${owner} or c.visibility='project')`
 }
 function wire(row: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -74,10 +74,12 @@ function page(rows: Record<string, unknown>[], c: Context<Env>) {
 sqlContent.get('/:ref/content/count', async (c) => {
   const { p, owner } = await access(c)
   const rows = await contentRows(p.ref, owner)
-  const filtered = rows.filter((r) =>
-    String(r.name)
-      .toLowerCase()
-      .includes((c.req.query('name') ?? '').toLowerCase())
+  const filtered = rows.filter(
+    (r) =>
+      (!c.req.query('type') || r.type === c.req.query('type')) &&
+      String(r.name)
+        .toLowerCase()
+        .includes((c.req.query('name') ?? '').toLowerCase())
   )
   return c.json({
     private: filtered.filter((r) => r.visibility === 'user').length,
@@ -175,6 +177,7 @@ sqlContent.get('/:ref/content', async (c) => {
   }
   const rows = (await contentRows(p.ref, owner)).filter(
     (r) =>
+      (!c.req.query('type') || r.type === c.req.query('type')) &&
       (!c.req.query('visibility') || r.visibility === c.req.query('visibility')) &&
       (c.req.query('favorite') !== 'true' || r.favorite)
   )
@@ -187,20 +190,34 @@ sqlContent.put('/:ref/content', async (c) => {
       id: uuid.default(randomUUID),
       name: title,
       description: z.string().max(2000).default(''),
-      type: z.literal('sql'),
+      type: z.enum(['sql', 'report']),
       visibility: z.enum(['user', 'project']),
-      content: z.object({
-        sql: z.string().max(980000),
-        content_id: z.string(),
-        schema_version: z.string(),
-        chart: z.record(z.unknown()).optional(),
-      }),
+      content: z.union([
+        z.object({
+          sql: z.string().max(980000),
+          content_id: z.string(),
+          schema_version: z.string(),
+          chart: z.record(z.unknown()).optional(),
+        }),
+        z
+          .object({
+            schema_version: z.literal(1),
+            period_start: z.record(z.string()),
+            period_end: z.record(z.string()),
+            rows: z.array(z.unknown()).optional(),
+          })
+          .passthrough(),
+      ]),
       folder_id: uuid.nullable().optional(),
       favorite: z.boolean().optional(),
       owner_id: z.number().optional(),
       project_id: z.number().optional(),
     })
     .parse(await c.req.json())
+  if (b.type === 'sql' && !('sql' in b.content))
+    throw new HTTPException(400, { message: 'SQL content is required.' })
+  if (b.type === 'report' && b.content.schema_version !== 1)
+    throw new HTTPException(400, { message: 'Use report schema version 1.' })
   if (b.visibility === 'project' && !['owner', 'administrator', 'developer'].includes(p.role))
     throw new HTTPException(403, { message: 'Your role cannot share project queries.' })
   if (b.folder_id) await ownedFolder(p.ref, owner, b.folder_id)
@@ -211,10 +228,10 @@ sqlContent.put('/:ref/content', async (c) => {
     if (existing && (existing.owner_id != owner || existing.project_ref !== p.ref))
       throw new HTTPException(404, { message: 'Query not found.' })
     const [row] =
-      await tx`insert into openstead.sql_content(id,project_ref,owner_id,name,description,visibility,content,folder_id,favorite,last_updated_by) values(${b.id},${p.ref},${owner},${b.name},${b.description},${b.visibility},${tx.json(b.content)},${b.folder_id ?? null},${b.favorite ?? false},${owner}) on conflict(id) do update set name=excluded.name,description=excluded.description,visibility=excluded.visibility,content=excluded.content,folder_id=excluded.folder_id,favorite=coalesce(${b.favorite ?? null},openstead.sql_content.favorite),updated_at=now(),last_updated_by=${owner} returning *`
+      await tx`insert into openstead.sql_content(id,project_ref,owner_id,name,description,visibility,content,folder_id,favorite,last_updated_by,type) values(${b.id},${p.ref},${owner},${b.name},${b.description},${b.visibility},${tx.json(b.content)},${b.folder_id ?? null},${b.favorite ?? false},${owner},${b.type}) on conflict(id) do update set type=excluded.type,name=excluded.name,description=excluded.description,visibility=excluded.visibility,content=excluded.content,folder_id=excluded.folder_id,favorite=coalesce(${b.favorite ?? null},openstead.sql_content.favorite),updated_at=now(),last_updated_by=${owner} returning *`
     return row
   })
-  return c.json(wire({ ...result, type: 'sql', project_id: p.id }))
+  return c.json(wire({ ...result, type: b.type, project_id: p.id }))
 })
 sqlContent.delete('/:ref/content', async (c) => {
   const { p, owner } = await access(c),
