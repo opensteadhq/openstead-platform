@@ -109,10 +109,6 @@ async function getProfile(user: { id: string; email: string }) {
     is_sso_user: false,
     free_project_limit: 2,
     disabled_features: [
-      'project_auth:all',
-      'project_storage:all',
-      'realtime:all',
-      'project_edge_function:all',
       'project_creation:show_high_availability',
       'project_settings:custom_domains',
       'billing:all',
