@@ -1,3 +1,4 @@
+import { presentProjectKey } from './project-api-keys.ts'
 import { normalizeThirdPartyToken } from './project-third-party-auth.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { z } from 'zod'
@@ -143,8 +144,9 @@ projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
       message: 'Only owners and administrators can reveal server credentials.',
     })
   const roles = ['anon', 'service_role'] as const
-  return c.json(
-    await Promise.all(
+  return c.json([
+    ...secrets.apiKeys.map((key) => presentProjectKey(key, reveal)),
+    ...(await Promise.all(
       roles.map(async (role) => ({
         id: role,
         name: role,
@@ -158,12 +160,13 @@ projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
             ? 'Public Data API key. RLS policies apply.'
             : 'Server-only key. Bypasses RLS. Never expose it in a browser.',
       }))
-    )
-  )
+    )),
+  ])
 })
 projectGateway.get('/v1/projects/:ref/api-keys/:id', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  const role = z.enum(['anon', 'service_role']).parse(c.req.param('id'))
+  const id = c.req.param('id')
+  const role = id === 'anon' || id === 'service_role' ? id : undefined
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
   const reveal = c.req.query('reveal') === 'true'
@@ -173,6 +176,15 @@ projectGateway.get('/v1/projects/:ref/api-keys/:id', authenticate, async (c) => 
     })
   if (!p.runtime_secrets)
     throw new HTTPException(409, { message: 'Project credentials are unavailable.' })
+  if (!role) {
+    const key = openRuntimeSecrets(p.runtime_secrets).apiKeys.find((key) => key.id === id)
+    if (!key) throw new HTTPException(404, { message: 'API key not found.' })
+    if (key.type === 'secret' && reveal && !['owner', 'administrator'].includes(p.role))
+      throw new HTTPException(403, {
+        message: 'Only owners and administrators can reveal server credentials.',
+      })
+    return c.json(presentProjectKey(key, reveal))
+  }
   return c.json({
     id: role,
     name: role,

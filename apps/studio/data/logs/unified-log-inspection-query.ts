@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 
-import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs, getScopedFunctionId } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import {
@@ -207,7 +207,7 @@ export async function getUnifiedLogInspection(
         timestamp: new Date(Number(row.timestamp) / 1000).toISOString(),
         event_message: String(row.event_message),
         metadata: z.record(z.string(), z.unknown()).parse(row.metadata ?? {}),
-        service_name: 'Edge Functions',
+        service_name: getScopedFunctionId(search) ? 'Edge Functions' : String(row.log_type),
         method: String(row.method ?? ''),
         path: String(row.pathname ?? ''),
         host: '',

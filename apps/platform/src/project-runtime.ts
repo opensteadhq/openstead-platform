@@ -1,3 +1,4 @@
+import { projectKeySchema } from './project-api-key-schema.ts'
 import {
   initializeProjectIntegrations,
   postgresPreloadArguments,
@@ -42,6 +43,7 @@ const key = createHash('sha256')
   .update('openstead-project-runtime\0' + config.AUTH_JWT_SECRET)
   .digest()
 const secretsSchema = z.object({
+  apiKeys: z.array(projectKeySchema).default([]),
   password: z.string(),
   edgeSecrets: z.record(z.string()).default({}),
   edgeSecretUpdatedAt: z.record(z.string()).default({}),
@@ -177,6 +179,7 @@ export async function removeProjectRuntime(ref: string) {
   if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
   await sql`delete from openstead.project_connections where project_ref=${ref}`
   purgeAuthLogStore(ref)
+  await (await import('./project-service-logs.ts')).purgeServiceLogs(ref)
 }
 async function portFor(name: string, port: number) {
   const output = await docker(['port', name, `${port}/tcp`])

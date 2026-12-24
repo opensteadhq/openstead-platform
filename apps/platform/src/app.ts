@@ -1,3 +1,5 @@
+import { projectServiceLogs } from './project-service-logs.ts'
+import { projectApiKeys, normalizeProjectKeys } from './project-api-keys.ts'
 import { standaloneCompute, standaloneComputeGateway } from './standalone-compute.ts'
 import { githubIntegration } from './github-integration.ts'
 import { projectDatabaseWebhooks } from './project-database-webhooks.ts'
@@ -177,12 +179,14 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
 })
+app.use('/project/*', normalizeProjectKeys)
 app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)
 app.route('/', projectDisk)
 app.route('/', projectReplicas)
 app.route('/', projectHa)
 app.route('/', projectGraphql)
+app.route('/', projectServiceLogs)
 app.route('/', projectAuthAnalytics)
 app.route('/', projectAuth)
 app.route('/', projectThirdPartyAuth)
@@ -197,6 +201,7 @@ app.route('/', projectRealtime)
 app.route('/', projectRealtimeGateway)
 app.route('/', projectStorageAdvanced)
 app.route('/', projectStorage)
+app.route('/', projectApiKeys)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {

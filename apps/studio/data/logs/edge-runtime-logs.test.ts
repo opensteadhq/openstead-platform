@@ -31,6 +31,25 @@ const search = () =>
 describe('Openstead function log transport', () => {
   beforeEach(() => vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', 'true'))
   afterEach(() => vi.unstubAllEnvs())
+  it('routes native database logs through the service collector', async () => {
+    addAPIMock({
+      method: 'post',
+      path: '/platform/projects/:ref/runtime/logs',
+      response: async ({ request }) => {
+        const body = z
+          .object({ filters: z.array(z.object({ column: z.string(), value: z.string() })) })
+          .parse(await request.json())
+        expect(body.filters).toContainEqual({ column: 'log_type', value: 'postgres' })
+        return HttpResponse.json({ result: [{ ...row, log_type: 'postgres' }], error: null })
+      },
+    })
+    const result = await getUnifiedLogs({
+      projectRef: 'project-ref',
+      search: { ...search(), scope: undefined, filter: ['log_type:eq:postgres'] },
+      pageParam: undefined,
+    })
+    expect(result.data[0].log_type).toBe('postgres')
+  })
   it('carries a timestamp/id cursor without dropping precision and preserves the row schema', async () => {
     addAPIMock({
       method: 'post',

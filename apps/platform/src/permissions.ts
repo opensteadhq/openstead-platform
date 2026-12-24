@@ -62,6 +62,7 @@ permissionRoutes.get('/v2', async (c) => {
                   'edge_functions_secrets_write',
                   'storage_config_write',
                   'api_gateway_keys_secret_read',
+                  'api_gateway_keys_write',
                   'project_admin_write',
                   'auth_config_write',
                   'auth_hooks_write',

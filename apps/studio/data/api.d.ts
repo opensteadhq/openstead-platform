@@ -185,7 +185,9 @@ export type paths = Omit<
   >
 }
 
-type EdgeLogsPath = '/platform/projects/{ref}/functions/logs'
+type EdgeLogsPath =
+  | '/platform/projects/{ref}/functions/logs'
+  | '/platform/projects/{ref}/runtime/logs'
 type EdgeLogsOperation = {
   parameters: { path: { ref: string } }
   requestBody: {
