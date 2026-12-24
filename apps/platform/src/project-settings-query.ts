@@ -57,6 +57,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
   if (editorQuery) queryMode = 'editor'
   else if (
     [
+      'toggle-queues-exposure',
       'database-function-create',
       'database-function-update',
       'event-trigger-create',

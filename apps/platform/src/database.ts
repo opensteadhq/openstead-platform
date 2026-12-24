@@ -1,3 +1,5 @@
+import { migrateStandaloneCompute } from './standalone-compute-schema.ts'
+import { migrateGitHub } from './github-schema.ts'
 import { migrateSqlEditor } from './sql-editor-schema.ts'
 import { migrateProjects } from './project-schema.ts'
 import { migrateWebhooks } from './webhook-schema.ts'
@@ -119,6 +121,8 @@ export async function migrate() {
     await migrateOAuth(tx)
     await migrateWebhooks(tx)
     await migrateProjects(tx)
+    await migrateGitHub(tx)
+    await migrateStandaloneCompute(tx)
     await migrateSqlEditor(tx)
   })
 }

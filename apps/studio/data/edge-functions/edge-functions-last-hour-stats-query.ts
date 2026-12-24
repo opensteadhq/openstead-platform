@@ -3,7 +3,7 @@ import { useFlag } from 'common'
 import dayjs from 'dayjs'
 
 import { edgeFunctionsKeys } from './keys'
-import { handleError } from '@/data/fetchers'
+import { get, handleError } from '@/data/fetchers'
 import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
 import { logsAllEndpointUrl } from '@/data/logs/logs-endpoint'
 import {
@@ -12,6 +12,7 @@ import {
   safeSql,
   type SafeLogSqlFragment,
 } from '@/data/logs/safe-analytics-sql'
+import { IS_PLATFORM } from '@/lib/constants'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
@@ -93,15 +94,24 @@ export async function getEdgeFunctionsLastHourStats(
   const endDate = dayjs().toISOString()
   const startDate = dayjs().subtract(1, 'hour').toISOString()
 
-  const data = await executeAnalyticsSql({
-    projectRef,
-    endpoint: logsAllEndpointUrl(useOtel),
-    sql: getEdgeFunctionsLastHourStatsSql(functionIds, useOtel),
-    iso_timestamp_start: startDate,
-    iso_timestamp_end: endDate,
-    key: 'last-hour-stats',
-    signal,
-  })
+  const data = IS_PLATFORM
+    ? await (async () => {
+        const { data, error } = await get('/platform/projects/{ref}/functions/stats', {
+          params: { path: { ref: projectRef }, query: { function_ids: functionIds.join(',') } },
+          signal,
+        })
+        if (error) handleError(error)
+        return data
+      })()
+    : await executeAnalyticsSql({
+        projectRef,
+        endpoint: logsAllEndpointUrl(useOtel),
+        sql: getEdgeFunctionsLastHourStatsSql(functionIds, useOtel),
+        iso_timestamp_start: startDate,
+        iso_timestamp_end: endDate,
+        key: 'last-hour-stats',
+        signal,
+      })
 
   if (data?.error) handleError(data.error)
 

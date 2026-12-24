@@ -62,6 +62,7 @@ export const EdgeFunctionOverview = () => {
     },
     {
       enabled: IS_PLATFORM,
+      refetchInterval: 5000,
     }
   )
 
@@ -112,6 +113,15 @@ export const EdgeFunctionOverview = () => {
     () => toEdgeFunctionChartData(combinedStatsChartData),
     [combinedStatsChartData]
   )
+  const usageChartData = useMemo(
+    () =>
+      toEdgeFunctionChartData(
+        combinedStatsData.filter(
+          (row) => row.avg_cpu_time_used != null && row.avg_memory_used != null
+        )
+      ),
+    [combinedStatsData]
+  )
   const invocationChartData = useMemo(() => getInvocationChartData(chartData), [chartData])
   const { totalInvocationCount, totalWarningCount, totalErrorCount } = useMemo(
     () => getInvocationTotals(invocationChartData),
@@ -128,7 +138,7 @@ export const EdgeFunctionOverview = () => {
     totalHeapMemory,
     totalExternalMemory,
     totalMemoryByType,
-  } = useMemo(() => getUsageMetrics(chartData), [chartData])
+  } = useMemo(() => getUsageMetrics(usageChartData), [usageChartData])
   const invocationUpdateAnnotation = useMemo(
     () =>
       getInvocationUpdateAnnotation({
@@ -254,7 +264,7 @@ export const EdgeFunctionOverview = () => {
         />
 
         <EdgeFunctionUsageSection
-          data={chartData}
+          data={usageChartData}
           dateTimeFormat={dateTimeFormat}
           isLoading={combinedStatsResults.isLoading}
           isError={isErrorCombinedStats}

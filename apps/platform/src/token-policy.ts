@@ -148,6 +148,38 @@ export const tokenEndpoints = [
   },
   { method: 'PUT', path: '/platform/storage/{ref}/jwks/{kid}', permission: 'storage_config_write' },
 
+  {
+    method: 'POST',
+    path: '/platform/projects/{ref}/functions/logs',
+    permission: 'analytics_logs_read',
+  },
+  { method: 'GET', path: '/v2/projects/{ref}/compute', permission: 'edge_functions_read' },
+  { method: 'GET', path: '/v2/projects/{ref}/compute/{name}', permission: 'edge_functions_read' },
+  {
+    method: 'GET',
+    path: '/v2/projects/{ref}/compute/{name}/logs',
+    permission: 'analytics_logs_read',
+  },
+  {
+    method: 'POST',
+    path: '/v2/projects/{ref}/compute/{name}/uploads',
+    permission: 'edge_functions_write',
+  },
+  {
+    method: 'POST',
+    path: '/v2/projects/{ref}/compute/{name}/deploy',
+    permission: 'edge_functions_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/v2/projects/{ref}/compute/{name}',
+    permission: 'edge_functions_write',
+  },
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/functions/stats',
+    permission: 'analytics_usage_read',
+  },
   { method: 'GET', path: '/platform/projects/{ref}/auth/logs', permission: 'analytics_logs_read' },
   {
     method: 'GET',

@@ -20,7 +20,7 @@ export const COMPUTE_INSTANCE_CALL_TABS = [
 
 const TAB_LABEL: Record<ComputeInstanceSnippetTab, string> = {
   ai: 'AI Prompt',
-  config: 'config.toml',
+  config: 'instance.json',
   cli: 'CLI',
   curl: 'cURL',
   js: 'JavaScript',

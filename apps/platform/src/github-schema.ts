@@ -1,0 +1,7 @@
+import type postgres from 'postgres'
+export async function migrateGitHub(tx: postgres.TransactionSql) {
+  await tx`create table if not exists openstead.github_authorizations(id bigint generated always as identity primary key,user_id uuid unique not null references auth.users(id) on delete cascade,sender_id bigint not null,username text not null,access_encrypted text not null,refresh_encrypted text,expires_at timestamptz,refresh_expires_at timestamptz,created_at timestamptz not null default now())`
+  await tx`create table if not exists openstead.github_oauth_states(hash text primary key,user_id uuid not null references auth.users(id) on delete cascade,expires_at timestamptz not null)`
+  await tx`create table if not exists openstead.github_connections(id bigint generated always as identity primary key,project_ref text unique not null references openstead.projects(ref) on delete cascade,authorization_id bigint not null references openstead.github_authorizations(id) on delete cascade,installation_id bigint not null,repository_id bigint not null,repository_name text not null,default_branch text not null,workdir text not null default '',supabase_changes_only boolean not null default true,branch_limit integer not null default 10,new_branch_per_pr boolean not null default false,inserted_at timestamptz not null default now(),updated_at timestamptz not null default now())`
+  await tx`create table if not exists openstead.github_webhook_deliveries(id uuid primary key,event text not null,payload jsonb not null,received_at timestamptz not null default now())`
+}

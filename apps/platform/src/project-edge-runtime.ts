@@ -1,9 +1,15 @@
+import { drainEdgeLogs } from './project-edge-log-collector.ts'
 import { mkdir, writeFile, rm, readFile } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { docker, openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
+import {
+  docker,
+  openRuntimeSecrets,
+  runtimeSettings,
+  type RuntimeProject,
+} from './project-runtime.ts'
 import { runtimeApiKey } from './project-gateway.ts'
 import { engineImage, validateEngineImage } from './project-engine-source.ts'
 export const edgeSlug = z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/)
@@ -43,6 +49,12 @@ export async function startEdgeDeployment(
   try {
     await mkdir(join(directory, 'source'), { recursive: true, mode: 0o700 })
     await mkdir(join(directory, 'main'), { recursive: true, mode: 0o700 })
+    await mkdir(join(directory, 'events'), { recursive: true, mode: 0o700 })
+    await writeFile(
+      join(directory, 'events/index.ts'),
+      await readFile(new URL('../runtime/edge-events.ts', import.meta.url)),
+      { mode: 0o600 }
+    )
     const main = await readFile(fileURLToPath(new URL('../runtime/edge-main.ts', import.meta.url)))
     await writeFile(join(directory, 'main/index.ts'), main, { mode: 0o600 })
     await writeFile(join(directory, 'main/secrets.json'), JSON.stringify(secret.edgeSecrets), {
@@ -162,6 +174,8 @@ export async function startEdgeDeployment(
       '-v',
       `${directory}/main:/functions/main:ro`,
       '-v',
+      `${directory}/events:/functions/events:ro`,
+      '-v',
       `${directory}/source:/functions/source:ro`,
       '-p',
       '127.0.0.1::9000',
@@ -169,6 +183,10 @@ export async function startEdgeDeployment(
       'start',
       '--main-service',
       '/functions/main',
+      '--event-worker',
+      '/functions/events',
+      '--policy',
+      'per_worker',
       '-p',
       '9000',
     ])
@@ -205,6 +223,7 @@ export async function waitForEdgeDeployment(port: number) {
 export async function removeEdgeDeployment(ref: string, id: string) {
   if (!/^[a-f0-9]{20}$/.test(ref)) throw Error('Invalid project.')
   z.string().uuid().parse(id)
+  await drainEdgeLogs(ref, id, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
   try {
     await docker(['rm', '--force', `openstead-project-${ref}-edge-${id}`])
   } catch (error) {

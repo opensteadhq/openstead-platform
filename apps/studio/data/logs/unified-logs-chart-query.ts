@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { logsAllEndpointUrl, pickLogsQueryBuilder } from './logs-endpoint'
@@ -44,18 +45,26 @@ export async function getUnifiedLogsChart(
   }
 
   // Get SQL query from utility function (with dynamic bucketing)
-  const sql = pickLogsQueryBuilder(useOtel, getLogsChartQuery, getLogsChartQueryBq)(search)
 
   const endpoint = logsAllEndpointUrl(useOtel)
-  const data = await executeAnalyticsSql({
-    projectRef,
-    endpoint,
-    sql,
-    iso_timestamp_start: dateStart,
-    iso_timestamp_end: dateEnd,
-    signal,
-    headers: headersInit,
-  })
+  const data = isNativeEdgeLogSearch(search)
+    ? await getEdgeRuntimeLogs({
+        projectRef,
+        search,
+        start: dateStart,
+        end: dateEnd,
+        kind: 'chart',
+        signal,
+      })
+    : await executeAnalyticsSql({
+        projectRef,
+        endpoint,
+        sql: pickLogsQueryBuilder(useOtel, getLogsChartQuery, getLogsChartQueryBq)(search),
+        iso_timestamp_start: dateStart,
+        iso_timestamp_end: dateEnd,
+        signal,
+        headers: headersInit,
+      })
 
   const chartData: Array<{
     timestamp: number

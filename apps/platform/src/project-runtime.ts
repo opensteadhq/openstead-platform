@@ -132,6 +132,7 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
+  await (await import('./standalone-compute-runtime.ts')).removeProjectCompute(ref)
   await stopAuthLogCollector(ref)
   await sql`update openstead.projects set ha_admin_port=null where ref=${ref}`
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`

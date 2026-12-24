@@ -16,11 +16,13 @@ export async function stopProjectEngines(p: RuntimeProject) {
     (name) =>
       name === base + '-realtime' ||
       name.startsWith(base + '-edge-') ||
+      name.startsWith('openstead-compute-' + p.ref + '-') ||
       name.startsWith(base + '-analytics-')
   )
   if (engines.length) await docker(['stop', '--time', '5', ...engines])
 }
 export async function restoreProjectEngines(p: RuntimeProject, initialize = false) {
+  await (await import('./standalone-compute-runtime.ts')).restoreProjectCompute(p.ref)
   if (p.realtime_port || initialize) await ensureProjectRealtime(p)
   const deployments = await sql<
     { id: string; source: EdgeSource[]; entrypoint_path: string; import_map_path: string | null }[]

@@ -16,6 +16,7 @@ import {
 } from '@/components/interfaces/Settings/Logs/Logs.utils.otel'
 import { getProjectAuthLogs } from '@/data/auth/auth-logs-query'
 import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
+import { getLegacyEdgeRuntimeLogs } from '@/data/logs/legacy-edge-runtime-logs'
 import { logsAllEndpointUrl } from '@/data/logs/logs-endpoint'
 import { safeSql } from '@/data/logs/safe-analytics-sql'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
@@ -83,23 +84,33 @@ function useSingleLog({
     ],
     queryFn: async ({ signal }) => {
       const data =
-        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && queryType === 'auth'
-          ? await getProjectAuthLogs({
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+        (queryType === 'functions' || queryType === 'fn_edge')
+          ? await getLegacyEdgeRuntimeLogs({
               projectRef,
               id,
               start: paramsToMerge?.iso_timestamp_start ?? '',
               end: paramsToMerge?.iso_timestamp_end ?? '',
               signal,
             })
-          : await executeAnalyticsSql({
-              projectRef,
-              endpoint,
-              sql,
-              iso_timestamp_start: paramsToMerge?.iso_timestamp_start ?? '',
-              iso_timestamp_end: paramsToMerge?.iso_timestamp_end ?? '',
-              method: 'get',
-              signal,
-            })
+          : process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+              ['auth', 'functions', 'fn_edge'].includes(queryType ?? '')
+            ? await getProjectAuthLogs({
+                projectRef,
+                id,
+                start: paramsToMerge?.iso_timestamp_start ?? '',
+                end: paramsToMerge?.iso_timestamp_end ?? '',
+                signal,
+              })
+            : await executeAnalyticsSql({
+                projectRef,
+                endpoint,
+                sql,
+                iso_timestamp_start: paramsToMerge?.iso_timestamp_start ?? '',
+                iso_timestamp_end: paramsToMerge?.iso_timestamp_end ?? '',
+                method: 'get',
+                signal,
+              })
       return data as unknown as Logs
     },
     enabled,
@@ -113,7 +124,10 @@ function useSingleLog({
   const result =
     rawResult &&
     useOtel &&
-    !(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && queryType === 'auth')
+    !(
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+      ['auth', 'functions', 'fn_edge'].includes(queryType ?? '')
+    )
       ? mapOtelSingleLogToLegacy(rawResult, queryType)
       : rawResult
 

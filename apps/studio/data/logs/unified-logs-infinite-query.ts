@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { useFeatureFlags } from 'common'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { logsAllEndpointUrl, pickLogsQueryBuilder } from './logs-endpoint'
@@ -154,6 +155,18 @@ export async function getUnifiedLogs(
     signal?.throwIfAborted()
     if (refreshThrough && refreshBudget.remaining-- <= 0) {
       throw new Error('Too many logs to refresh. Narrow the time range or filters and try again.')
+    }
+    if (isNativeEdgeLogSearch(search)) {
+      const data = await getEdgeRuntimeLogs({
+        projectRef,
+        search,
+        start: timestampStart,
+        end: timestampEnd,
+        limit: pageSize,
+        before: cursor ? { id: cursor.id, timestamp: Number(cursor.timestamp) } : undefined,
+        signal,
+      })
+      return parseUnifiedLogsQueryRows(data.result)
     }
     let paginationFilter
     if (cursor) {

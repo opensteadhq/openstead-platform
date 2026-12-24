@@ -18,7 +18,7 @@ export const ComputeEmptyState = ({ onDeploy }: ComputeEmptyStateProps) => {
     <EmptyStatePresentational
       icon={BoxPlus}
       title="Deploy your first Compute instance"
-      description="Spin up a Compute instance locally, then deploy it to the cloud. Dockerfile, Node.js and Deno supported at Private Alpha."
+      description="Run an isolated Compute instance with Dockerfile, Node.js or Deno."
     >
       <ButtonTooltip
         variant="primary"

@@ -95,8 +95,8 @@ export const DeployComputeInstanceDialog = ({
 
         <Admonition
           type="note"
-          title="This dashboard is read-only during the Private Alpha"
-          description={`Configure an instance below, then deploy it locally. Compute instances only deploy to ${COMPUTE_REGION} during alpha.`}
+          title="Deploy with the Openstead CLI"
+          description={`Configure an instance below, then run the displayed commands. The current development runtime uses the ${COMPUTE_REGION} region.`}
           className="border-x-0 border-y-0 rounded-none"
         />
 

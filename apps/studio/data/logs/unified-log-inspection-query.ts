@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import {
@@ -189,6 +191,33 @@ export async function getUnifiedLogInspection(
 
   const { isoTimestampStart, isoTimestampEnd } = getInspectionISOStartEnd(search, logTimestampMs)
 
+  if (isNativeEdgeLogSearch(search)) {
+    const data = await getEdgeRuntimeLogs({
+      projectRef,
+      search,
+      start: isoTimestampStart,
+      end: isoTimestampEnd,
+      kind: 'inspect',
+      id: logId,
+      signal,
+    })
+    return {
+      result: data.result.map((row) => ({
+        id: String(row.id),
+        timestamp: new Date(Number(row.timestamp) / 1000).toISOString(),
+        event_message: String(row.event_message),
+        metadata: z.record(z.string(), z.unknown()).parse(row.metadata ?? {}),
+        service_name: 'Edge Functions',
+        method: String(row.method ?? ''),
+        path: String(row.pathname ?? ''),
+        host: '',
+        status_code: String(row.status ?? ''),
+        level: String(row.level),
+        service_specific_data: z.record(z.string(), z.unknown()).parse(row.metadata ?? {}),
+        raw_log_data: row,
+      })),
+    }
+  }
   const shouldUseOtel = useOtel || !!search.scope
   if (!shouldUseOtel) {
     let sql: SafeLogSqlFragment

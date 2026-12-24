@@ -1,9 +1,9 @@
 import type { ComputeInstance, ComputeInstanceBuildState } from './Compute.types'
 
 // Locked to one region at alpha, so nothing in the UI lets you change it.
-export const COMPUTE_REGION = 'us-west-2'
-export const COMPUTE_REGION_LABEL = 'US West (Oregon)'
-export const COMPUTE_REGION_SHORT = 'US West'
+export const COMPUTE_REGION = 'local'
+export const COMPUTE_REGION_LABEL = 'Local development'
+export const COMPUTE_REGION_SHORT = 'Local'
 
 // Sizes are fixed at deploy time — matches the `size` values the API accepts.
 export const COMPUTE_INSTANCE_SIZES = ['2gb-1vcpu', '4gb-2vcpu'] as const

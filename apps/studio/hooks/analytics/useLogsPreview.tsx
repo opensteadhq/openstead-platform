@@ -33,6 +33,7 @@ import {
 } from '@/components/interfaces/Settings/Logs/Logs.utils.otel'
 import { getProjectAuthLogs } from '@/data/auth/auth-logs-query'
 import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
+import { getLegacyEdgeRuntimeLogs } from '@/data/logs/legacy-edge-runtime-logs'
 import { logsAllEndpointUrl, pickLogsQueryBuilder } from '@/data/logs/logs-endpoint'
 
 interface LogsPreviewHook {
@@ -61,6 +62,9 @@ function useLogsPreview({
   filterOverride?: Filters
   limit?: number
 }): LogsPreviewHook {
+  const isNativeEdge =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+    [LogsTableName.FUNCTIONS, LogsTableName.FN_EDGE].includes(table)
   const defaultHelper = getDefaultHelper(PREVIEWER_DATEPICKER_HELPERS)
   const [latestRefresh, setLatestRefresh] = useState(new Date().toISOString())
 
@@ -119,12 +123,12 @@ function useLogsPreview({
       'logs',
       params,
       defaultSql,
-      { otel: useOtel },
+      { otel: useOtel, isNativeEdge },
       table,
       mergedFilters,
       limit,
     ],
-    [projectRef, params, defaultSql, useOtel, table, mergedFilters, limit]
+    [projectRef, params, defaultSql, useOtel, table, mergedFilters, limit, isNativeEdge]
   )
 
   const {
@@ -139,8 +143,19 @@ function useLogsPreview({
   } = useInfiniteQuery({
     queryKey,
     queryFn: async ({ signal, pageParam }) => {
-      const data =
-        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+      const data = isNativeEdge
+        ? await getLegacyEdgeRuntimeLogs({
+            projectRef,
+            table,
+            start: params.iso_timestamp_start ?? '',
+            end: params.iso_timestamp_end ?? '',
+            before: pageParam,
+            filters: mergedFilters,
+            limit,
+            signal,
+          })
+        : process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+            table === LogsTableName.AUTH
           ? await getProjectAuthLogs({
               projectRef,
               start: params.iso_timestamp_start ?? '',
@@ -163,8 +178,9 @@ function useLogsPreview({
       if (
         useOtel &&
         !(
-          process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
-          table === LogsTableName.AUTH
+          isNativeEdge ||
+          (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+            table === LogsTableName.AUTH)
         ) &&
         logs?.result
       ) {
@@ -179,8 +195,9 @@ function useLogsPreview({
         return undefined
       }
       if (
-        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
-        table === LogsTableName.AUTH
+        isNativeEdge ||
+        (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+          table === LogsTableName.AUTH)
       ) {
         const row = lastPage.result.at(-1)!
         return `${row.timestamp}:${row.id}`
@@ -227,16 +244,36 @@ function useLogsPreview({
         table,
         mergedFilters,
         otel: useOtel,
+        isNativeEdge,
       },
     ],
-    [projectRef, countQuerySql, latestRefresh, timestampEnd, table, mergedFilters, useOtel]
+    [
+      projectRef,
+      countQuerySql,
+      latestRefresh,
+      timestampEnd,
+      table,
+      mergedFilters,
+      useOtel,
+      isNativeEdge,
+    ]
   )
 
   const { data: countData } = useQuery({
     queryKey: countQueryKey,
     queryFn: async ({ signal }) => {
-      const data =
-        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+      const data = isNativeEdge
+        ? await getLegacyEdgeRuntimeLogs({
+            projectRef,
+            table,
+            kind: 'count',
+            start: latestRefresh,
+            end: timestampEnd ?? '',
+            filters: mergedFilters,
+            signal,
+          })
+        : process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+            table === LogsTableName.AUTH
           ? await getProjectAuthLogs({
               projectRef,
               kind: 'count',
@@ -279,18 +316,38 @@ function useLogsPreview({
         iso_timestamp_start: timestampStart,
         iso_timestamp_end: timestampEnd,
         otel: useOtel,
+        isNativeEdge,
         table,
         mergedFilters,
       },
     ],
-    [projectRef, chartQuery, timestampStart, timestampEnd, useOtel, table, mergedFilters]
+    [
+      projectRef,
+      chartQuery,
+      timestampStart,
+      timestampEnd,
+      useOtel,
+      table,
+      mergedFilters,
+      isNativeEdge,
+    ]
   )
 
   const { data: eventChartResponse, refetch: refreshEventChart } = useQuery({
     queryKey: chartQueryKey,
     queryFn: async ({ signal }) => {
-      const data =
-        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+      const data = isNativeEdge
+        ? await getLegacyEdgeRuntimeLogs({
+            projectRef,
+            table,
+            kind: 'chart',
+            start: timestampStart,
+            end: timestampEnd ?? '',
+            filters: mergedFilters,
+            signal,
+          })
+        : process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+            table === LogsTableName.AUTH
           ? await getProjectAuthLogs({
               projectRef,
               kind: 'chart',

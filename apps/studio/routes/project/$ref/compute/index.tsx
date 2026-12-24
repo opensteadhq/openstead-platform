@@ -76,7 +76,7 @@ function ComputePage() {
           <PageSectionContent className="flex flex-col gap-y-8">
             <AlphaNotice
               entity="Compute"
-              feedbackUrl="https://github.com/orgs/supabase/discussions"
+              feedbackUrl="https://github.com/orgs/opensteadhq/discussions"
             />
 
             {isPending && <GenericSkeletonLoader />}
@@ -89,7 +89,7 @@ function ComputePage() {
                 actions={
                   <Button asChild icon={<ExternalLinkIcon />}>
                     <a
-                      href="https://supabase.com/compute"
+                      href="https://openstead.tech/docs/guides/compute"
                       target="_blank"
                       rel="noopener noreferrer"
                     >

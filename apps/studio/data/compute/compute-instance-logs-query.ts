@@ -4,8 +4,7 @@ import { z } from 'zod'
 import { computeKeys } from './keys'
 import type { LogData } from '@/components/interfaces/Settings/Logs/Logs.types'
 import { otelTimestampToMicros } from '@/components/interfaces/Settings/Logs/Logs.utils.otel'
-import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
-import { logsAllEndpointUrl } from '@/data/logs/logs-endpoint'
+import { get, handleError } from '@/data/fetchers'
 import { analyticsLiteral, safeSql } from '@/data/logs/safe-analytics-sql'
 import { IS_PLATFORM } from '@/lib/constants'
 import { COMPUTE_LOG_SUBSERVICES } from '@/lib/constants/compute'
@@ -80,14 +79,14 @@ async function getComputeInstanceLogs(
   if (!projectRef) throw new Error('projectRef is required')
   if (!name) throw new Error('name is required')
 
-  const data = await executeAnalyticsSql({
-    projectRef,
-    endpoint: logsAllEndpointUrl(true),
-    sql: computeInstanceLogsSql(name, stream, { message }),
-    iso_timestamp_start,
-    iso_timestamp_end,
+  const { data, error } = await get('/v2/projects/{ref}/compute/{name}/logs', {
+    params: {
+      path: { ref: projectRef, name },
+      query: { stream, start: iso_timestamp_start, end: iso_timestamp_end, message },
+    },
     signal,
   })
+  if (error) handleError(error)
 
   return parseComputeInstanceLogRows(data?.result)
 }

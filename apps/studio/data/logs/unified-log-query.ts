@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { analyticsLiteral, safeSql } from './safe-analytics-sql'
@@ -26,14 +27,24 @@ async function getUnifiedLog(
 
   const { isoTimestampStart, isoTimestampEnd } = getUnifiedLogsISOStartEnd(search)
   const idFilter = safeSql`toString(id) = ${analyticsLiteral(id)}`
-  const data = await executeAnalyticsSql({
-    projectRef,
-    endpoint: '/platform/projects/{ref}/analytics/endpoints/logs.all.otel',
-    sql: safeSql`${getUnifiedLogsQuery(search, idFilter)} LIMIT 1`,
-    iso_timestamp_start: isoTimestampStart,
-    iso_timestamp_end: isoTimestampEnd,
-    signal,
-  })
+  const data = isNativeEdgeLogSearch(search)
+    ? await getEdgeRuntimeLogs({
+        projectRef,
+        search,
+        start: isoTimestampStart,
+        end: isoTimestampEnd,
+        kind: 'inspect',
+        id,
+        signal,
+      })
+    : await executeAnalyticsSql({
+        projectRef,
+        endpoint: '/platform/projects/{ref}/analytics/endpoints/logs.all.otel',
+        sql: safeSql`${getUnifiedLogsQuery(search, idFilter)} LIMIT 1`,
+        iso_timestamp_start: isoTimestampStart,
+        iso_timestamp_end: isoTimestampEnd,
+        signal,
+      })
   if (data.error) handleError(new Error(String(data.error)))
   return parseUnifiedLogsQueryRows(data.result).map(mapUnifiedLogRow)[0] ?? null
 }

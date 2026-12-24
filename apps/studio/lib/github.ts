@@ -1,30 +1,13 @@
 import { LOCAL_STORAGE_KEYS, safeLocalStorage } from 'common'
+import { toast } from 'sonner'
 
-import { makeRandomString } from './helpers'
+import { get, handleError } from '@/data/fetchers'
 
 const GITHUB_INTEGRATION_APP_NAME =
-  process.env.NEXT_PUBLIC_GITHUB_INTEGRATION_APP_NAME ||
-  (process.env.NEXT_PUBLIC_IS_NIMBUS !== undefined
-    ? 'supabase-snap'
-    : process.env.NEXT_PUBLIC_ENVIRONMENT === 'prod'
-      ? `supabase`
-      : process.env.NEXT_PUBLIC_ENVIRONMENT === 'staging'
-        ? `supabase-staging`
-        : `supabase-local-testing`)
-
-const GITHUB_INTEGRATION_CLIENT_ID =
-  process.env.NEXT_PUBLIC_GITHUB_INTEGRATION_CLIENT_ID ||
-  (process.env.NEXT_PUBLIC_IS_NIMBUS !== undefined
-    ? 'Iv23li2pAiqDGgaSrP8q'
-    : process.env.NEXT_PUBLIC_ENVIRONMENT === 'prod'
-      ? `Iv1.b91a6d8eaa272168`
-      : process.env.NEXT_PUBLIC_ENVIRONMENT === 'staging'
-        ? `Iv1.2681ab9a0360d8ad`
-        : `Iv1.5022a3b44d150fbf`)
-
-const GITHUB_INTEGRATION_AUTHORIZATION_URL = `https://github.com/login/oauth/authorize?client_id=${GITHUB_INTEGRATION_CLIENT_ID}`
+  process.env.NEXT_PUBLIC_GITHUB_INTEGRATION_APP_NAME || 'openstead-cloud'
 export const GITHUB_INTEGRATION_INSTALLATION_URL = `https://github.com/apps/${GITHUB_INTEGRATION_APP_NAME}/installations/new`
-export const GITHUB_INTEGRATION_REVOKE_AUTHORIZATION_URL = `https://github.com/settings/connections/applications/${GITHUB_INTEGRATION_CLIENT_ID}`
+export const GITHUB_INTEGRATION_REVOKE_AUTHORIZATION_URL =
+  'https://github.com/settings/installations'
 
 export function openInstallGitHubIntegrationWindow(
   type: 'install' | 'authorize',
@@ -47,14 +30,7 @@ export function openInstallGitHubIntegrationWindow(
       ? document.documentElement.clientHeight
       : screen.height
 
-  let windowUrl: string | undefined
-  if (type === 'install') {
-    windowUrl = GITHUB_INTEGRATION_INSTALLATION_URL
-  } else {
-    const state = makeRandomString(32)
-    safeLocalStorage.setItem(LOCAL_STORAGE_KEYS.GITHUB_AUTHORIZATION_STATE, state)
-    windowUrl = `${GITHUB_INTEGRATION_AUTHORIZATION_URL}&state=${state}&prompt=select_account`
-  }
+  const windowUrl = type === 'install' ? GITHUB_INTEGRATION_INSTALLATION_URL : 'about:blank'
 
   const systemZoom = width / window.screen.availWidth
   const left = (width - w) / 2 / systemZoom + dualScreenLeft
@@ -69,7 +45,26 @@ export function openInstallGitHubIntegrationWindow(
      left=${left}
      `
   )
+  if (!newWindow) {
+    toast.error('Allow pop-ups to connect your GitHub account.')
+    return
+  }
   if (newWindow) {
+    if (type === 'authorize') {
+      void get('/platform/integrations/github/configuration', { params: { path: {} } })
+        .then(({ data, error }) => {
+          if (error) handleError(error)
+          if (!data) throw new Error('GitHub integration is not configured.')
+          safeLocalStorage.setItem(LOCAL_STORAGE_KEYS.GITHUB_AUTHORIZATION_STATE, data.state)
+          newWindow.location.href = data.authorize_url
+        })
+        .catch((error: unknown) => {
+          newWindow.close()
+          toast.error(
+            error instanceof Error ? error.message : 'GitHub authorization could not start.'
+          )
+        })
+    }
     if (closeCallback) {
       // Poll to check if window is closed
       const checkClosed = setInterval(() => {

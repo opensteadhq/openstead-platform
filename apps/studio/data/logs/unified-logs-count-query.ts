@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { logsAllEndpointUrl, pickLogsQueryBuilder } from './logs-endpoint'
@@ -28,18 +29,26 @@ export async function getUnifiedLogsCount(
     throw new Error('projectRef is required for getUnifiedLogsCount')
   }
 
-  const sql = pickLogsQueryBuilder(useOtel, getLogsCountQuery, getLogsCountQueryBq)(search)
   const { isoTimestampStart, isoTimestampEnd } = getUnifiedLogsISOStartEnd(search)
 
   const endpoint = logsAllEndpointUrl(useOtel)
-  const data = await executeAnalyticsSql({
-    projectRef,
-    endpoint,
-    sql,
-    iso_timestamp_start: isoTimestampStart,
-    iso_timestamp_end: isoTimestampEnd,
-    signal,
-  })
+  const data = isNativeEdgeLogSearch(search)
+    ? await getEdgeRuntimeLogs({
+        projectRef,
+        search,
+        start: isoTimestampStart,
+        end: isoTimestampEnd,
+        kind: 'facets',
+        signal,
+      })
+    : await executeAnalyticsSql({
+        projectRef,
+        endpoint,
+        sql: pickLogsQueryBuilder(useOtel, getLogsCountQuery, getLogsCountQueryBq)(search),
+        iso_timestamp_start: isoTimestampStart,
+        iso_timestamp_end: isoTimestampEnd,
+        signal,
+      })
 
   if (data.error) handleError(typeof data.error === 'string' ? new Error(data.error) : data.error)
 

@@ -1,3 +1,5 @@
+import { runStandaloneCompute } from './standalone-compute-runtime.ts'
+import { reconcileEdgeLogCollectors, stopEdgeLogCollectors } from './project-edge-log-collector.ts'
 import { attachRealtimeUpgrades } from './project-realtime-gateway.ts'
 import type { Server } from 'node:http'
 import { pruneAuthLogStores } from './project-auth-log-store.ts'
@@ -37,8 +39,10 @@ const collectLogs = async () => {
       { ref: string; status: string; auth_port: number | null }[]
     >`select ref,status,auth_port from openstead.projects where status<>'REMOVED'`
     await reconcileAuthLogCollectors(projects, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+    await reconcileEdgeLogCollectors(runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+    await runStandaloneCompute()
   } catch {
-    console.error('Auth log collection reconciliation failed; retrying.')
+    console.error('Runtime log collection reconciliation failed; retrying.')
   } finally {
     logsRunning = false
   }
@@ -123,6 +127,7 @@ async function shutdown() {
   clearInterval(metricsTimer)
   clearInterval(maintenanceTimer)
   server.close()
+  await stopEdgeLogCollectors()
   await stopAuthLogCollectors()
   await sql.end()
   process.exit(0)

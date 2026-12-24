@@ -57,12 +57,12 @@ export const EdgeFunctionUsageSection = ({
     <div className="flex flex-wrap gap-x-8 gap-y-4">
       <ChartMetric
         label="Average CPU Time"
-        value={formatMetric(averageCpuTime, 'ms')}
+        value={data.length === 0 ? '—' : formatMetric(averageCpuTime, 'ms')}
         tooltip="Average CPU time usage for the function"
       />
       <ChartMetric
         label="Max CPU Time"
-        value={formatMetric(maxCpuTime, 'ms')}
+        value={data.length === 0 ? '—' : formatMetric(maxCpuTime, 'ms')}
         tooltip="Maximum CPU time usage for the function"
       />
     </div>
@@ -71,17 +71,17 @@ export const EdgeFunctionUsageSection = ({
     <div className="flex flex-wrap gap-x-8 gap-y-4">
       <ChartMetric
         label="Average Memory Usage"
-        value={formatMetric(averageMemoryUsage, 'MB')}
+        value={data.length === 0 ? '—' : formatMetric(averageMemoryUsage, 'MB')}
         tooltip="Average memory usage for the function"
       />
       <ChartMetric
         label="Heap"
-        value={formatRate(totalHeapMemory, totalMemoryByType)}
+        value={data.length === 0 ? '—' : formatRate(totalHeapMemory, totalMemoryByType)}
         tooltip="Share of memory attributed to heap usage over the selected interval"
       />
       <ChartMetric
         label="External"
-        value={formatRate(totalExternalMemory, totalMemoryByType)}
+        value={data.length === 0 ? '—' : formatRate(totalExternalMemory, totalMemoryByType)}
         tooltip="Share of memory attributed to external usage over the selected interval"
       />
     </div>

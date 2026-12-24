@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 
+import { isNativeEdgeLogSearch, getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { logsAllEndpointUrl } from './logs-endpoint'
@@ -48,6 +49,28 @@ export async function getUnifiedLogsFacetCount(
   }
 
   const { isoTimestampStart, isoTimestampEnd } = getUnifiedLogsISOStartEnd(search)
+  if (isNativeEdgeLogSearch(search)) {
+    const data = await getEdgeRuntimeLogs({
+      projectRef,
+      search,
+      start: isoTimestampStart,
+      end: isoTimestampEnd,
+      kind: 'facets',
+      signal,
+    })
+    return facetRowsSchema
+      .parse(
+        data.result.filter(
+          (row) =>
+            row.facet === facet &&
+            String(row.value)
+              .toLowerCase()
+              .includes((facetSearch ?? '').toLowerCase())
+        )
+      )
+      .sort((a, b) => b.count - a.count)
+      .map((row) => ({ label: row.value, value: row.value, count: row.count }))
+  }
   const cteName = quotedIdent(facet.replaceAll('.', '_') + '_count')
 
   const sql = useOtel

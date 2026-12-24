@@ -72,7 +72,7 @@ function containsWrite(value: unknown): boolean {
         const parts = call.data.funcname.map((part) => part.String.sval)
         const schema = parts.length > 1 ? parts.at(-2) : undefined
         const fn = parts.at(-1)!
-        if (schema === 'cron' && !['job_cache_invalidate'].includes(fn)) return true
+        if (schema === 'cron') return true
         if (schema === 'pgmq' && !['list_queues', 'metrics', 'metrics_all'].includes(fn))
           return true
         if (schema === 'net') return true

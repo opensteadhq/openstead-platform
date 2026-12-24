@@ -62,7 +62,23 @@ type LocalGet<T, P, Q = never> = {
     }
   }
 }
-export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
+type GitHubAuthorizationPath = '/platform/integrations/github/authorization'
+type GitHubAuthorizationPost = BasePaths[GitHubAuthorizationPath]['post']
+export type paths = Omit<
+  BasePaths,
+  ComputePath | SetupPath | DatabasesPath | '/platform/integrations/github/authorization'
+> & {
+  [Path in EdgeLogsPath]: {
+    post: EdgeLogsOperation
+    get?: never
+    put?: never
+    patch?: never
+    delete?: never
+    options?: never
+    head?: never
+    trace?: never
+  }
+} & {
   [P in DatabasesPath]: Omit<BasePaths[P], 'get'> & {
     get: Omit<DatabasesGet, 'responses'> & {
       responses: Omit<DatabasesGet['responses'], 200> & {
@@ -125,6 +141,35 @@ export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
     { slug: string }
   >
 } & {
+  '/platform/projects/{ref}/functions/stats': LocalGet<
+    {
+      result: { function_id: string; requests_count: number; server_err_count: number }[]
+      error: null
+    },
+    { ref: string },
+    { function_ids: string }
+  >
+  '/v2/projects/{ref}/compute/{name}/logs': LocalGet<
+    { result: Record<string, unknown>[]; error: null },
+    { ref: string; name: string },
+    { stream: 'requests' | 'output' | 'builds'; start: string; end: string; message?: string }
+  >
+  '/platform/integrations/github/capabilities': LocalGet<
+    { production_sync: boolean; preview_branches: boolean },
+    Record<string, never>
+  >
+  '/platform/integrations/github/configuration': LocalGet<
+    { state: string; authorize_url: string; install_url: string },
+    Record<string, never>
+  >
+  '/platform/integrations/github/authorization': Omit<
+    BasePaths[GitHubAuthorizationPath],
+    'post'
+  > & {
+    post: Omit<GitHubAuthorizationPost, 'requestBody'> & {
+      requestBody: { content: { 'application/json': { code: string; state: string } } }
+    }
+  }
   '/platform/projects/{ref}/auth/logs': LocalGet<
     { result: Record<string, unknown>[]; error: null },
     { ref: string },
@@ -138,4 +183,31 @@ export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
       limit: number
     }
   >
+}
+
+type EdgeLogsPath = '/platform/projects/{ref}/functions/logs'
+type EdgeLogsOperation = {
+  parameters: { path: { ref: string } }
+  requestBody: {
+    content: {
+      'application/json': {
+        function_id?: string
+        start: string
+        end: string
+        kind: 'list' | 'facets' | 'inspect' | 'stats' | 'chart'
+        limit: number
+        id?: string
+        before?: { timestamp: number; id: string }
+        filters: {
+          column: 'level' | 'log_type' | 'method' | 'status' | 'pathname' | 'event_message'
+          operator: 'eq' | 'in' | 'neq' | 'ilike' | 'not.ilike'
+          value: string
+        }[]
+      }
+    }
+  }
+  responses: {
+    200: { content: { 'application/json': { result: Record<string, unknown>[]; error: null } } }
+    default: { content: { 'application/json': unknown } }
+  }
 }

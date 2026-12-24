@@ -16,6 +16,7 @@ permissionRoutes.get('/v2', async (c) => {
   const read = [
     'realtime_config_read',
     'edge_functions_read',
+    'workers_read',
     'storage_read',
     'storage_config_read',
     'project_admin_read',
@@ -56,6 +57,7 @@ permissionRoutes.get('/v2', async (c) => {
               ? [
                   'realtime_config_write',
                   'edge_functions_write',
+                  'workers_write',
                   'edge_functions_secrets_read',
                   'edge_functions_secrets_write',
                   'storage_config_write',

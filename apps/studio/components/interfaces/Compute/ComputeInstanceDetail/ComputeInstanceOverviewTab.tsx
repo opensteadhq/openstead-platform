@@ -22,7 +22,6 @@ import {
   ComputeInstanceSnippetTabs,
 } from '../ComputeInstanceSnippetTabs'
 import { RuntimeBadge } from '../RuntimeBadge'
-import { CLI_NAME } from '@/lib/constants/compute'
 
 interface ComputeInstanceOverviewTabProps {
   instance: ComputeInstance
@@ -81,7 +80,7 @@ export const ComputeInstanceOverviewTab = ({ instance }: ComputeInstanceOverview
                 <p>{instance.stateReason ?? 'The build did not complete.'}</p>
                 <ComputeInstanceCommandLine
                   comment="Redeploy after fixing the build"
-                  command={`supabase ${CLI_NAME} push ${instance.name}`}
+                  command={`node apps/platform/scripts/compute.ts push ${instance.name}`}
                 />
               </div>
             </Admonition>

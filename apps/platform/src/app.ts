@@ -1,3 +1,5 @@
+import { standaloneCompute, standaloneComputeGateway } from './standalone-compute.ts'
+import { githubIntegration } from './github-integration.ts'
 import { projectDatabaseWebhooks } from './project-database-webhooks.ts'
 import { projectEdgeTelemetry } from './project-edge-telemetry.ts'
 import { projectEdgeSecrets } from './project-edge-secrets.ts'
@@ -57,15 +59,20 @@ import { sql } from './database.ts'
 export const app = new Hono<Env>()
 app.use('*', (c, next) =>
   bodyLimit({
-    maxSize: c.req.path.match(/^\/v1\/projects\/[a-f0-9]{20}\/functions\/deploy$/)
-      ? 9 * 1024 * 1024
-      : c.req.path.match(/^\/project\/[a-f0-9]{20}\/storage\/v1(?:\/|$)/)
-        ? 53 * 1024 * 1024
-        : c.req.path.startsWith('/platform/pg-meta/') ||
-            c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
-            c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
-          ? 2 * 1024 * 1024
-          : 64 * 1024,
+    maxSize:
+      c.req.path === '/integrations/github/webhook'
+        ? 1024 * 1024
+        : c.req.path.startsWith('/v2/compute-uploads/')
+          ? 6 * 1024 * 1024
+          : c.req.path.match(/^\/v1\/projects\/[a-f0-9]{20}\/functions\/deploy$/)
+            ? 9 * 1024 * 1024
+            : c.req.path.match(/^\/project\/[a-f0-9]{20}\/storage\/v1(?:\/|$)/)
+              ? 53 * 1024 * 1024
+              : c.req.path.startsWith('/platform/pg-meta/') ||
+                  c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
+                  c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
+                ? 2 * 1024 * 1024
+                : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
   })(c, next)
 )
@@ -130,7 +137,7 @@ const dataCors = cors({
   allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime)\/v1(?:\/|$)/.test(
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime|compute)\/v1(?:\/|$)/.test(
     c.req.path
   )
     ? c.req.path.includes('/storage/v1')
@@ -161,13 +168,11 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime)\/v1(?:\/|$)/.test(
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime|compute)\/v1(?:\/|$)/.test(
       c.req.path
     )
   )
     throw new HTTPException(403, { message: 'This origin is not permitted.' })
-  const length = Number(c.req.header('content-length') ?? 0)
-  if (length > 64 * 1024) throw new HTTPException(413, { message: 'Request is too large.' })
   await next()
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
@@ -223,6 +228,7 @@ app.route('/platform', accountAudit)
 app.route('/platform', accountDeletion)
 app.route('/platform', oauthConsent)
 app.route('/v1/oauth', oauthProtocol)
+app.route('/', standaloneCompute)
 app.route('/v2', webhooks)
 app.route('/platform/profile/permissions', permissionRoutes)
 app.route('/platform/organizations', organizationAudit)
@@ -321,6 +327,8 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   })
 })
 app.route('/', projectEdgeSecrets)
+app.route('/', standaloneComputeGateway)
+app.route('/', githubIntegration)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)

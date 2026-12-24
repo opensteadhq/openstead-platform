@@ -25,7 +25,7 @@ export async function createGitHubAuthorization({
   }
 
   const { data, error } = await post('/platform/integrations/github/authorization', {
-    body: { code },
+    body: { code, state },
   })
 
   if (error) handleError(error)

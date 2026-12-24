@@ -35,6 +35,7 @@ import { useBranchCreateMutation } from '@/data/branches/branch-create-mutation'
 import { useBranchUpdateMutation } from '@/data/branches/branch-update-mutation'
 import { branchesQueryOptions } from '@/data/branches/branches-query'
 import { useCheckGithubBranchValidity } from '@/data/integrations/github-branch-check-query'
+import { useGitHubCapabilitiesQuery } from '@/data/integrations/github-capabilities-query'
 import { useGitHubConnectionCreateMutation } from '@/data/integrations/github-connection-create-mutation'
 import { useGitHubConnectionDeleteMutation } from '@/data/integrations/github-connection-delete-mutation'
 import { useGitHubConnectionUpdateMutation } from '@/data/integrations/github-connection-update-mutation'
@@ -54,6 +55,13 @@ interface GitHubIntegrationConnectionFormProps {
 export const GitHubIntegrationConnectionForm = ({
   connection,
 }: GitHubIntegrationConnectionFormProps) => {
+  const {
+    data: gitHubCapabilities,
+    isPending: isLoadingCapabilities,
+    error: capabilitiesError,
+  } = useGitHubCapabilitiesQuery()
+  const productionSyncAvailable = gitHubCapabilities?.production_sync === true
+  const previewBranchesAvailable = gitHubCapabilities?.preview_branches === true
   const { data: selectedProject } = useSelectedProjectQuery()
   const { data: selectedOrganization } = useSelectedOrganizationQuery()
   const [isConfirmingBranchChange, setIsConfirmingBranchChange] = useState(false)
@@ -116,7 +124,7 @@ export const GitHubIntegrationConnectionForm = ({
   } = useQuery(
     branchesQueryOptions(
       { projectRef: selectedProject?.ref, grant: branchesGrant.grant },
-      { enabled: !!selectedProject?.ref }
+      { enabled: !!selectedProject?.ref && productionSyncAvailable }
     )
   )
 
@@ -150,7 +158,8 @@ export const GitHubIntegrationConnectionForm = ({
     isDefault: true,
   })
   const productionBranchGrant = prodBranch ? updateBranchGrant : createBranchGrant
-  const canManageProductionBranch = isSuccessBranches && productionBranchGrant.status === 'granted'
+  const canManageProductionBranch =
+    !productionSyncAvailable || (isSuccessBranches && productionBranchGrant.status === 'granted')
   const productionBranchPermissionMessage =
     'You need additional permissions to update the production branch'
 
@@ -163,6 +172,7 @@ export const GitHubIntegrationConnectionForm = ({
     gitBranch: string
     branchName?: string
   }) => {
+    if (!productionSyncAvailable) return Promise.resolve(undefined)
     if (!isSuccessBranches) return Promise.reject(new Error('Branches have not loaded yet'))
     if (prodBranch) {
       if (updateBranchGrant.status === 'granted') {
@@ -191,7 +201,7 @@ export const GitHubIntegrationConnectionForm = ({
   const GitHubSettingsSchema = z
     .object({
       repositoryId: z.string().min(1, 'Please select a repository'),
-      enableProductionSync: z.boolean().default(true),
+      enableProductionSync: z.boolean().default(false),
       branchName: z.string().default('main'),
       new_branch_per_pr: z.boolean().default(true),
       supabaseDirectory: z.string().default('.'),
@@ -241,8 +251,8 @@ export const GitHubIntegrationConnectionForm = ({
     defaultValues: {
       repositoryId: connection?.repository.id.toString() || '',
       branchName: prodBranch?.git_branch || 'main',
-      enableProductionSync: true,
-      new_branch_per_pr: true,
+      enableProductionSync: false,
+      new_branch_per_pr: false,
       supabaseDirectory: '.',
       supabaseChangesOnly: true,
       branchLimit: '3',
@@ -403,9 +413,9 @@ export const GitHubIntegrationConnectionForm = ({
       githubSettingsForm.reset(
         {
           repositoryId: '',
-          enableProductionSync: true,
+          enableProductionSync: false,
           branchName: 'main',
-          new_branch_per_pr: true,
+          new_branch_per_pr: false,
           supabaseDirectory: '.',
           supabaseChangesOnly: true,
           branchLimit: '3',
@@ -451,6 +461,7 @@ export const GitHubIntegrationConnectionForm = ({
   }
 
   const isLoading =
+    isLoadingCapabilities ||
     isLoadingEntitlements ||
     isCreatingConnection ||
     isUpdatingConnection ||
@@ -461,6 +472,8 @@ export const GitHubIntegrationConnectionForm = ({
     if (!canManageGitHubConnection) {
       return "You need additional permissions to update this project's GitHub integration settings"
     }
+    if (capabilitiesError) return 'Failed to load GitHub integration capabilities'
+    if (!productionSyncAvailable) return undefined
     if (branchesGrant.status === 'denied' || productionBranchGrant.status === 'denied') {
       return productionBranchPermissionMessage
     }
@@ -540,7 +553,7 @@ export const GitHubIntegrationConnectionForm = ({
                           description={
                             <>
                               Relative path to the directory containing your{' '}
-                              <code className="whitespace-nowrap">supabase/</code> folder.{' '}
+                              <code className="whitespace-nowrap">openstead/</code> folder.{' '}
                               <InlineLink
                                 href={`${DOCS_URL}/guides/deployment/branching/github-integration#set-the-working-directory`}
                               >
@@ -578,7 +591,7 @@ export const GitHubIntegrationConnectionForm = ({
                                 aria-label="Toggle deploy to production"
                                 checked={field.value}
                                 onCheckedChange={handleToggleProductionSync}
-                                disabled={isFieldDisabled}
+                                disabled={isFieldDisabled || !productionSyncAvailable}
                               />
                             </FormControl>
                           </FormItemLayout>
@@ -663,6 +676,7 @@ export const GitHubIntegrationConnectionForm = ({
                                 onCheckedChange={field.onChange}
                                 disabled={
                                   !hasAccessToBranching ||
+                                  !previewBranchesAvailable ||
                                   !canCreateGitHubConnection ||
                                   isFieldDisabled
                                 }
@@ -712,12 +726,12 @@ export const GitHubIntegrationConnectionForm = ({
                           render={({ field }) => (
                             <FormItemLayout
                               layout="flex-row-reverse"
-                              label="Supabase changes only"
-                              description="Only create branches when Supabase files change"
+                              label="Openstead changes only"
+                              description="Only create branches when Openstead files change"
                             >
                               <FormControl>
                                 <Switch
-                                  aria-label="Toggle Supabase changes only"
+                                  aria-label="Toggle Openstead changes only"
                                   checked={!hasAccessToBranching ? false : field.value}
                                   onCheckedChange={(val) => field.onChange(val)}
                                   disabled={
@@ -766,6 +780,7 @@ export const GitHubIntegrationConnectionForm = ({
                           isCheckingBranch ||
                           isLoading ||
                           !canManageGitHubConnection ||
+                          Boolean(capabilitiesError) ||
                           !canManageProductionBranch ||
                           (!connection && !githubSettingsForm.getValues().repositoryId) ||
                           (connection && !githubSettingsForm.formState.isDirty)
@@ -800,7 +815,7 @@ export const GitHubIntegrationConnectionForm = ({
         loading={isUpdatingConnection}
       >
         <p className="text-sm text-foreground-light">
-          Open pull requests will only update your Supabase project on merge if the git base branch
+          Open pull requests will only update your Openstead project on merge if the git base branch
           matches this new production git branch.
         </p>
       </ConfirmationModal>
