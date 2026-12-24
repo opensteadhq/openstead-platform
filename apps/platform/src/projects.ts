@@ -186,7 +186,7 @@ export async function createProject(c: Context<Env>, body: z.infer<typeof create
     )
     const [p] = await tx<
       RuntimeProject[]
-    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false}) returning *`
+    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability,storage_advanced) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false},true) returning *`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
     return p
   })

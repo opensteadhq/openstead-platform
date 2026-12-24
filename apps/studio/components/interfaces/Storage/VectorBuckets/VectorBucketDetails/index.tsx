@@ -101,13 +101,16 @@ export const VectorBucketDetails = () => {
     x.startsWith('supabase_target_schema')
   )
 
-  const state = isLoading
-    ? 'loading'
-    : extensionState === 'installed'
-      ? wrapperInstance
-        ? 'added'
-        : 'missing'
-      : extensionState
+  const state =
+    extensionState !== 'installed'
+      ? extensionState
+      : isLoading
+        ? 'loading'
+        : extensionState === 'installed'
+          ? wrapperInstance
+            ? 'added'
+            : 'missing'
+          : extensionState
 
   return (
     <>

@@ -38,6 +38,9 @@ async function startServices(p: RuntimeProject) {
     await (
       await import('./project-storage-runtime.ts')
     ).ensureProjectStorage({ ...p, db_port: ports.dbPort })
+  await (
+    await import('./project-engine-lifecycle.ts')
+  ).restoreProjectEngines({ ...p, db_port: ports.dbPort })
   for (let i = 0; i < 30; i++) {
     try {
       if (

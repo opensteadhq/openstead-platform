@@ -1,3 +1,8 @@
+import { projectEdgeGateway } from './project-edge-gateway.ts'
+import { projectStorageAdvanced } from './project-storage-advanced.ts'
+import { projectEdge } from './project-edge.ts'
+import { projectRealtime } from './project-realtime.ts'
+import { projectRealtimeGateway } from './project-realtime-gateway.ts'
 import { projectStorageGateway } from './project-storage-gateway.ts'
 import { projectStorage } from './project-storage.ts'
 import { projectAuthAnalytics } from './project-auth-analytics.ts'
@@ -49,13 +54,15 @@ import { sql } from './database.ts'
 export const app = new Hono<Env>()
 app.use('*', (c, next) =>
   bodyLimit({
-    maxSize: c.req.path.match(/^\/project\/[a-f0-9]{20}\/storage\/v1(?:\/|$)/)
-      ? 53 * 1024 * 1024
-      : c.req.path.startsWith('/platform/pg-meta/') ||
-          c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
-          c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
-        ? 2 * 1024 * 1024
-        : 64 * 1024,
+    maxSize: c.req.path.match(/^\/v1\/projects\/[a-f0-9]{20}\/functions\/deploy$/)
+      ? 9 * 1024 * 1024
+      : c.req.path.match(/^\/project\/[a-f0-9]{20}\/storage\/v1(?:\/|$)/)
+        ? 53 * 1024 * 1024
+        : c.req.path.startsWith('/platform/pg-meta/') ||
+            c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
+            c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
+          ? 2 * 1024 * 1024
+          : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
   })(c, next)
 )
@@ -120,7 +127,7 @@ const dataCors = cors({
   allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage)\/v1(?:\/|$)/.test(
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime)\/v1(?:\/|$)/.test(
     c.req.path
   )
     ? c.req.path.includes('/storage/v1')
@@ -151,7 +158,7 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage)\/v1(?:\/|$)/.test(
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime)\/v1(?:\/|$)/.test(
       c.req.path
     )
   )
@@ -176,6 +183,11 @@ app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
 app.route('/', projectDatabaseConfig)
 app.route('/', projectStorageGateway)
+app.route('/', projectEdgeGateway)
+app.route('/', projectEdge)
+app.route('/', projectRealtime)
+app.route('/', projectRealtimeGateway)
+app.route('/', projectStorageAdvanced)
 app.route('/', projectStorage)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)

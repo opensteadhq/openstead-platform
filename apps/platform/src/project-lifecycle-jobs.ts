@@ -84,6 +84,7 @@ export async function runProjectLifecycle() {
           .parse(job.project_ref)
       if (job.action === 'delete') await removeProjectRuntime(job.project_ref)
       else if (job.action === 'pause') {
+        await (await import('./project-engine-lifecycle.ts')).stopProjectEngines(p)
         const children = await ownedReplicaContainers(p.ref)
         if (children.length) await docker(['stop', '--time', '5', ...children])
         try {
@@ -107,6 +108,8 @@ export async function runProjectLifecycle() {
         await sql`update openstead.project_replicas set status='INACTIVE' where project_ref=${p.ref} and status in ('ACTIVE_HEALTHY','ACTIVE_UNHEALTHY')`
       } else {
         if (job.action === 'restart')
+          await (await import('./project-engine-lifecycle.ts')).stopProjectEngines(p)
+        if (job.action === 'restart')
           await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
         const compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
         await docker([
@@ -126,6 +129,9 @@ export async function runProjectLifecycle() {
         await (
           await import('./project-storage-runtime.ts')
         ).ensureProjectStorage({ ...p, db_port: ports.dbPort })
+        await (
+          await import('./project-engine-lifecycle.ts')
+        ).restoreProjectEngines({ ...p, db_port: ports.dbPort })
         await sql`update openstead.projects set db_port=${ports.dbPort},rest_port=${ports.restPort} where ref=${p.ref}`
         let healthy = false
         for (let i = 0; i < 40 && !healthy; i++) {

@@ -192,3 +192,33 @@ describe('getEdgeFunctionTestUrl', () => {
     ).toBeUndefined()
   })
 })
+
+describe('Openstead project gateway paths', () => {
+  it('preserves the project path when building database function URLs', () => {
+    expect(
+      buildDatabaseEdgeFunctionUrl(
+        'hello',
+        '0123456789abcdefabcd',
+        'http://localhost:8083/project/0123456789abcdefabcd',
+        true
+      )
+    ).toBe('http://localhost:8083/project/0123456789abcdefabcd/functions/v1/hello')
+  })
+  it('allows only the fixed local gateway and a validated project function path', () => {
+    const options = { isPlatform: true }
+    expect(
+      getEdgeFunctionTestUrl(
+        'http://localhost:8083/project/0123456789abcdefabcd/functions/v1/hello',
+        options
+      )
+    ).toBe('http://127.0.0.1:8083/project/0123456789abcdefabcd/functions/v1/hello')
+    for (const url of [
+      'http://localhost:8083/health',
+      'http://localhost:8083/platform/accounts',
+      'http://localhost:8084/project/0123456789abcdefabcd/functions/v1/hello',
+      'http://localhost.evil.test:8083/project/0123456789abcdefabcd/functions/v1/hello',
+      'http://user:pass@localhost:8083/project/0123456789abcdefabcd/functions/v1/hello',
+    ])
+      expect(getEdgeFunctionTestUrl(url, options)).toBeUndefined()
+  })
+})

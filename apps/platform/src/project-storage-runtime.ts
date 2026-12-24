@@ -1,3 +1,4 @@
+import { ensureAdvancedStorage } from './project-storage-advanced-runtime.ts'
 import { STORAGE_IMAGE, validateStorageImage } from './project-storage-source.ts'
 import { ensureStorageControl } from './project-storage-control.ts'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -144,6 +145,8 @@ export async function ensureProjectStorage(project: RuntimeProject) {
       STORAGE_PUBLIC_URL: `http://localhost:8083/project/${ref}/storage/v1`,
       REQUEST_ALLOW_X_FORWARDED_PATH: 'true',
     }
+    if (project.storage_advanced)
+      Object.assign(env, await ensureAdvancedStorage(project, temp, names))
     if (secrets.authSigningKey) {
       const { d, p, q, dp, dq, qi, ...publicKey } = secrets.authSigningKey
       env.JWT_JWKS = JSON.stringify({
@@ -244,6 +247,21 @@ export async function ensureProjectStorage(project: RuntimeProject) {
             imageTransformation: { enabled: true },
             s3Protocol: { enabled: true },
             objectVersioning: { enabled: true },
+            ...(project.storage_advanced
+              ? {
+                  icebergCatalog: {
+                    enabled: true,
+                    maxCatalogs: 5,
+                    maxNamespaces: 10,
+                    maxTables: 20,
+                  },
+                  vectorBuckets: {
+                    enabled: env.VECTOR_ENABLED === 'true',
+                    maxBuckets: 5,
+                    maxIndexes: 10,
+                  },
+                }
+              : {}),
           },
         }),
         signal: AbortSignal.timeout(30000),
@@ -253,11 +271,30 @@ export async function ensureProjectStorage(project: RuntimeProject) {
           'Storage tenant initialization failed: ' + tenant.status + ' ' + (await tenant.text())
         )
     }
-    if (existing.ok && env.JWT_JWKS) {
+    if (existing.ok && (env.JWT_JWKS || project.storage_advanced)) {
       const update = await fetch(`http://127.0.0.1:${adminPort}/tenants/${ref}`, {
         method: 'PATCH',
         headers: adminHeaders,
-        body: JSON.stringify({ jwks: JSON.parse(env.JWT_JWKS) }),
+        body: JSON.stringify({
+          ...(env.JWT_JWKS ? { jwks: JSON.parse(env.JWT_JWKS) } : {}),
+          ...(project.storage_advanced
+            ? {
+                features: {
+                  icebergCatalog: {
+                    enabled: true,
+                    maxCatalogs: 5,
+                    maxNamespaces: 10,
+                    maxTables: 20,
+                  },
+                  vectorBuckets: {
+                    enabled: env.VECTOR_ENABLED === 'true',
+                    maxBuckets: 5,
+                    maxIndexes: 10,
+                  },
+                },
+              }
+            : {}),
+        }),
         signal: AbortSignal.timeout(15000),
       })
       if (!update.ok) throw Error('Storage signing trust could not be refreshed.')

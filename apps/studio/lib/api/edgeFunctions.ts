@@ -12,7 +12,9 @@ export const buildDatabaseEdgeFunctionUrl = (
 ) => {
   if (!isPlatform) return `${SELF_HOSTED_EDGE_FUNCTIONS_URL}/${slug}`
 
-  const projectOrigin = restUrl ? new URL(restUrl).origin : `https://${projectRef}.supabase.co`
+  const projectOrigin = restUrl
+    ? restUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '')
+    : `https://${projectRef}.openstead.tech`
   return `${projectOrigin}/functions/v1/${slug}`
 }
 
@@ -24,7 +26,9 @@ export const isEdgeFunctionUrl = (
 ) => {
   if (!isPlatform && url.startsWith(`${SELF_HOSTED_EDGE_FUNCTIONS_URL}/`)) return true
 
-  const projectOrigin = restUrl ? new URL(restUrl).origin : undefined
+  const projectOrigin = restUrl
+    ? restUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '')
+    : undefined
   if (projectOrigin && url.startsWith(`${projectOrigin}/functions/v1/`)) return true
 
   return PLATFORM_TLDS.some(
@@ -79,6 +83,17 @@ export const getEdgeFunctionTestUrl = (
   if (parsed.username !== '' || parsed.password !== '') return undefined
 
   const { hostname, pathname, search } = parsed
+  const localPath =
+    /^\/project\/[a-f0-9]{20}\/functions\/v1\/[a-z][a-z0-9_-]{0,62}(?:\/[a-zA-Z0-9_./-]*)?$/
+  if (
+    isPlatform &&
+    parsed.protocol === 'http:' &&
+    parsed.hostname === 'localhost' &&
+    parsed.port === '8083' &&
+    localPath.test(pathname)
+  ) {
+    return withQuery(`http://127.0.0.1:8083${pathname}`, search)
+  }
   if (!EDGE_FUNCTION_PATHNAME.test(pathname)) return undefined
 
   if (!isPlatform) {

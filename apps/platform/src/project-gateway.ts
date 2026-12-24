@@ -66,35 +66,55 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
       ).ok
     } catch {}
   }
+  let realtimeHealthy = false
+  if (p.realtime_port && p.status === 'ACTIVE_HEALTHY') {
+    try {
+      realtimeHealthy = (
+        await fetch(`http://127.0.0.1:${p.realtime_port}/healthcheck`, {
+          signal: AbortSignal.timeout(2000),
+        })
+      ).ok
+    } catch {}
+  }
   return c.json(
     ['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
       name,
       healthy:
-        name === 'storage'
-          ? storageHealthy
-          : name === 'auth'
-            ? authHealthy
-            : ['db', 'rest'].includes(name) && restHealthy,
+        name === 'realtime'
+          ? realtimeHealthy
+          : name === 'storage'
+            ? storageHealthy
+            : name === 'auth'
+              ? authHealthy
+              : ['db', 'rest'].includes(name) && restHealthy,
       status:
-        name === 'storage'
+        name === 'realtime'
           ? p.status === 'INACTIVE'
             ? 'DISABLED'
-            : storageHealthy
+            : realtimeHealthy
               ? 'ACTIVE_HEALTHY'
-              : 'UNHEALTHY'
-          : name === 'auth'
-            ? authHealthy
-              ? 'ACTIVE_HEALTHY'
-              : 'UNHEALTHY'
-            : ['db', 'rest'].includes(name)
-              ? restHealthy
+              : p.realtime_port
+                ? 'UNHEALTHY'
+                : 'DISABLED'
+          : name === 'storage'
+            ? p.status === 'INACTIVE'
+              ? 'DISABLED'
+              : storageHealthy
                 ? 'ACTIVE_HEALTHY'
-                : p.status === 'COMING_UP'
-                  ? 'COMING_UP'
-                  : p.status === 'INACTIVE'
-                    ? 'DISABLED'
-                    : 'UNHEALTHY'
-              : 'DISABLED',
+                : 'UNHEALTHY'
+            : name === 'auth'
+              ? authHealthy
+                ? 'ACTIVE_HEALTHY'
+                : 'UNHEALTHY'
+              : ['db', 'rest'].includes(name)
+                ? restHealthy
+                  ? 'ACTIVE_HEALTHY'
+                  : p.status === 'COMING_UP'
+                    ? 'COMING_UP'
+                    : p.status === 'INACTIVE'
+                      ? 'DISABLED'
+                      : 'UNHEALTHY'
+                : 'DISABLED',
       info:
         name === 'rest'
           ? {

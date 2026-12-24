@@ -14,6 +14,8 @@ permissionRoutes.get('/v2', async (c) => {
     { ref: string; slug: string; role: keyof typeof rolePermissions }[]
   >`select p.ref,o.slug,m.role from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where m.user_id=${c.get('account').id}`
   const read = [
+    'realtime_config_read',
+    'edge_functions_read',
     'storage_read',
     'storage_config_read',
     'project_admin_read',
@@ -52,6 +54,8 @@ permissionRoutes.get('/v2', async (c) => {
             ...(p.role === 'readonly' ? [] : write),
             ...(['owner', 'administrator'].includes(p.role)
               ? [
+                  'realtime_config_write',
+                  'edge_functions_write',
                   'storage_config_write',
                   'api_gateway_keys_secret_read',
                   'project_admin_write',

@@ -28,7 +28,7 @@ export const runtimeSettings = z
     OPENSTEAD_POSTGRES_IMAGE: z
       .string()
       .regex(/^[a-zA-Z0-9._/@:-]+$/)
-      .default('postgres:17-alpine'),
+      .default('openstead/project-postgres:17-vector-wal2json'),
     OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
   })
   .parse(process.env)
@@ -78,6 +78,10 @@ export type RuntimeProject = {
   runtime_secrets: string | null
   db_port: number | null
   rest_port: number | null
+  storage_advanced?: boolean
+  realtime_config?: Record<string, unknown>
+  realtime_port?: number | null
+  edge_port?: number | null
   storage_admin_port?: number | null
   storage_port?: number | null
   auth_port: number | null
@@ -115,7 +119,13 @@ export async function removeProjectRuntime(ref: string) {
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
+  const deployments = containers.filter((name) => name.startsWith(`openstead-project-${ref}-edge-`))
   for (const name of [
+    ...deployments,
+    `openstead-project-${ref}-realtime`,
+    `openstead-project-${ref}-analytics-adapter`,
+    `openstead-project-${ref}-analytics-catalog`,
+    `openstead-project-${ref}-analytics-objects`,
     `openstead-project-${ref}-storage`,
     `openstead-project-${ref}-storage-control`,
     `openstead-project-${ref}-imgproxy`,
@@ -125,6 +135,8 @@ export async function removeProjectRuntime(ref: string) {
     n.db,
   ])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
+  const edge = await import('./project-edge-runtime.ts')
+  await rm(join(edge.edgeRoot, ref), { recursive: true, force: true })
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
   await (await import('./project-pitr-storage.ts')).removePitrArtifacts(ref)
   await (await import('./project-backup-storage.ts')).removeProjectBackupArtifacts(ref)
@@ -134,6 +146,11 @@ export async function removeProjectRuntime(ref: string) {
     await docker(['volume', 'rm', `openstead-project-${ref}-storage-data`])
   if (volumes.includes(`openstead-project-${ref}-storage-control-data`))
     await docker(['volume', 'rm', `openstead-project-${ref}-storage-control-data`])
+  for (const volume of [
+    `openstead-project-${ref}-analytics-objects-data`,
+    `openstead-project-${ref}-analytics-catalog-data`,
+  ])
+    if (volumes.includes(volume)) await docker(['volume', 'rm', volume])
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
   if (volumes.includes(`openstead-project-${ref}-pooler-config`))
     await docker(['volume', 'rm', `openstead-project-${ref}-pooler-config`])
@@ -258,6 +275,12 @@ async function initialize(project: RuntimeProject) {
           : blockDisk
             ? BLOCK_IMAGE
             : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
+        '-c',
+        'wal_level=logical',
+        '-c',
+        'max_replication_slots=10',
+        '-c',
+        'max_wal_senders=10',
         '-c',
         'max_connections=40',
         '-c',
@@ -428,6 +451,10 @@ async function initialize(project: RuntimeProject) {
     await (
       await import('./project-storage-runtime.ts')
     ).ensureProjectStorage({ ...project, db_port: dbPort })
+    await step(project.ref, 'Starting Realtime API')
+    await (
+      await import('./project-engine-lifecycle.ts')
+    ).restoreProjectEngines({ ...project, db_port: dbPort }, true)
     if (!isHa)
       await (
         await import('./project-connection-runtime.ts')

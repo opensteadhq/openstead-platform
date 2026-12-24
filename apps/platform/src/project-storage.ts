@@ -107,7 +107,11 @@ projectStorage.get('/platform/projects/:ref/config/storage', authenticate, async
   return c.json({
     fileSizeLimit: value.fileSizeLimit,
     features: value.features,
-    capabilities: { list_v2: true, object_versioning: true, iceberg_catalog: false },
+    capabilities: {
+      list_v2: true,
+      object_versioning: true,
+      iceberg_catalog: p.storage_advanced === true,
+    },
     external: { upstreamTarget: 'main' },
     migrationVersion: value.migrationVersion,
   })
@@ -427,3 +431,5 @@ projectStorage.post('/platform/storage/:ref/cdn/:action', authenticate, async (c
     message: 'A CDN is not connected to this project. Objects are served directly from Storage.',
   })
 })
+
+export { authorize as authorizeStorage, upstream as storageUpstream, relay as relayStorage }

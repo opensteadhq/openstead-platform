@@ -1,3 +1,5 @@
+import { attachRealtimeUpgrades } from './project-realtime-gateway.ts'
+import type { Server } from 'node:http'
 import { pruneAuthLogStores } from './project-auth-log-store.ts'
 import { reconcileAuthLogCollectors, stopAuthLogCollectors } from './project-auth-log-collector.ts'
 import { runtimeSettings } from './project-runtime.ts'
@@ -25,6 +27,7 @@ await migrate()
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.PORT }, () =>
   console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
 )
+attachRealtimeUpgrades(server as Server)
 let logsRunning = false
 const collectLogs = async () => {
   if (logsRunning) return

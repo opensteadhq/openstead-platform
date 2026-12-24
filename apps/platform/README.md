@@ -521,3 +521,14 @@ The fork's `openstead` branch publishes `ghcr.io/opensteadhq/storage:sha-<commit
 
 
 Fork acceptance verified the running image's `opensteadhq/storage` source/revision and version endpoint, all 15 native Storage integration checks, and the original browser upload, version restore, archive recovery, S3 endpoint and URL-signing-key screens. The fork's unit suite passed 5,134 tests (four skipped). Both platform and dashboard typechecks passed after repairing stale local dependency links from a removed comparison checkout. The preserved F025 project was not modified.
+
+
+### F051–F055 native engine integration (acceptance in progress)
+
+Realtime and Edge Runtime are pinned to the Openstead forks in `src/project-engine-source.ts`. Build with `node --env-file=.env scripts/build-engine.ts realtime` and `node --env-file=.env scripts/build-engine.ts edge`. Startup validates source and revision labels and uses the inspected image ID. These are development adapters; the production provisioner restriction remains enforced.
+
+The development PostgreSQL image adds pgvector and wal2json to the existing GraphQL-capable PostgreSQL 17 image. Build `runtime/graphql` as `openstead-local-postgres:17`, then `runtime/postgres` as `openstead/project-postgres:17-vector-wal2json`. New projects enable logical replication. Analytics uses isolated RustFS, Apache Iceberg REST catalog, persistent catalog/object volumes, and a single-warehouse URL adapter. Standard Storage continues using its existing volume. Vector data lives in the project database with native Storage migrations and pgvector.
+
+Verified native checks: analytics bucket/namespace/table create and list; vector bucket/index creation, vector insertion and similarity query; Realtime public broadcast, presence, RLS-protected private channel allow/deny, PostgreSQL INSERT delivery, configuration save/read/restore; Edge deployment, JWT enforcement, invocation, immutable versions, multipart source retrieval, original dashboard template invocation, and invalid-source rejection preserving the prior callable version. Temporary Realtime settings were restored.
+
+Browser checks so far: analytics bucket navigation, original function list/detail, Realtime settings persistence, and the original Edge tester returning HTTP 200 with the active version response. Full create/edit/delete browser acceptance, analytics/vector wrapper integration, restart/restore acceptance, and comprehensive scoped-token/isolation checks remain outstanding. Edge logs and performance collection belong to F057 and are not implemented here. Do not mark the five features fully accepted yet. SSO and Stripe partner onboarding remain pending.

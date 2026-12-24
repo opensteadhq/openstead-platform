@@ -59,13 +59,16 @@ export const AnalyticBucketDetails = () => {
   const wrapperValues = convertKVStringArrayToJson(wrapperInstance?.server_options ?? [])
   const integration = INTEGRATIONS.find((i) => i.id === 'iceberg_wrapper' && i.type === 'wrapper')
   const wrapperMeta = (integration?.type === 'wrapper' && integration.meta) as WrapperMeta
-  const state = isLoadingWrapperInstance
-    ? 'loading'
-    : extensionState === 'installed'
-      ? wrapperInstance
-        ? 'added'
-        : 'missing'
-      : extensionState
+  const state =
+    extensionState !== 'installed'
+      ? extensionState
+      : isLoadingWrapperInstance
+        ? 'loading'
+        : extensionState === 'installed'
+          ? wrapperInstance
+            ? 'added'
+            : 'missing'
+          : extensionState
 
   const wrapperTables = useMemo(() => {
     if (!wrapperInstance) return []
@@ -80,7 +83,7 @@ export const AnalyticBucketDetails = () => {
 
   const { data: namespacesData = [], isPending: isLoadingNamespaces } = useIcebergNamespacesQuery({
     projectRef,
-    warehouse: wrapperValues.warehouse,
+    warehouse: wrapperValues.warehouse ?? bucket?.name,
   })
 
   const namespaces = useMemo(() => {

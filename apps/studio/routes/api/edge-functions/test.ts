@@ -29,7 +29,7 @@ async function handlePost({ request }: ApiHandlerContext) {
       return Response.json(
         {
           status: 400,
-          error: { message: 'Provided URL is not a valid Supabase edge function URL' },
+          error: { message: 'Provided URL is not a valid Openstead edge function URL' },
         },
         { status: 400 }
       )

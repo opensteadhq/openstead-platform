@@ -10,6 +10,66 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  ...['analytics-buckets', 'vector-buckets'].flatMap((kind) => [
+    ...(['GET', 'POST'] as const).map((method) => ({
+      method,
+      path: `/platform/storage/{ref}/${kind}`,
+      permission: method === 'GET' ? 'storage_read' : 'storage_write',
+    })),
+    ...(['GET', 'DELETE'] as const).map((method) => ({
+      method,
+      path: `/platform/storage/{ref}/${kind}/{id}`,
+      permission: method === 'GET' ? 'storage_read' : 'storage_write',
+    })),
+  ]),
+  ...[
+    '/vector-buckets/{id}/indexes',
+    '/analytics-buckets/{id}/namespaces',
+    '/analytics-buckets/{id}/namespaces/{namespace}/tables',
+  ].flatMap((path) =>
+    (['GET', 'POST'] as const).map((method) => ({
+      method,
+      path: `/platform/storage/{ref}${path}`,
+      permission: method === 'GET' ? 'storage_read' : 'storage_write',
+    }))
+  ),
+  ...[
+    '/vector-buckets/{id}/indexes/{index}',
+    '/analytics-buckets/{id}/namespaces/{namespace}',
+    '/analytics-buckets/{id}/namespaces/{namespace}/tables/{table}',
+  ].map((path) => ({
+    method: 'DELETE' as const,
+    path: `/platform/storage/{ref}${path}`,
+    permission: 'storage_write',
+  })),
+
+  { method: 'GET', path: '/v1/projects/{ref}/functions', permission: 'edge_functions_read' },
+  {
+    method: 'POST',
+    path: '/v1/projects/{ref}/functions/deploy',
+    permission: 'edge_functions_write',
+  },
+  ...(['GET', 'PATCH', 'DELETE'] as const).map((method) => ({
+    method,
+    path: '/v1/projects/{ref}/functions/{slug}',
+    permission: method === 'GET' ? 'edge_functions_read' : 'edge_functions_write',
+  })),
+  {
+    method: 'GET',
+    path: '/v1/projects/{ref}/functions/{slug}/body',
+    permission: 'edge_functions_read',
+  },
+
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/config/realtime',
+    permission: 'realtime_config_read',
+  },
+  {
+    method: 'PATCH',
+    path: '/platform/projects/{ref}/config/realtime',
+    permission: 'realtime_config_write',
+  },
   {
     method: 'GET',
     path: '/platform/projects/{ref}/config/storage',
@@ -318,9 +378,13 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'realtime_config_read',
+    'edge_functions_read',
     'storage_read',
     'storage_write',
     'storage_config_read',
+    'realtime_config_write',
+    'edge_functions_write',
     'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',
@@ -348,9 +412,13 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'realtime_config_read',
+    'edge_functions_read',
     'storage_read',
     'storage_write',
     'storage_config_read',
+    'realtime_config_write',
+    'edge_functions_write',
     'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',
@@ -375,6 +443,8 @@ export const roleScopes = {
     'organization_projects_create',
   ],
   developer: [
+    'realtime_config_read',
+    'edge_functions_read',
     'storage_read',
     'storage_write',
     'storage_config_read',
@@ -393,6 +463,8 @@ export const roleScopes = {
     'organization_projects_read',
   ],
   readonly: [
+    'realtime_config_read',
+    'edge_functions_read',
     'storage_read',
     'storage_config_read',
     'project_config_read',

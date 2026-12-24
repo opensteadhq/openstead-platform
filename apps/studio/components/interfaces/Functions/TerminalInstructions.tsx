@@ -152,7 +152,7 @@ export const TerminalInstructions = forwardRef<
                 <a
                   target="_blank"
                   rel="noreferrer"
-                  href="https://github.com/supabase/supabase/tree/master/examples/edge-functions/supabase/functions"
+                  href="https://github.com/opensteadhq/openstead-platform/tree/openstead/examples/edge-functions/supabase/functions"
                 >
                   Examples
                 </a>
