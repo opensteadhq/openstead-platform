@@ -25,11 +25,16 @@ test('destination encryption and response masking prevent disclosure', () => {
 })
 test('edits preserve credentials only for an unchanged recipient', () => {
   const edit = { clickhouse: { url: 'https://example.com', user: 'etl', database: 'updated' } }
-  assert.equal(mergeDestination(edit, destination).clickhouse.password, 'private-password')
   assert.equal(
-    mergeDestination(
-      { clickhouse: { ...edit.clickhouse, url: 'https://other.example.com' } },
-      destination
+    (mergeDestination(edit, destination) as typeof destination).clickhouse.password,
+    'private-password'
+  )
+  assert.equal(
+    (
+      mergeDestination(
+        { clickhouse: { ...edit.clickhouse, url: 'https://other.example.com' } },
+        destination
+      ) as typeof destination
     ).clickhouse.password,
     undefined
   )

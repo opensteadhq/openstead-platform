@@ -1,3 +1,9 @@
+import {
+  productionPipelineReady,
+  pipelineRates,
+  ingestPipelineJournal,
+  samplePipelineHours,
+} from './project-pipeline-metering.ts'
 import { projectAdmin } from './project-connection-runtime.ts'
 import { config as platformConfig } from './config.ts'
 import { randomBytes } from 'node:crypto'
@@ -32,7 +38,7 @@ const base = '/platform/replication/:ref'
 const v2 = '/platform/replication/v2/:ref/sources/:source_id'
 projectPipelines.use('/platform/replication/*', authenticate)
 projectPipelines.use('/platform/replication/*', async (c, next) => {
-  if (platformConfig.NODE_ENV === 'production')
+  if (platformConfig.NODE_ENV === 'production' && !productionPipelineReady())
     throw new HTTPException(503, { message: 'Pipelines is not configured for this deployment.' })
   return next()
 })
@@ -58,6 +64,14 @@ async function access(c: Context<Env>, write = false) {
   )
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (write && platformConfig.NODE_ENV === 'production') {
+    const [billing] =
+      await sql`select enabled from openstead.pipeline_billing_accounts where organization_id=${p.organization_id}`
+    if (!billing?.enabled)
+      throw new HTTPException(403, {
+        message: 'Enable pipeline usage billing before changing pipelines.',
+      })
+  }
   const cluster = c.req.query('cluster_id')
   if (cluster && cluster !== 'openstead-local')
     throw new HTTPException(400, { message: 'Unknown pipeline region.' })
@@ -236,7 +250,7 @@ projectPipelines.post(base + '/destinations/validate', async (c) => {
         {
           name: 'destination',
           reason:
-            'Could not connect to the ClickHouse destination. Check its URL, database, and credentials.',
+            'Could not connect to the destination. Check its endpoint, database, and credentials.',
           failure_type: 'critical',
         },
       ],
@@ -292,7 +306,12 @@ projectPipelines.post(base + '/destinations-pipelines/:destination_id/:pipeline_
 for (const action of ['start', 'stop', 'restart'])
   projectPipelines.post(base + '/pipelines/:pipeline_id/' + action, async (c) => {
     const { p, r } = await record(c, true)
-    if (action !== 'start') await stopPipelineRuntime(r.id)
+    if (action !== 'start') {
+      await stopPipelineRuntime(r.id)
+      const meter = { id: r.id, project_ref: p.ref, organization_id: p.organization_id }
+      await ingestPipelineJournal(meter)
+      await samplePipelineHours(meter)
+    }
     if (action !== 'stop' && p.status !== 'ACTIVE_HEALTHY')
       throw new HTTPException(409, {
         message: 'The project must be active before starting a pipeline.',
@@ -313,6 +332,10 @@ projectPipelines.delete(
     const { p, r } = await record(c, true)
     if (String(r.destination_id) !== c.req.param('destination_id'))
       throw new HTTPException(404, { message: 'Destination not found.' })
+    await stopPipelineRuntime(r.id)
+    const meter = { id: r.id, project_ref: p.ref, organization_id: p.organization_id }
+    await ingestPipelineJournal(meter)
+    await samplePipelineHours(meter)
     await removePipelineRuntime(r.id)
     const db = branchDatabase(p)
     try {
@@ -459,16 +482,21 @@ projectPipelines.get(
       await publication(db, name)
       const tables =
         await db`select schemaname as schema,tablename as name,pg_total_relation_size(format('%I.%I',schemaname,tablename)::regclass)::float8 as estimated_bytes,false as is_row_filtered from pg_publication_tables where pubname=${name}`
+      const rates =
+        platformConfig.NODE_ENV === 'production' ? pipelineRates() : { hour: 0, copy: 0, stream: 0 }
       return c.json({
         currency: 'usd',
-        pipeline: { hourly_cost: 0, monthly_cost: 0 },
+        pipeline: { hourly_cost: rates.hour, monthly_cost: rates.hour * 730 },
         table_copy: {
-          rate_per_gb: 0,
+          rate_per_gb: rates.copy,
           total_bytes: tables.reduce((n, t) => n + t.estimated_bytes, 0),
-          total_cost: 0,
-          tables: tables.map((t) => ({ ...t, estimated_cost: 0 })),
+          total_cost: (tables.reduce((n, t) => n + t.estimated_bytes, 0) / 1e9) * rates.copy,
+          tables: tables.map((t) => ({
+            ...t,
+            estimated_cost: (t.estimated_bytes / 1e9) * rates.copy,
+          })),
         },
-        streaming: { rate_per_gb: 0 },
+        streaming: { rate_per_gb: rates.stream },
       })
     } finally {
       await db.end()

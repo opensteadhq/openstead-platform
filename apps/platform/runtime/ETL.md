@@ -8,13 +8,13 @@ Build the ClickHouse runtime from that fork checkout:
 
 ```sh
 docker build -f apps/platform/runtime/etl.Dockerfile \
-  -t openstead/etl-replicator:8c9e45834c60a375a635e76df3382e07c181389c \
+  -t openstead/etl-replicator:22f6f69ff2744d94519443175cb79ea2fb6ab2b2 \
   /path/to/etl
 ```
 
-The image enables ClickHouse only. BigQuery, DuckLake and Snowflake are not
-enabled by this adapter. They require separate connector configuration and
-acceptance tests before being advertised.
+The small image enables ClickHouse and durable usage reporting. Build the complete fork Dockerfile
+with the egress feature for BigQuery, DuckLake, Snowflake and durable accounting.
+Provider credentials are required for live destination acceptance.
 
 Each pipeline has an isolated container, resource limits, a project network,
 encrypted destination credentials, and stable replication identity. Source helpers
@@ -52,6 +52,59 @@ cleans up its pipeline, source tables and publication. It expects a disposable
 ClickHouse container named `openstead-f070-clickhouse` on the fixture's project
 network, exposing its HTTP listener on loopback port 18123.
 
-Local cost estimates currently report zero Openstead charges. Production
-metering and paid pipeline entitlements are not implemented by this adapter.
-Production pipeline routes remain disabled until those requirements are implemented.
+Local cost estimates currently report zero Openstead charges. Production metering and organization billing mappings must be explicitly
+configured as described below before production routes become available.
+
+## Additional destinations and usage billing
+
+The adapter accepts BigQuery service-account JSON, Snowflake RSA key pairs, and
+DuckLake PostgreSQL catalogs with S3 storage. Provider validation uses fixed Google
+and Snowflake HTTPS endpoints. DuckLake catalogs require verified TLS and public
+addresses. The managed-project catalog/storage shortcut is not yet supported;
+the original component defaults to manual fields and disables that shortcut. Local acceptance can explicitly
+allow a single catalog URL using `OPENSTEAD_ETL_TEST_CATALOG`.
+
+Build the full fork image and set
+
+```sh
+docker build -f crates/etl-replicator/Dockerfile --build-arg ENABLE_EGRESS=true \
+  -t openstead/etl-replicator:22f6f69ff2744d94519443175cb79ea2fb6ab2b2-all .
+```
+
+Then set
+`OPENSTEAD_ETL_ALL_IMAGE` to its immutable tag. Production startup checks the image’s durable-usage capability label. Enable the original destination
+choices with `NEXT_PUBLIC_OPENSTEAD_ETL_ALL_ENABLED=true` only after installing
+that image. The engine writes acknowledged byte records to a persistent mounted
+journal. The importer commits event IDs and byte offsets atomically; restart,
+partial writes and importer replay cannot duplicate an existing event ID.
+Pipeline running time is recorded in seconds from Docker process timestamps.
+
+Production activation additionally requires:
+
+- `OPENSTEAD_ETL_PRODUCTION_ENABLED=true`
+- Explicit nonnegative `OPENSTEAD_ETL_HOURLY_USD`,
+  `OPENSTEAD_ETL_COPY_GB_USD`, `OPENSTEAD_ETL_STREAM_GB_USD`.
+- `STRIPE_SECRET_KEY` and meter event names in `OPENSTEAD_ETL_SECONDS_METER`,
+  `OPENSTEAD_ETL_COPY_BYTES_METER`, `OPENSTEAD_ETL_STREAM_BYTES_METER`.
+- An enabled, operator-managed `pipeline_billing_accounts` mapping for each
+  organization to its Stripe customer. Customers cannot assign this mapping.
+- One active Stripe subscription per customer tagged with `metadata.openstead_plan`
+  (`free`, `pro`, `team`, `enterprise` or `platform`). Its real billing period is read
+  through the versioned Stripe API; ambiguous or unavailable subscriptions fail closed.
+
+Stripe meters must aggregate `payload[value]` by sum and identify the customer
+with `payload[stripe_customer_id]`. Configure Stripe price scaling for seconds
+per hour and bytes per decimal GB. Price configuration must match these rates.
+The outbox uses the event ID as both the identifier and idempotency key. Failed
+deliveries retry with backoff. Undelivered events older than 23 hours remain in
+the ledger for operator reconciliation and are never automatically resubmitted
+outside the duplicate-protection window. HTTP acceptance is delivery, not proof
+of invoice settlement; production Stripe acceptance still requires real credentials.
+
+Usage totals and daily quantities use the existing organization Usage API and
+original Pipelines components. Ledger rows survive pipeline deletion. Organization deletion removes its active billing mapping and detaches retained accounting records without discarding their delivery evidence. Journals
+must reside on durable host storage and must not be manually truncated. Keep
+backups of both the ledger and journals. Process failure between destination
+acknowledgment and journal fsync is not an exactly-once billing guarantee; replay
+may be metered again by the engine. Validate the business policy for replayed
+payloads before activating paid pipelines.

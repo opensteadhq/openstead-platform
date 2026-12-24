@@ -65,7 +65,7 @@ import { useIsOrioleDb } from '@/hooks/misc/useSelectedProject'
 const DUCKLAKE_MODE_OPTIONS = [
   {
     value: DUCKLAKE_MODE_SUPABASE,
-    label: 'Use this Supabase project',
+    label: 'Use this Openstead project',
     description:
       'Uses this project’s Postgres database and Storage. Pipelines creates the required credentials.',
   },
@@ -96,8 +96,16 @@ const DuckLakeModeSelector = ({
           key={option.value}
           value={option.value}
           label={option.label}
-          description={option.description}
-          disabled={isOrioleDb && option.value === DUCKLAKE_MODE_SUPABASE}
+          description={
+            option.value === DUCKLAKE_MODE_SUPABASE &&
+            process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+              ? 'Managed catalog linking is not configured. Enter catalog and storage connection details instead.'
+              : option.description
+          }
+          disabled={
+            (isOrioleDb || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') &&
+            option.value === DUCKLAKE_MODE_SUPABASE
+          }
         />
       ))}
     </RadioGroupStacked>

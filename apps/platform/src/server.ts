@@ -1,3 +1,4 @@
+import { runPipelineMetering } from './project-pipeline-metering.ts'
 import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
 import { runProjectLogDrains } from './project-log-drains.ts'
 import { runGitHubBranches } from './github-branch-worker.ts'
@@ -128,7 +129,16 @@ const drainTimer = setInterval(async () => {
   }
 }, 5000)
 drainTimer.unref()
+const pipelineMeterTimer = setInterval(
+  () =>
+    void runPipelineMetering().catch(() =>
+      console.error('Pipeline accounting is pending; collection will retry.')
+    ),
+  5000
+)
+pipelineMeterTimer.unref()
 async function shutdown() {
+  clearInterval(pipelineMeterTimer)
   clearInterval(authLogsTimer)
   clearInterval(drainTimer)
   clearInterval(projectTimer)

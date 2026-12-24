@@ -20,14 +20,14 @@
     "postgres": "4.3.0",
     "smol-toml": "catalog:",
     "ws": "8.23.1",
-    "zod": "3.25.76"
+    "zod": "3.25.76",
+    "aws4fetch": "1.0.20"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/nodemailer": "7.0.12",
     "@types/ws": "8.18.2",
     "api-types": "workspace:*",
-    "aws4fetch": "1.0.20",
     "otpauth": "9.6.0",
     "typescript": "catalog:"
   }

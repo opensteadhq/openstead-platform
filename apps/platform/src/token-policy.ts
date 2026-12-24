@@ -10,6 +10,11 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  ...[
+    '/platform/organizations/{slug}/usage',
+    '/platform/organizations/{slug}/usage/daily',
+    '/platform/organizations/{slug}/billing/subscription',
+  ].map((path) => ({ method: 'GET' as const, path, permission: 'billing_read' })),
   ...(['GET', 'POST'] as const).map((method) => ({
     method,
     path: '/v1/projects/{ref}/branches',
@@ -437,6 +442,7 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'billing_read',
     'realtime_config_read',
     'edge_functions_read',
     'storage_read',
@@ -473,6 +479,7 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'billing_read',
     'realtime_config_read',
     'edge_functions_read',
     'storage_read',

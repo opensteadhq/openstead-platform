@@ -329,19 +329,16 @@ const isObjectEmpty = (obj: Object) => {
 export function useFlag<T = boolean>(name: string) {
   const flagStore = useFeatureFlags()
   if (
-    [
-      'etlEnableBigQueryPrivateAlpha',
-      'etlEnableDucklakePrivateAlpha',
-      'etlEnableSnowflakePrivateAlpha',
-    ].includes(name) &&
+    name.startsWith('etlEnable') &&
+    name.endsWith('PrivateAlpha') &&
     process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   )
-    return '' as T
-  if (
-    name === 'etlEnableClickHousePrivateAlpha' &&
-    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
-  )
-    return (process.env.NODE_ENV !== 'production' ? 'all' : '') as T
+    return (
+      process.env.NEXT_PUBLIC_OPENSTEAD_ETL_ALL_ENABLED === 'true' ||
+      name === 'etlEnableClickHousePrivateAlpha'
+        ? 'all'
+        : ''
+    ) as T
   if (
     (name === 'storageVersioningPrivateAlpha' || name === 'healthAdvisor') &&
     process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'

@@ -132,6 +132,19 @@ try {
     async () =>
       (await query(`SELECT count() FROM public_${table.replaceAll('_', '__')}__current`)) === '1'
   )
+  if (process.env.OPENSTEAD_ETL_EXPECT_JOURNAL === 'true') {
+    const { ingestPipelineJournal } = await import('../src/project-pipeline-metering.ts')
+    await ingestPipelineJournal({
+      id: pipeline.pipeline_id,
+      project_ref: ref,
+      organization_id: p.organization_id,
+    })
+    const usage =
+      await sql`select metric,sum(quantity)::float8 as bytes from openstead.pipeline_usage_events where pipeline_id=${pipeline.pipeline_id} group by metric`
+    assert(usage.some((row) => row.metric === 'PIPELINES_COPY_BACKFILL_DATA' && row.bytes > 0))
+    assert(usage.some((row) => row.metric === 'PIPELINES_REPLICATED_DATA' && row.bytes > 0))
+    console.log('PASS real acknowledged copy and streaming bytes imported from the engine journal')
+  }
   console.log(
     'PASS create, edit, initial copy, live insert/update/delete, stop, restart, durable resume'
   )

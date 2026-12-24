@@ -28,10 +28,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/app/target,sharing=locked \
     find crates -type f -exec touch {} + && \
-    cargo build --locked --release -p etl-replicator --bin etl-replicator --no-default-features --features clickhouse && \
+    cargo build --locked --release -p etl-replicator --bin etl-replicator --no-default-features --features clickhouse,egress && \
     mkdir -p /app/bin && cp target/release/etl-replicator /app/bin/ && strip /app/bin/etl-replicator
 FROM gcr.io/distroless/cc-debian13:nonroot
 WORKDIR /app
 COPY --from=builder /app/bin/etl-replicator ./etl-replicator
+LABEL tech.openstead.etl.egress="true"
 USER nonroot:nonroot
 ENTRYPOINT ["./etl-replicator"]

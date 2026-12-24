@@ -106,7 +106,9 @@ export const generateDefaultValues = ({
     // New destinations default to the managed mode, which keeps the catalog and storage in the
     // current project. Existing destinations always read back as the resolved/custom shape, so
     // edit mode is locked to custom connection details.
-    ducklakeMode: (editMode ? DUCKLAKE_MODE_CUSTOM : DUCKLAKE_MODE_SUPABASE) as DucklakeMode,
+    ducklakeMode: (editMode || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? DUCKLAKE_MODE_CUSTOM
+      : DUCKLAKE_MODE_SUPABASE) as DucklakeMode,
     ducklakeStorageBucket: '',
     ducklakeCatalogUrl: ducklakeConfig?.catalog_url ?? '',
     ducklakeDataPath: ducklakeConfig?.data_path ?? '',

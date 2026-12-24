@@ -1,4 +1,4 @@
-import { openDestination } from './project-pipeline-config.ts'
+import { openDestination, destinationSecrets } from './project-pipeline-config.ts'
 import { matchesLogFilters } from './log-filter.ts'
 import { readFunctionLogRows } from './project-edge-telemetry.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -213,11 +213,9 @@ export async function reconcileServiceLogs() {
       await sql`select id,destination_encrypted from openstead.pipelines where project_ref=${p.ref}`
     for (const pipeline of pipelines) {
       const name = `openstead-etl-${pipeline.id}`,
-        password = openDestination(pipeline.destination_encrypted).clickhouse.password
+        secrets = destinationSecrets(openDestination(pipeline.destination_encrypted))
       try {
-        active.add(
-          await collect(p.ref, name, 'pipelines', [...redactions, ...(password ? [password] : [])])
-        )
+        active.add(await collect(p.ref, name, 'pipelines', [...redactions, ...secrets]))
       } catch {
         failures.add(name)
       }

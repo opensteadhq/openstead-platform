@@ -1,3 +1,5 @@
+import { usageRoot } from './project-pipeline-metering.ts'
+import { validateWarehouse, warehouseHostMappings } from './project-pipeline-destinations.ts'
 import { randomBytes } from 'node:crypto'
 import { projectAdmin } from './project-connection-runtime.ts'
 import { mkdtemp, mkdir, writeFile, chmod, rm } from 'node:fs/promises'
@@ -16,6 +18,7 @@ import {
 } from './project-pipeline-config.ts'
 export const pipelineContainer = (id: string) => `openstead-etl-${id}`
 export async function destinationTarget(destination: DestinationConfig) {
+  if (!('clickhouse' in destination)) return null
   const url = new URL(destination.clickhouse.url)
   if (url.username || url.password || url.hash || url.search || !['/', ''].includes(url.pathname))
     throw new HTTPException(400, {
@@ -33,7 +36,8 @@ export async function destinationTarget(destination: DestinationConfig) {
   return { url, address: resolution.address, local: false }
 }
 export async function validateClickHouse(destination: DestinationConfig) {
-  const { url, address, local } = await destinationTarget(destination)
+  if (!('clickhouse' in destination)) return validateWarehouse(destination)
+  const { url, address, local } = (await destinationTarget(destination))!
   const body = 'SELECT 1',
     auth = destination.clickhouse
   const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -97,13 +101,25 @@ export async function startPipelineRuntime(
 ) {
   if ((await pipelineState(id)).name === 'started') return
   await validateClickHouse(destination)
-  try {
-    await docker(['image', 'inspect', ETL_IMAGE])
-  } catch {
-    throw new HTTPException(503, {
-      message: 'The configured Openstead ETL engine image is not installed.',
+  const engineImage =
+    process.env.OPENSTEAD_ETL_ALL_IMAGE ?? ('clickhouse' in destination ? ETL_IMAGE : undefined)
+  if (!engineImage)
+    throw new HTTPException(503, { message: 'The full Openstead ETL engine is not configured.' })
+  const engines = await docker(['image', 'inspect', engineImage])
+    .then(JSON.parse)
+    .catch(() => {
+      throw new HTTPException(503, {
+        message: 'The configured Openstead ETL engine image is not installed.',
+      })
     })
-  }
+  if (
+    config.NODE_ENV === 'production' &&
+    engines[0]?.Config?.Labels?.['tech.openstead.etl.egress'] !== 'true'
+  )
+    throw new HTTPException(503, {
+      message: 'The configured ETL engine must enable durable usage reporting.',
+    })
+  const hostMappings = await warehouseHostMappings(destination)
   const target = await destinationTarget(destination),
     secret = openRuntimeSecrets(p.runtime_secrets!)
   const directory = await mkdtemp(join(tmpdir(), 'openstead-etl-'))
@@ -114,7 +130,7 @@ export async function startPipelineRuntime(
     storePassword = randomBytes(32).toString('hex')
   const document = {
     destination:
-      target.local && target.url.hostname === '127.0.0.1'
+      target?.local && 'clickhouse' in destination && target.url.hostname === '127.0.0.1'
         ? {
             clickhouse: {
               ...destination.clickhouse,
@@ -138,6 +154,27 @@ export async function startPipelineRuntime(
     health: { port: 9001 },
   }
   try {
+    if (
+      'ducklake' in document.destination &&
+      config.NODE_ENV !== 'production' &&
+      document.destination.ducklake.catalog_url === process.env.OPENSTEAD_ETL_TEST_CATALOG
+    ) {
+      const d = document.destination.ducklake
+      document.destination = {
+        ducklake: {
+          ...d,
+          catalog_url: d.catalog_url!.replace('127.0.0.1', 'host.docker.internal'),
+          s3_endpoint: d.s3_endpoint?.replace('127.0.0.1', 'host.docker.internal'),
+        },
+      }
+    }
+    if (
+      'big_query' in document.destination &&
+      document.destination.big_query.connection_pool_size == null
+    )
+      delete document.destination.big_query.connection_pool_size
+    if ('ducklake' in document.destination && document.destination.ducklake.pool_size == null)
+      delete document.destination.ducklake.pool_size
     const files = join(directory, 'configuration')
     await mkdir(files, { mode: 0o755 })
     await writeFile(join(files, 'base.json'), JSON.stringify(document), { mode: 0o444 })
@@ -174,7 +211,7 @@ export async function startPipelineRuntime(
         'no-new-privileges',
         '-e',
         'APP_CONFIG_DIR=/app/configuration',
-        ETL_IMAGE,
+        engineImage,
         'migrate',
       ])
       await docker(['cp', files + '/.', installer + ':/app/configuration'])
@@ -216,10 +253,19 @@ export async function startPipelineRuntime(
     await chmod(join(files, 'base.json'), 0o600)
     await writeFile(join(files, 'base.json'), JSON.stringify(document))
     await chmod(join(files, 'base.json'), 0o444)
+    await mkdir(usageRoot, { recursive: true, mode: 0o700 })
+    const journal = join(usageRoot, id + '.jsonl')
+    const journalFile = await import('node:fs/promises').then((fs) => fs.open(journal, 'a', 0o600))
+    await journalFile.close()
+    await chmod(journal, 0o666)
     await docker([
       'create',
       '--name',
       pipelineContainer(id),
+      '-v',
+      `${journal}:/app/usage.jsonl`,
+      '-e',
+      'OPENSTEAD_USAGE_JOURNAL=/app/usage.jsonl',
       '--label',
       `openstead.pipeline.project=${p.ref}`,
       '--label',
@@ -238,14 +284,17 @@ export async function startPipelineRuntime(
       'no-new-privileges',
       '--restart',
       'unless-stopped',
-      ...(!target.local ? ['--add-host', `${target.url.hostname}:${target.address}`] : []),
+      ...hostMappings,
+      ...(target && !target.local
+        ? ['--add-host', `${target.url.hostname}:${target.address}`]
+        : []),
       '-e',
       'APP_CONFIG_DIR=/app/configuration',
       '-e',
       'APP_ENVIRONMENT=dev',
       '-e',
       'RUST_LOG=info',
-      ETL_IMAGE,
+      engineImage,
     ])
     await docker(['cp', files + '/.', pipelineContainer(id) + ':/app/configuration'])
     await docker(['start', pipelineContainer(id)])

@@ -1,3 +1,5 @@
+import { pipelineUsageApi } from './project-pipeline-usage-api.ts'
+import { productionPipelineReady } from './project-pipeline-metering.ts'
 import { projectPipelines } from './project-pipelines.ts'
 import { projectHealthAdvisors } from './project-health-advisors.ts'
 import { projectReportAnalytics } from './project-report-analytics.ts'
@@ -252,6 +254,7 @@ app.route('/platform/organizations', members)
 app.route('/platform/organizations', organizationSecurity)
 app.route('/platform/organizations', oauthApps)
 app.route('/platform/organizations', oauthSecrets)
+app.route('/', pipelineUsageApi)
 app.route('/platform/organizations', organizations)
 app.route('/platform/projects', sqlContent)
 app.route('/platform/projects', projects)
@@ -291,9 +294,9 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
       },
       {
         feature: { key: 'replication.etl', type: 'boolean' },
-        hasAccess: config.NODE_ENV !== 'production',
+        hasAccess: config.NODE_ENV !== 'production' || productionPipelineReady(),
         type: 'boolean',
-        config: { enabled: config.NODE_ENV !== 'production' },
+        config: { enabled: config.NODE_ENV !== 'production' || productionPipelineReady() },
       },
       ...[
         'storage.max_file_size.configurable',
