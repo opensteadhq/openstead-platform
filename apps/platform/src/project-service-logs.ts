@@ -22,6 +22,20 @@ const sources = {
   pooler: 'supavisor',
   auth: 'auth',
 } as const
+export function serviceLogBatch(ref: string, time: number, id: string) {
+  return store(ref)
+    .prepare(
+      'select id,timestamp,log_type,level,event_message,metadata from logs where timestamp>? or (timestamp=? and id>?) order by timestamp,id limit 100'
+    )
+    .all(time, time, id) as {
+    id: string
+    timestamp: number
+    log_type: string
+    level: string
+    event_message: string
+    metadata: string
+  }[]
+}
 const stores = new Map<string, DatabaseSync>(),
   workers = new Map<
     string,

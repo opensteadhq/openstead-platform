@@ -1,4 +1,5 @@
 import { projectBranches } from './project-branches.ts'
+import { projectLogDrains } from './project-log-drains.ts'
 import { projectAdvisors } from './project-advisors.ts'
 import { marketplace } from './marketplace.ts'
 import { projectSigningKeys } from './project-signing-keys.ts'
@@ -351,6 +352,7 @@ app.route('/', vercelIntegration)
 app.route('/', projectSigningKeys)
 app.route('/', marketplace)
 app.route('/', projectBranches)
+app.route('/', projectLogDrains)
 app.route('/', projectAdvisors)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)

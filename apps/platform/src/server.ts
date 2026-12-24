@@ -1,4 +1,5 @@
 import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
+import { runProjectLogDrains } from './project-log-drains.ts'
 import { runGitHubBranches } from './github-branch-worker.ts'
 import { reconcileServiceLogs, stopServiceLogs } from './project-service-logs.ts'
 import { runStandaloneCompute } from './standalone-compute-runtime.ts'
@@ -118,6 +119,7 @@ const drainTimer = setInterval(async () => {
   drainsRunning = true
   try {
     await runAuditDrainDelivery()
+    await runProjectLogDrains()
     await runPlatformWebhooks()
   } catch {
     console.error('Audit delivery worker failed; pending events will be retried.')
