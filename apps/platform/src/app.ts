@@ -1,3 +1,4 @@
+import { projectHealthAdvisors } from './project-health-advisors.ts'
 import { projectReportAnalytics } from './project-report-analytics.ts'
 import { projectBranches } from './project-branches.ts'
 import { projectLogDrains } from './project-log-drains.ts'
@@ -355,6 +356,7 @@ app.route('/', marketplace)
 app.route('/', projectBranches)
 app.route('/', projectLogDrains)
 app.route('/', projectAdvisors)
+app.route('/', projectHealthAdvisors)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)

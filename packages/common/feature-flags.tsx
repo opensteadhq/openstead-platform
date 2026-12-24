@@ -329,7 +329,7 @@ const isObjectEmpty = (obj: Object) => {
 export function useFlag<T = boolean>(name: string) {
   const flagStore = useFeatureFlags()
   if (
-    name === 'storageVersioningPrivateAlpha' &&
+    (name === 'storageVersioningPrivateAlpha' || name === 'healthAdvisor') &&
     process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   )
     return true as T
