@@ -60,9 +60,60 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
     try {
       const [reading] =
         await db`select pg_database_size(current_database())::float8 as database_bytes,(select count(*)::int from pg_stat_activity where backend_type='client backend') as connections,(select coalesce(sum(size),0)::float8 from pg_ls_waldir()) as wal_bytes`
+      const raw = await docker([
+        'exec',
+        name,
+        'sh',
+        '-c',
+        'cat /sys/fs/cgroup/memory.current; echo SECTION; cat /sys/fs/cgroup/memory.stat; echo SECTION; cat /sys/fs/cgroup/memory.swap.current',
+      ])
+      const [current, stat, swap] = raw.split('SECTION')
+      const memory = Object.fromEntries(
+        stat
+          .trim()
+          .split('\n')
+          .map((line) => line.trim().split(/\s+/))
+          .map(([k, v]) => [k, Number(v)])
+      )
+      const cache = (memory.file ?? 0) + (memory.slab_reclaimable ?? 0)
+      const measurements: Record<string, number> = {
+        ram_usage_used: Math.max(0, Number(current.trim()) - cache),
+        ram_usage_cache_and_buffers: cache,
+        ram_usage_total: quota.Memory,
+        ram_usage_swap: Number(swap.trim()),
+        swap_usage: Number(swap.trim()),
+        max_db_connections: Number(
+          (await db`select current_setting('max_connections') as value`)[0].value
+        ),
+      }
+      const clients =
+        await db`select usename,count(*)::int as count from pg_stat_activity where backend_type='client backend' group by usename`
+      for (const role of [
+        'postgres',
+        'authenticator',
+        'supabase_admin',
+        'supabase_auth_admin',
+        'supabase_storage_admin',
+      ])
+        measurements['client_connections_' + role] = Number(
+          clients.find((r) => r.usename === role)?.count ?? 0
+        )
+      measurements.client_connections_other = clients
+        .filter(
+          (r) =>
+            ![
+              'postgres',
+              'authenticator',
+              'supabase_admin',
+              'supabase_auth_admin',
+              'supabase_storage_admin',
+            ].includes(r.usename)
+        )
+        .reduce((total, r) => total + Number(r.count), 0)
       const [managed] = await sql`select 1 from openstead.project_disks where project_ref=${ref}`
       const disk = managed ? await readProjectDisk(ref) : null
       await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections,disk_capacity,disk_system,disk_wal) values(${ref},now(),${Math.max(0, cpu)},${Math.max(0, ram)},${reading.database_bytes},${reading.connections},${disk?.capacity ?? null},${disk ? Math.max(0, disk.used - reading.database_bytes - reading.wal_bytes) : null},${disk ? reading.wal_bytes : null})`
+      await sql`update openstead.project_resource_metrics set measurements=${sql.json(measurements)} where project_ref=${ref} and sampled_at=(select max(sampled_at) from openstead.project_resource_metrics where project_ref=${ref})`
     } finally {
       await db.end()
     }
@@ -145,22 +196,42 @@ export async function getProjectMetrics(c: Context<Env>) {
   // A newly collected sample may be milliseconds after a window anchored at page mount.
   const rows =
     await sql`select date_bin(${intervals[interval]}*interval '1 second',sampled_at,timestamptz '2000-01-01') as period_start,avg(cpu_percent)::float8 as avg_cpu_usage,max(cpu_percent)::float8 as max_cpu_usage,max(ram_percent)::float8 as ram_usage,max(database_bytes)::float8 as pg_database_size,max(connections)::int as pg_stat_database_num_backends,max(disk_capacity)::float8 as disk_fs_size,max(disk_system)::float8 as disk_fs_used_system,max(disk_wal)::float8 as disk_fs_used_wal from openstead.project_resource_metrics where project_ref=${p.ref} and sampled_at>=${start} and sampled_at<=${end} group by 1 order by 1`
+  const extraRows =
+    await sql`select date_bin(${intervals[interval]}*interval '1 second',sampled_at,timestamptz '2000-01-01') as period_start,key,avg(value::text::float8)::float8 as value from openstead.project_resource_metrics cross join lateral jsonb_each(measurements) where project_ref=${p.ref} and sampled_at>=${start} and sampled_at<=${end} group by 1,key`
+  for (const extra of extraRows) {
+    const row = rows.find((r) => r.period_start.getTime() === extra.period_start.getTime())
+    if (row) row[extra.key] = extra.value
+  }
+  const metricNames = [...supported, ...new Set(extraRows.map((r) => String(r.key)))]
   const series: Record<
     string,
     { yAxisLimit: number; format: string; total: number; totalAverage: number }
   > = {}
-  const available = supported.filter((attr) => rows.some((r) => r[attr] !== null))
+  const available = metricNames.filter((attr) =>
+    rows.some((r) => r[attr] !== null && r[attr] !== undefined)
+  )
   for (const attr of available) {
     if (!attributes.includes(attr)) continue
-    const values = rows.filter((r) => r[attr] !== null).map((r) => Number(r[attr]))
+    const values = rows
+      .filter((r) => r[attr] !== null && r[attr] !== undefined)
+      .map((r) => Number(r[attr]))
     if (!values.length) continue
     const total = Math.max(...values)
     series[attr] = {
-      yAxisLimit: attr === 'pg_database_size' || attr.startsWith('disk_fs_') ? total : 100,
+      yAxisLimit:
+        attr === 'pg_database_size' ||
+        attr.startsWith('disk_fs_') ||
+        attr.startsWith('ram_usage_') ||
+        attr === 'swap_usage'
+          ? total
+          : 100,
       format:
-        attr === 'pg_database_size' || attr.startsWith('disk_fs_')
+        attr === 'pg_database_size' ||
+        attr.startsWith('disk_fs_') ||
+        attr.startsWith('ram_usage_') ||
+        attr === 'swap_usage'
           ? 'bytes'
-          : attr === 'pg_stat_database_num_backends'
+          : attr === 'pg_stat_database_num_backends' || attr.includes('connections')
             ? 'number'
             : 'percent',
       total,
