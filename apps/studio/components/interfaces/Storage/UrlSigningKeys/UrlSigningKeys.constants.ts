@@ -22,7 +22,7 @@ export const URL_SIGNING_KEY_ALGORITHMS: Record<
   },
   HS512: {
     label: 'HS512 (Shared secret)',
-    description: 'Symmetric. Only Supabase Storage can verify signed URLs.',
+    description: 'Symmetric. Only Openstead Storage can verify signed URLs.',
   },
 }
 

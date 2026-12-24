@@ -29,16 +29,42 @@ projectOverview.get(
     const interval = z.enum(['1hr', '1day', '7day']).parse(c.req.query('interval'))
     const days = interval === '7day' ? 7 : interval === '1day' ? 1 : 1 / 24
     const unit = interval === '7day' ? 'day' : interval === '1day' ? 'hour' : 'minute'
-    const rows =
-      await sql`select date_trunc(${unit},bucket) as timestamp,sum(ok_count+warning_count+error_count)::int as total_rest_requests,sum(error_count)::int as error_count,sum(warning_count)::int as warning_count from openstead.project_api_metrics where project_ref=${p.ref} and bucket>=now()-${days}*interval '1 day' group by 1 order by 1`
+    const rows = await sql<
+      { timestamp: Date; total_rest_requests: number; error_count: number; warning_count: number }[]
+    >`select date_trunc(${unit},bucket) as timestamp,sum(ok_count+warning_count+error_count)::int as total_rest_requests,sum(error_count)::int as error_count,sum(warning_count)::int as warning_count from openstead.project_api_metrics where project_ref=${p.ref} and bucket>=now()-${days}*interval '1 day' group by 1 order by 1`
+    const storage =
+      await sql`select date_trunc(${unit},bucket) as timestamp,sum(requests)::int as total_storage_requests,sum(errors)::int as errors from openstead.project_storage_metrics where project_ref=${p.ref} and bucket>=now()-${days}*interval '1 day' group by 1 order by 1`
+    const combined = new Map(
+      rows.map((r) => [
+        r.timestamp.toISOString(),
+        {
+          ...r,
+          timestamp: r.timestamp.toISOString(),
+          total_storage_requests: 0,
+          total_auth_requests: 0,
+          total_realtime_requests: 0,
+        },
+      ])
+    )
+    for (const row of storage) {
+      const timestamp = row.timestamp.toISOString()
+      const existing = combined.get(timestamp)
+      if (existing) {
+        existing.total_storage_requests = row.total_storage_requests
+        existing.error_count += row.errors
+      } else
+        combined.set(timestamp, {
+          timestamp,
+          total_rest_requests: 0,
+          total_storage_requests: row.total_storage_requests,
+          error_count: row.errors,
+          warning_count: 0,
+          total_auth_requests: 0,
+          total_realtime_requests: 0,
+        })
+    }
     return c.json({
-      result: rows.map((r) => ({
-        ...r,
-        timestamp: r.timestamp.toISOString(),
-        total_auth_requests: 0,
-        total_storage_requests: 0,
-        total_realtime_requests: 0,
-      })),
+      result: [...combined.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
     })
   }
 )

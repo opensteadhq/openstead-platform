@@ -591,6 +591,9 @@ importers:
       api-types:
         specifier: workspace:*
         version: link:../../packages/api-types
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
       otpauth:
         specifier: 9.6.0
         version: 9.6.0

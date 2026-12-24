@@ -233,7 +233,7 @@ export const CreateAnalyticsBucketForm = ({ onOpenChange }: CreateAnalyticsBucke
             ) : (
               <Admonition type="default" className="border-x-0 rounded-none border-b-0">
                 <p className="leading-normal!">
-                  Supabase will install the{' '}
+                  Openstead will install the{' '}
                   {wrappersExtensionState !== 'installed' ? (
                     <span>{'Wrappers extension and '}</span>
                   ) : (

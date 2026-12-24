@@ -1420,8 +1420,8 @@ export function createStorageExplorerState({
               retryDelays: [0, 200, 500, 1500, 3000, 5000],
               // Without upsert the write is rejected as a conflict, since the path exists.
               headers: isReplacingExisting
-                ? { 'x-source': 'supabase-dashboard', 'x-upsert': 'true' }
-                : { 'x-source': 'supabase-dashboard' },
+                ? { 'x-source': 'openstead-dashboard', 'x-upsert': 'true' }
+                : { 'x-source': 'openstead-dashboard' },
               uploadDataDuringCreation: uploadDataDuringCreation,
               removeFingerprintOnSuccess: true,
               metadata: {
@@ -1727,7 +1727,7 @@ export function createStorageExplorerState({
             endpoint: state.resumableUploadUrl,
             retryDelays: [0, 200, 500, 1500, 3000, 5000],
             // Without upsert the write is rejected as a conflict: the path exists.
-            headers: { 'x-source': 'supabase-dashboard', 'x-upsert': 'true' },
+            headers: { 'x-source': 'openstead-dashboard', 'x-upsert': 'true' },
             uploadDataDuringCreation: true,
             removeFingerprintOnSuccess: true,
             metadata: {

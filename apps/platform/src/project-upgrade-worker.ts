@@ -34,6 +34,10 @@ async function startServices(p: RuntimeProject) {
   const ports = await runtimePorts(p.ref)
   await sql`update openstead.projects set db_port=${ports.dbPort},rest_port=${ports.restPort} where ref=${p.ref}`
   await reconcileConnections({ ...p, db_port: ports.dbPort }, {})
+  if (p.storage_port)
+    await (
+      await import('./project-storage-runtime.ts')
+    ).ensureProjectStorage({ ...p, db_port: ports.dbPort })
   for (let i = 0; i < 30; i++) {
     try {
       if (

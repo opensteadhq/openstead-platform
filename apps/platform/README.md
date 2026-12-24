@@ -486,3 +486,22 @@ OPENSTEAD_AUTH_FIXTURE=/absolute/private/fixture.json pnpm --filter @openstead/p
 ```
 
 The integration fixture must name a disposable project `F041-F045 Browser Auth` and contain a verified local account's `email`, `password`, `ref`, `org` and `organization_id`. Never commit it. Browser acceptance also verified hook creation, passkey settings, request duration, connection allocation, real error rollups, log rows and individual log details. The preserved F025 project is not used for destructive tests.
+
+### F046–F050: native Storage integration
+
+F046–F049 use the original bucket, object explorer, archive/version history, lifecycle, S3 and URL signing-key components. The local provisioner starts Storage API `v1.112.43`, imgproxy `v4.0.25`, an isolated object volume and an internal metadata database. The metadata database has no published port and keeps credentials/signing keys outside the customer database's backup/upgrade lifecycle. Runtime replacement preserves both volumes. Project deletion removes them; project pause stops the services.
+
+Management requests enforce account membership, project roles, MFA and scoped-token permissions. Native Storage enforces object RLS, MIME/size limits, project JWT verification, signed URLs, resumable uploads and S3 signatures. Server credentials stay encrypted or in private temporary environment files. S3 secrets are returned only at creation. The project SQL owner can administer native Storage policies; application roles still require RLS policies.
+
+F050 image transformations, HTTP cache headers/validators and measured origin response bytes are wired. Origin request counts feed the existing overview. **A global CDN is not connected:** CDN purge stays disabled in capabilities and returns an explicit unavailable response. Origin bytes are development measurements, not Stripe billable usage or CDN traffic. Hosted delivery/CDN provisioning and production billing are separate acceptance work. Database backups do not snapshot object-file volumes.
+
+Verification commands:
+
+```sh
+OPENSTEAD_STORAGE_FIXTURE=/absolute/private/fixture.json pnpm --filter @openstead/platform exec node --env-file=.env --test test/project-storage.integration.ts
+pnpm --filter @openstead/platform typecheck
+```
+
+The guarded fixture must name a disposable local project `F046-F050 Browser Storage` and contain its `ref` and the verified local account's `email` and `password`. The tests write/delete objects and policies, age disposable archived versions, exercise the real lifecycle worker and replace the Storage service. Never run them against a customer project or commit the fixture.
+
+Browser acceptance covered original bucket creation/settings, TUS upload, version retention, previous-version restore, archive/restore, lifecycle details, S3 configuration save/restore and signing-key status. Native acceptance additionally covers S3 credential revocation, URL signing-key rotation/revocation, download options, image transformation, scoped RLS and persistence. SSO and Stripe partner onboarding remain pending.

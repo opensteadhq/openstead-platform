@@ -24,6 +24,7 @@
     "@types/node": "catalog:",
     "@types/nodemailer": "7.0.12",
     "api-types": "workspace:*",
+    "aws4fetch": "1.0.20",
     "otpauth": "9.6.0",
     "typescript": "catalog:"
   }

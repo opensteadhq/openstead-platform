@@ -56,24 +56,45 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
       ).ok
     } catch {}
   }
+  let storageHealthy = false
+  if (p.storage_port && p.status === 'ACTIVE_HEALTHY') {
+    try {
+      storageHealthy = (
+        await fetch(`http://127.0.0.1:${p.storage_port}/status`, {
+          signal: AbortSignal.timeout(2000),
+        })
+      ).ok
+    } catch {}
+  }
   return c.json(
     ['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
       name,
-      healthy: name === 'auth' ? authHealthy : ['db', 'rest'].includes(name) && restHealthy,
+      healthy:
+        name === 'storage'
+          ? storageHealthy
+          : name === 'auth'
+            ? authHealthy
+            : ['db', 'rest'].includes(name) && restHealthy,
       status:
-        name === 'auth'
-          ? authHealthy
-            ? 'ACTIVE_HEALTHY'
-            : 'UNHEALTHY'
-          : ['db', 'rest'].includes(name)
-            ? restHealthy
+        name === 'storage'
+          ? p.status === 'INACTIVE'
+            ? 'DISABLED'
+            : storageHealthy
               ? 'ACTIVE_HEALTHY'
-              : p.status === 'COMING_UP'
-                ? 'COMING_UP'
-                : p.status === 'INACTIVE'
-                  ? 'DISABLED'
-                  : 'UNHEALTHY'
-            : 'DISABLED',
+              : 'UNHEALTHY'
+          : name === 'auth'
+            ? authHealthy
+              ? 'ACTIVE_HEALTHY'
+              : 'UNHEALTHY'
+            : ['db', 'rest'].includes(name)
+              ? restHealthy
+                ? 'ACTIVE_HEALTHY'
+                : p.status === 'COMING_UP'
+                  ? 'COMING_UP'
+                  : p.status === 'INACTIVE'
+                    ? 'DISABLED'
+                    : 'UNHEALTHY'
+              : 'DISABLED',
       info:
         name === 'rest'
           ? {

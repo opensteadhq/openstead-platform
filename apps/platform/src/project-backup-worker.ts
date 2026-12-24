@@ -103,6 +103,10 @@ export async function startBackupServices(p: RuntimeProject) {
     const { ensureProjectAuth } = await import('./project-auth-runtime.ts')
     await ensureProjectAuth({ ...p, db_port: ports.dbPort })
   }
+  if (p.storage_port)
+    await (
+      await import('./project-storage-runtime.ts')
+    ).ensureProjectStorage({ ...p, db_port: ports.dbPort })
   for (let i = 0; i < 40; i++) {
     try {
       if (

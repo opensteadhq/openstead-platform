@@ -3,6 +3,7 @@ import { EditIcon, ExternalLinkIcon, FlaskConicalIcon, GridIcon } from 'lucide-r
 import { Alert, AlertDescription, AlertTitle, Button, DialogSection } from 'ui'
 
 import CardButton from '@/components/ui/CardButton'
+import { DOCS_URL } from '@/lib/constants'
 
 interface PolicySelectionProps {
   description: string
@@ -66,7 +67,7 @@ export const PolicySelection = ({
       {showAssistantPreview && onToggleFeaturePreviewModal !== undefined && (
         <Alert>
           <FlaskConicalIcon />
-          <AlertTitle>Try the new Supabase Assistant for RLS policies</AlertTitle>
+          <AlertTitle>Try the Openstead Assistant for RLS policies</AlertTitle>
           <AlertDescription>
             Create RLS policies for your tables with the help of AI
           </AlertDescription>
@@ -74,7 +75,7 @@ export const PolicySelection = ({
             <Button onClick={onToggleFeaturePreviewModal}>Toggle feature preview</Button>
             <Button asChild icon={<ExternalLinkIcon strokeWidth={1.5} />}>
               <a
-                href="https://supabase.com/blog/studio-introducing-assistant#introducing-the-supabase-assistant"
+                href={`${DOCS_URL}/guides/database/postgres/row-level-security`}
                 target="_blank"
                 rel="noreferrer"
               >

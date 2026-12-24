@@ -78,6 +78,8 @@ export type RuntimeProject = {
   runtime_secrets: string | null
   db_port: number | null
   rest_port: number | null
+  storage_admin_port?: number | null
+  storage_port?: number | null
   auth_port: number | null
   initialization_error: string | null
   paused_at?: Date | null
@@ -113,13 +115,25 @@ export async function removeProjectRuntime(ref: string) {
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
   const containers = (await docker(['container', 'ls', '-a', '--format', '{{.Names}}'])).split('\n')
-  for (const name of [`openstead-project-${ref}-pooler`, n.auth, n.rest, n.db])
+  for (const name of [
+    `openstead-project-${ref}-storage`,
+    `openstead-project-${ref}-storage-control`,
+    `openstead-project-${ref}-imgproxy`,
+    `openstead-project-${ref}-pooler`,
+    n.auth,
+    n.rest,
+    n.db,
+  ])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
   await (await import('./project-pitr-storage.ts')).removePitrArtifacts(ref)
   await (await import('./project-backup-storage.ts')).removeProjectBackupArtifacts(ref)
   const volumes = (await docker(['volume', 'ls', '--format', '{{.Name}}'])).split('\n')
   await deleteProjectDisk(ref)
+  if (volumes.includes(`openstead-project-${ref}-storage-data`))
+    await docker(['volume', 'rm', `openstead-project-${ref}-storage-data`])
+  if (volumes.includes(`openstead-project-${ref}-storage-control-data`))
+    await docker(['volume', 'rm', `openstead-project-${ref}-storage-control-data`])
   if (volumes.includes(n.volume)) await docker(['volume', 'rm', n.volume])
   if (volumes.includes(`openstead-project-${ref}-pooler-config`))
     await docker(['volume', 'rm', `openstead-project-${ref}-pooler-config`])
@@ -410,6 +424,10 @@ async function initialize(project: RuntimeProject) {
     await step(project.ref, 'Starting Auth API')
     const { ensureProjectAuth } = await import('./project-auth-runtime.ts')
     const authPort = await ensureProjectAuth({ ...project, db_port: dbPort })
+    await step(project.ref, 'Starting Storage API')
+    await (
+      await import('./project-storage-runtime.ts')
+    ).ensureProjectStorage({ ...project, db_port: dbPort })
     if (!isHa)
       await (
         await import('./project-connection-runtime.ts')

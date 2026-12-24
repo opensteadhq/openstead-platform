@@ -1,3 +1,5 @@
+import { projectStorageGateway } from './project-storage-gateway.ts'
+import { projectStorage } from './project-storage.ts'
 import { projectAuthAnalytics } from './project-auth-analytics.ts'
 import { projectGraphql } from './project-graphql.ts'
 import { projectAuth } from './project-auth.ts'
@@ -47,10 +49,11 @@ import { sql } from './database.ts'
 export const app = new Hono<Env>()
 app.use('*', (c, next) =>
   bodyLimit({
-    maxSize:
-      c.req.path.startsWith('/platform/pg-meta/') ||
-      c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
-      c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
+    maxSize: c.req.path.match(/^\/project\/[a-f0-9]{20}\/storage\/v1(?:\/|$)/)
+      ? 53 * 1024 * 1024
+      : c.req.path.startsWith('/platform/pg-meta/') ||
+          c.req.path.match(/^\/platform\/projects\/[^/]+\/content/) ||
+          c.req.path.match(/^\/v1\/projects\/[^/]+\/database\/migrations/)
         ? 2 * 1024 * 1024
         : 64 * 1024,
     onError: (c) => c.json({ message: 'Request is too large.' }, 413),
@@ -89,6 +92,15 @@ const dataCors = cors({
     'x-supabase-api-version',
     'if-match',
     'if-none-match',
+    'x-source',
+    'x-upsert',
+    'cache-control',
+    'tus-resumable',
+    'upload-length',
+    'upload-metadata',
+    'upload-offset',
+    'upload-concat',
+    'x-signature',
   ],
   exposeHeaders: [
     'content-range',
@@ -97,14 +109,41 @@ const dataCors = cors({
     'content-profile',
     'location',
     'etag',
+    'upload-offset',
+    'upload-length',
+    'tus-resumable',
+    'tus-version',
+    'tus-extension',
+    'tus-max-size',
+    'cache-control',
   ],
   allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 })
 app.use('*', (c, next) =>
-  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth)\/v1(?:\/|$)/.test(
+  /^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage)\/v1(?:\/|$)/.test(
     c.req.path
   )
-    ? dataCors(c, next)
+    ? c.req.path.includes('/storage/v1')
+      ? cors({
+          origin: '*',
+          allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+          exposeHeaders: [
+            'content-range',
+            'location',
+            'etag',
+            'upload-offset',
+            'upload-length',
+            'tus-resumable',
+            'tus-version',
+            'tus-extension',
+            'tus-max-size',
+            'cache-control',
+            'content-disposition',
+            'x-amz-version-id',
+            'x-amz-request-id',
+          ],
+        })(c, next)
+      : dataCors(c, next)
     : dashboardCors(c, next)
 )
 app.use('*', async (c, next) => {
@@ -112,7 +151,7 @@ app.use('*', async (c, next) => {
   if (
     origin &&
     origin !== config.SITE_URL &&
-    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth)\/v1(?:\/|$)/.test(
+    !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage)\/v1(?:\/|$)/.test(
       c.req.path
     )
   )
@@ -136,6 +175,8 @@ app.route('/', projectApiConfig)
 app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
 app.route('/', projectDatabaseConfig)
+app.route('/', projectStorageGateway)
+app.route('/', projectStorage)
 app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {
@@ -185,6 +226,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   return c.json({
     entitlements: [
       {
+        feature: { key: 'storage.max_file_size', type: 'numeric' },
+        hasAccess: true,
+        type: 'numeric',
+        config: { enabled: true, value: 52428800, unlimited: false, unit: 'bytes' },
+      },
+      {
         feature: { key: 'auth.hooks', type: 'set' },
         hasAccess: true,
         type: 'set',
@@ -201,6 +248,8 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
         },
       },
       ...[
+        'storage.max_file_size.configurable',
+        'storage.image_transformations',
         'auth.user_sessions',
         'auth.mfa_phone',
         'auth.mfa_enhanced_security',

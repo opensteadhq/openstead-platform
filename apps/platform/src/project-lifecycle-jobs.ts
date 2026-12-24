@@ -89,6 +89,15 @@ export async function runProjectLifecycle() {
         try {
           await docker(['stop', '--time', '3', base + '-pooler'])
         } catch {}
+        if (p.storage_port)
+          await docker([
+            'stop',
+            '--time',
+            '5',
+            base + '-storage',
+            base + '-imgproxy',
+            base + '-storage-control',
+          ])
         if (p.auth_port) {
           await stopAuthLogCollector(p.ref)
           await docker(['stop', '--time', '5', base + '-auth'])
@@ -114,6 +123,9 @@ export async function runProjectLifecycle() {
         const ports = await runtimePorts(p.ref)
         const { ensureProjectAuth } = await import('./project-auth-runtime.ts')
         await ensureProjectAuth({ ...p, db_port: ports.dbPort })
+        await (
+          await import('./project-storage-runtime.ts')
+        ).ensureProjectStorage({ ...p, db_port: ports.dbPort })
         await sql`update openstead.projects set db_port=${ports.dbPort},rest_port=${ports.restPort} where ref=${p.ref}`
         let healthy = false
         for (let i = 0; i < 40 && !healthy; i++) {

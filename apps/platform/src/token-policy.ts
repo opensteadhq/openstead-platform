@@ -10,6 +10,74 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/config/storage',
+    permission: 'storage_config_read',
+  },
+  {
+    method: 'PATCH',
+    path: '/platform/projects/{ref}/config/storage',
+    permission: 'storage_config_write',
+  },
+  ...(['GET', 'POST'] as const).map((method) => ({
+    method,
+    path: '/platform/storage/{ref}/buckets',
+    permission: method === 'GET' ? 'storage_read' : 'storage_write',
+  })),
+  ...(['GET', 'PATCH', 'DELETE'] as const).map((method) => ({
+    method,
+    path: '/platform/storage/{ref}/buckets/{id}',
+    permission: method === 'GET' ? 'storage_read' : 'storage_write',
+  })),
+  {
+    method: 'POST',
+    path: '/platform/storage/{ref}/buckets/{id}/empty',
+    permission: 'storage_write',
+  },
+  {
+    method: 'DELETE',
+    path: '/platform/storage/{ref}/buckets/{id}/objects',
+    permission: 'storage_write',
+  },
+  ...(['list', 'list-v2', 'sign', 'sign-multi', 'public-url'] as const).map((action) => ({
+    method: 'POST' as const,
+    path: `/platform/storage/{ref}/buckets/{id}/objects/${action}`,
+    permission: 'storage_read',
+  })),
+  ...(['move', 'copy'] as const).map((action) => ({
+    method: 'POST' as const,
+    path: `/platform/storage/{ref}/buckets/{id}/objects/${action}`,
+    permission: 'storage_write',
+  })),
+  ...(['GET', 'PUT', 'DELETE'] as const).map((method) => ({
+    method,
+    path: '/platform/storage/{ref}/buckets/{id}/lifecycle',
+    permission: method === 'GET' ? 'storage_read' : 'storage_write',
+  })),
+  ...(['GET', 'POST'] as const).map((method) => ({
+    method,
+    path: '/platform/storage/{ref}/credentials',
+    permission: method === 'GET' ? 'storage_config_read' : 'storage_config_write',
+  })),
+  {
+    method: 'DELETE',
+    path: '/platform/storage/{ref}/credentials/{id}',
+    permission: 'storage_config_write',
+  },
+  { method: 'GET', path: '/platform/storage/{ref}/jwks', permission: 'storage_config_read' },
+  {
+    method: 'POST',
+    path: '/platform/storage/{ref}/jwks/url-signing/standby',
+    permission: 'storage_config_write',
+  },
+  {
+    method: 'POST',
+    path: '/platform/storage/{ref}/jwks/url-signing/standby/{kid}/swap',
+    permission: 'storage_config_write',
+  },
+  { method: 'PUT', path: '/platform/storage/{ref}/jwks/{kid}', permission: 'storage_config_write' },
+
   { method: 'GET', path: '/platform/projects/{ref}/auth/logs', permission: 'analytics_logs_read' },
   {
     method: 'GET',
@@ -250,6 +318,10 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'storage_read',
+    'storage_write',
+    'storage_config_read',
+    'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',
     'database_write',
@@ -276,6 +348,10 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'storage_read',
+    'storage_write',
+    'storage_config_read',
+    'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',
     'database_write',
@@ -299,6 +375,9 @@ export const roleScopes = {
     'organization_projects_create',
   ],
   developer: [
+    'storage_read',
+    'storage_write',
+    'storage_config_read',
     'database_write',
     'project_config_read',
     'analytics_logs_read',
@@ -314,6 +393,8 @@ export const roleScopes = {
     'organization_projects_read',
   ],
   readonly: [
+    'storage_read',
+    'storage_config_read',
     'project_config_read',
     'analytics_logs_read',
     'analytics_usage_read',
@@ -342,7 +423,7 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
       message: 'This operation requires organization or account access.',
     })
   const project = path.match(
-    /^\/(?:v1|platform)\/(?:projects|auth|database|pg-meta)\/([a-f0-9]{20})(?:\/|$)/
+    /^\/(?:v1|platform)\/(?:projects|auth|database|pg-meta|storage)\/([a-f0-9]{20})(?:\/|$)/
   )
   if (project) {
     const [row] = await sql<

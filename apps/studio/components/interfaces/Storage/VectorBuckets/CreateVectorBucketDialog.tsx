@@ -206,7 +206,7 @@ export const CreateVectorBucketDialog = ({
 
               <Admonition type="default" className="border-x-0 border-b-0 rounded-none">
                 <p>
-                  Supabase will install the{' '}
+                  Openstead will install the{' '}
                   {wrappersExtensionState !== 'installed' ? (
                     <span>{'Wrappers extension and '}</span>
                   ) : (

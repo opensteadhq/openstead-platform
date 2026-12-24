@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { isFileSizeReducedBySpendCap } from './StorageSettings.utils'
+import {
+  getConnectionURL,
+  getCatalogURI,
+  getVectorURI,
+  isFileSizeReducedBySpendCap,
+} from './StorageSettings.utils'
 
 const GB = 1024 * 1024 * 1024
 
@@ -53,5 +58,20 @@ describe('isFileSizeReducedBySpendCap', () => {
     expect(
       isFileSizeReducedBySpendCap({ ...proWithSpendCap, planId: 'team', entitledMaxBytes: 50 * GB })
     ).toBe(false)
+  })
+})
+
+describe('project Storage endpoints', () => {
+  it('preserves the routed project prefix for each native protocol', () => {
+    const endpoint = 'localhost:8083/project/0123456789abcdef0123/'
+    expect(getConnectionURL('0123456789abcdef0123', 'http', endpoint)).toBe(
+      'http://localhost:8083/project/0123456789abcdef0123/storage/v1/s3'
+    )
+    expect(getCatalogURI('0123456789abcdef0123', 'http', endpoint)).toBe(
+      'http://localhost:8083/project/0123456789abcdef0123/storage/v1/iceberg'
+    )
+    expect(getVectorURI('0123456789abcdef0123', 'http', endpoint)).toBe(
+      'http://localhost:8083/project/0123456789abcdef0123/storage/v1/vector'
+    )
   })
 })
