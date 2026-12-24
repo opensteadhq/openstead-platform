@@ -34,5 +34,6 @@ FROM gcr.io/distroless/cc-debian13:nonroot
 WORKDIR /app
 COPY --from=builder /app/bin/etl-replicator ./etl-replicator
 LABEL tech.openstead.etl.egress="true"
+LABEL tech.openstead.etl.destinations="clickhouse"
 USER nonroot:nonroot
 ENTRYPOINT ["./etl-replicator"]

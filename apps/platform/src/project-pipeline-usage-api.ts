@@ -75,7 +75,7 @@ for (const daily of [false, true])
                     (a: { ref: string; name: string; quantity: number }) => ({
                       ref: a.ref,
                       name: a.name,
-                      usage: a.quantity / (r.metric === 'PIPELINES_PIPELINE' ? 3600 : 1e9),
+                      usage: r.metric === 'PIPELINES_PIPELINE' ? a.quantity / 3600 : a.quantity,
                     })
                   ),
                 }),

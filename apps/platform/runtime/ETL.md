@@ -8,7 +8,7 @@ Build the ClickHouse runtime from that fork checkout:
 
 ```sh
 docker build -f apps/platform/runtime/etl.Dockerfile \
-  -t openstead/etl-replicator:22f6f69ff2744d94519443175cb79ea2fb6ab2b2 \
+  -t openstead/etl-replicator:7f38ae46eee79739306f6ce8aa39e16a21c5e79d \
   /path/to/etl
 ```
 
@@ -68,11 +68,11 @@ Build the full fork image and set
 
 ```sh
 docker build -f crates/etl-replicator/Dockerfile --build-arg ENABLE_EGRESS=true \
-  -t openstead/etl-replicator:22f6f69ff2744d94519443175cb79ea2fb6ab2b2-all .
+  -t openstead/etl-replicator:7f38ae46eee79739306f6ce8aa39e16a21c5e79d-all .
 ```
 
 Then set
-`OPENSTEAD_ETL_ALL_IMAGE` to its immutable tag. Production startup checks the image’s durable-usage capability label. Enable the original destination
+`OPENSTEAD_ETL_ALL_IMAGE` to its immutable tag. Startup checks the image’s destination capability label; production also requires its durable-usage label. Enable the original destination
 choices with `NEXT_PUBLIC_OPENSTEAD_ETL_ALL_ENABLED=true` only after installing
 that image. The engine writes acknowledged byte records to a persistent mounted
 journal. The importer commits event IDs and byte offsets atomically; restart,
@@ -108,3 +108,31 @@ backups of both the ledger and journals. Process failure between destination
 acknowledgment and journal fsync is not an exactly-once billing guarantee; replay
 may be metered again by the engine. Validate the business policy for replayed
 payloads before activating paid pipelines.
+
+## Local full-engine acceptance
+
+The full image must include BigQuery, ClickHouse, DuckLake, Snowflake, the
+DuckLake maintenance binary, and the matching vendored DuckDB extensions.
+The destination label is checked before runtime creation so a minimal image
+cannot accidentally stand in for a full build.
+
+Run `test/project-pipelines.integration.mjs` with the full image and
+`OPENSTEAD_ETL_EXPECT_JOURNAL=true` to check ClickHouse initial copy, live
+changes, restart recovery and acknowledged usage import.
+
+`test/project-pipeline-ducklake.integration.mjs` checks the same lifecycle
+against a disposable PostgreSQL catalog and S3-compatible bucket. Set
+`OPENSTEAD_ETL_DESTINATION_FILE` to a private JSON configuration file,
+`OPENSTEAD_ETL_TEST_CATALOG` to its exact local catalog URL, and
+`OPENSTEAD_DUCKLAKE_READER`/`OPENSTEAD_DUCKLAKE_READER_SCRIPT` to an independent
+DuckDB reader that accepts one SQL argument and returns JSON rows. The reader
+must attach the destination as `lake`. It verifies destination rows after
+pipeline deletion; remove only its disposable catalog and bucket afterward.
+Never use a customer catalog for this test.
+
+Run `test/project-pipeline-usage.integration.mjs` for the original Usage API
+contracts, including byte units, allocations, daily totals and permissions.
+Run `test/project-pipeline-metering.integration.mjs` for journal replay,
+partial writes, concurrent runtime sampling, billing retries and retention.
+BigQuery and Snowflake live destination acceptance requires customer-provided
+warehouse credentials; local credential-contract tests do not prove remote writes.

@@ -142,3 +142,16 @@ test('DuckLake rejects catalog host overrides and endpoint paths before network 
     /endpoint hostname/
   )
 })
+
+test('DuckLake rejects contradictory repeated TLS settings before connecting', async () => {
+  await assert.rejects(
+    () =>
+      validateWarehouse({
+        ducklake: {
+          ...fixtures[2].ducklake,
+          catalog_url: 'postgres://x:y@db.example.com/db?sslmode=verify-full&sslmode=disable',
+        },
+      }),
+    /only support the sslmode/
+  )
+})

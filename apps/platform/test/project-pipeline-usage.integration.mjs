@@ -33,7 +33,9 @@ try {
     assert(copy && copy.usage >= 1 && copy.usage_original >= 1000000000)
     if (!suffix) {
       assert.equal(copy.pricing_strategy, 'UNIT')
-      assert(copy.project_allocations.some((row) => row.ref === fixture.ref && row.usage >= 1))
+      assert(
+        copy.project_allocations.some((row) => row.ref === fixture.ref && row.usage >= 1000000000)
+      )
     }
   }
   const period = await app.request(`/platform/organizations/${project.slug}/billing/subscription`, {

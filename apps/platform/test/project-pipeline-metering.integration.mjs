@@ -2,14 +2,15 @@ import assert from 'node:assert/strict'
 import { writeFile, appendFile, mkdir, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { sql, migrate } from '../src/database.ts'
+import { sql } from '../src/database.ts'
+import { config } from '../src/config.ts'
 import {
   usageRoot,
   ingestPipelineJournal,
   deliverPipelineUsage,
   samplePipelineHours,
 } from '../src/project-pipeline-metering.ts'
-await migrate()
+assert.notEqual(config.NODE_ENV, 'production', 'Use only a disposable local organization.')
 const ref = 'ed8e9bc6f07a67cc376c',
   id = randomUUID().replaceAll('-', '').slice(0, 24),
   event = randomUUID()
@@ -150,6 +151,17 @@ try {
     return Response.json({})
   })
   assert(!repeated)
+  const expired = randomUUID()
+  await sql`insert into openstead.pipeline_usage_events(id,organization_id,project_ref,pipeline_id,metric,quantity,occurred_at,billing_customer,billing_meter) values(${expired},${p.organization_id},${ref},${id},'PIPELINES_COPY_BACKFILL_DATA',1,now()-interval '24 hours','cus_disposable_f070','f070_copy')`
+  await deliverPipelineUsage(async () => {
+    throw new Error('Expired delivery must never reach the provider.')
+  })
+  const [held] =
+    await sql`select delivered_at,last_error,attempts from openstead.pipeline_usage_events where id=${expired}`
+  assert.equal(held.delivered_at, null)
+  assert.equal(held.attempts, 0)
+  assert.match(held.last_error, /operator reconciliation/)
+  console.log('PASS expired usage is retained for reconciliation without unsafe provider retries')
   console.log(
     'PASS partial records, durable cursor, replay deduplication, provider failure/retry identity and delivered-event exclusion'
   )

@@ -13,6 +13,7 @@ import { resolveDrainTarget } from './audit-drain-delivery.ts'
 import { docker, openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
 import {
   ETL_IMAGE,
+  destinationKind,
   type DestinationConfig,
   type PipelineConfig,
 } from './project-pipeline-config.ts'
@@ -100,7 +101,6 @@ export async function startPipelineRuntime(
   destination: DestinationConfig
 ) {
   if ((await pipelineState(id)).name === 'started') return
-  await validateClickHouse(destination)
   const engineImage =
     process.env.OPENSTEAD_ETL_ALL_IMAGE ?? ('clickhouse' in destination ? ETL_IMAGE : undefined)
   if (!engineImage)
@@ -119,6 +119,13 @@ export async function startPipelineRuntime(
     throw new HTTPException(503, {
       message: 'The configured ETL engine must enable durable usage reporting.',
     })
+  const supported =
+    engines[0]?.Config?.Labels?.['tech.openstead.etl.destinations']?.split(',') ?? []
+  if (!supported.includes(destinationKind(destination)))
+    throw new HTTPException(503, {
+      message: 'The configured ETL engine does not include this destination connector.',
+    })
+  await validateClickHouse(destination)
   const hostMappings = await warehouseHostMappings(destination)
   const target = await destinationTarget(destination),
     secret = openRuntimeSecrets(p.runtime_secrets!)

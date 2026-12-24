@@ -149,7 +149,11 @@ export async function validateWarehouse(value: DestinationConfig) {
       throw new Error('Use a PostgreSQL catalog URL with sslmode=verify-full.')
     const local =
       config.NODE_ENV !== 'production' && process.env.OPENSTEAD_ETL_TEST_CATALOG === d.catalog_url
-    if ([...url.searchParams.keys()].some((key) => key !== 'sslmode') || url.hash)
+    if (
+      [...url.searchParams.keys()].some((key) => key !== 'sslmode') ||
+      url.searchParams.getAll('sslmode').length > 1 ||
+      url.hash
+    )
       throw new Error('Catalog URLs only support the sslmode query parameter.')
     if (d.s3_endpoint && !/^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/.test(d.s3_endpoint))
       throw new Error('Use an S3 endpoint hostname with an optional port.')

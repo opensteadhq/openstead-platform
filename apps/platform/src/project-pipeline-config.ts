@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { z } from 'zod'
 import { config } from './config.ts'
 
-export const ETL_IMAGE = 'openstead/etl-replicator:22f6f69ff2744d94519443175cb79ea2fb6ab2b2'
+export const ETL_IMAGE = 'openstead/etl-replicator:7f38ae46eee79739306f6ce8aa39e16a21c5e79d'
 export const publicationName = z
   .string()
   .min(1)
