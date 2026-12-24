@@ -48,6 +48,18 @@ try {
   })
   assert.equal(r.status, 201)
   token = (await r.json()).token
+  const edited = await app.request('http://local' + path + '/' + token, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      name: 'Disposable delivery edited',
+      description: 'F069 lifecycle',
+      type: 'webhook',
+      config: { url: 'http://127.0.0.1:8094/', http: 'http1', gzip: true },
+    }),
+  })
+  assert.equal(edited.status, 200)
+  assert.equal((await edited.json()).name, 'Disposable delivery edited')
   recordRealtimeGateway(f.ref, 200, 'F069 disposable delivery test')
   await runProjectLogDrains()
   let [d] = await sql`select * from openstead.project_log_drains where token=${token}`
