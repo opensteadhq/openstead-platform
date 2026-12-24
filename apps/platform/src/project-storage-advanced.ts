@@ -44,11 +44,23 @@ projectStorageAdvanced.get(
   authenticate,
   async (c) => {
     const p = await authorizeStorage(c)
-    return relayStorage(
-      await storageUpstream(p, '/vector/ListIndexes', 'POST', {
-        vectorBucketName: name.parse(c.req.param('id')),
+    const vectorBucketName = name.parse(c.req.param('id'))
+    const response = await storageUpstream(p, '/vector/ListIndexes', 'POST', { vectorBucketName })
+    if (!response.ok) return relayStorage(response)
+    const list = z
+      .object({ indexes: z.array(z.object({ indexName: name })), nextToken: z.string().optional() })
+      .parse(await response.json())
+    const indexes = []
+    for (const index of list.indexes) {
+      const detail = await storageUpstream(p, '/vector/GetIndex', 'POST', {
+        vectorBucketName,
+        indexName: index.indexName,
       })
-    )
+      if (!detail.ok) return relayStorage(detail)
+      const result = z.object({ index: z.record(z.unknown()) }).parse(await detail.json())
+      indexes.push(result.index)
+    }
+    return c.json({ indexes, ...(list.nextToken ? { nextToken: list.nextToken } : {}) })
   }
 )
 projectStorageAdvanced.post(

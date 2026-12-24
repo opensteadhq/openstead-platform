@@ -6,6 +6,8 @@ import {
   runtimeSettings,
   runtimePorts,
   openRuntimeSecrets,
+  projectVaultKey,
+  sealRuntimeSecrets,
   type RuntimeProject,
 } from './project-runtime.ts'
 import { projectAdmin, reconcileConnections } from './project-connection-runtime.ts'
@@ -139,6 +141,14 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
     old = base + '-before-restore-' + j.id,
     secret = openRuntimeSecrets(p.runtime_secrets!),
     compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
+  const [source] = await sql<
+    RuntimeProject[]
+  >`select * from openstead.projects where ref=${j.source_ref}`
+  if (!source?.runtime_secrets) throw Error('The source project encryption key is unavailable.')
+  const restoredSecrets = sealRuntimeSecrets({
+    ...secret,
+    vaultRootKey: projectVaultKey(openRuntimeSecrets(source.runtime_secrets)),
+  })
   const disk = await sql`select 1 from openstead.project_disks where project_ref=${p.ref}`
   const image = await docker(['inspect', '--format', '{{.Config.Image}}', base])
   await sql`update openstead.project_backup_restores set phase='restoring' where id=${j.id}`
@@ -156,7 +166,7 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
   try {
     await writeFile(
       env,
-      `POSTGRES_USER=openstead_admin\nPOSTGRES_DB=postgres\nPOSTGRES_PASSWORD=${secret.adminPassword}\nPGDATA=/var/lib/postgresql/data/restore-${j.id}\nOPENSTEAD_PGDATA=/var/lib/postgresql/data/restore-${j.id}\n`,
+      `POSTGRES_USER=openstead_admin\nPOSTGRES_DB=postgres\nPOSTGRES_PASSWORD=${secret.adminPassword}\nOPENSTEAD_VAULT_ROOT_KEY=${projectVaultKey(openRuntimeSecrets(restoredSecrets))}\nPGDATA=/var/lib/postgresql/data/restore-${j.id}\nOPENSTEAD_PGDATA=/var/lib/postgresql/data/restore-${j.id}\n`,
       { mode: 0o600 }
     )
     await docker([
@@ -187,6 +197,7 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
       `127.0.0.1:${p.db_port}:5432`,
       image,
       'postgres',
+      ...(image.endsWith(':17-wrappers') ? ['-c', 'shared_preload_libraries=supabase_vault'] : []),
       '-D',
       `/var/lib/postgresql/data/restore-${j.id}`,
       '-c',
@@ -272,8 +283,11 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
     await verify.end()
   }
   // This lineage marker precedes reopening endpoints. Recovery after cutover must preserve new writes.
-  await sql`update openstead.project_backup_restores set phase='active' where id=${j.id}`
-  await startBackupServices(p)
+  await sql.begin(async (tx) => {
+    await tx`update openstead.projects set runtime_secrets=${restoredSecrets} where ref=${p.ref}`
+    await tx`update openstead.project_backup_restores set phase='active' where id=${j.id}`
+  })
+  await startBackupServices({ ...p, runtime_secrets: restoredSecrets })
 }
 async function finishRestore(p: RuntimeProject, j: Restore) {
   await sql.begin(async (tx) => {

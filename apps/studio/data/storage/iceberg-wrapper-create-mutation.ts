@@ -8,6 +8,7 @@ import {
 } from '@/components/interfaces/Storage/AnalyticsBuckets/AnalyticsBucketDetails/AnalyticsBucketDetails.utils'
 import {
   getCatalogURI,
+  getDatabaseStorageEndpoint,
   getConnectionURL,
 } from '@/components/interfaces/Storage/StorageSettings/StorageSettings.utils'
 import { getKeys, revealedApiKeysQueryOptions } from '@/data/api-keys/api-keys-query'
@@ -52,7 +53,11 @@ export const useIcebergWrapperCreateMutation = () => {
   const { secretKey, serviceKey } = apiKeysData ?? {}
   const { data: settings } = useProjectSettingsV2Query({ projectRef: project?.ref })
   const protocol = settings?.app_config?.protocol ?? 'https'
-  const endpoint = settings?.app_config?.storage_endpoint || settings?.app_config?.endpoint
+  const endpoint = getDatabaseStorageEndpoint(
+    project?.ref ?? '',
+    protocol,
+    settings?.app_config?.storage_endpoint || settings?.app_config?.endpoint
+  )
 
   const apiKey = secretKey?.api_key ?? serviceKey?.api_key
   // Only meaningful once the grant is `granted`; before that the grant itself explains why

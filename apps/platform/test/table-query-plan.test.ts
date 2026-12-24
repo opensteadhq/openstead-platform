@@ -185,3 +185,39 @@ test('F028 event trigger SQL becomes structured operations while functions remai
   assert.deepEqual(plan.statements[2].eventTrigger, { kind: 'alter', name: 'audit', enabled: 'D' })
   assert.deepEqual(plan.statements[3].eventTrigger, { kind: 'drop', name: 'audit', missing: true })
 })
+
+test('native wrapper and Vault operations use the project SQL broker with write classification', async () => {
+  for (const name of [
+    'fdws',
+    'create-fdw',
+    'update-fdw',
+    'delete-fdw',
+    'fdw-import-foreign-schema',
+    'vault-secret-create',
+    'vault-secrets',
+  ])
+    assert.equal(isTableQuery(name), true)
+  assert.equal(isTableQuery('arbitrary-fdw-admin'), false)
+  assert.equal((await planTableQuery("select vault.create_secret('test')")).write, true)
+  assert.equal(
+    (
+      await planTableQuery(
+        "select vault.update_secret('00000000-0000-0000-0000-000000000000', 'test')"
+      )
+    ).write,
+    true
+  )
+  assert.equal((await planTableQuery('select * from vault.decrypted_secrets')).write, false)
+  assert.equal(
+    (
+      await planTableQuery(
+        "create server test foreign data wrapper iceberg_wrapper options (warehouse 'test')"
+      )
+    ).write,
+    true
+  )
+  assert.equal(
+    (await planTableQuery('import foreign schema test from server test into public')).write,
+    true
+  )
+})

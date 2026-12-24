@@ -40,6 +40,23 @@ function getStorageURL(projectRef: string, protocol: string, endpoint?: string) 
   return url
 }
 
+export function getDatabaseStorageEndpoint(
+  projectRef: string,
+  protocol: string,
+  endpoint?: string
+) {
+  if (!endpoint) return endpoint
+  const url = new URL(`${protocol}://${endpoint}`)
+  if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.port === '8083') {
+    if (url.pathname.replace(/\/$/, '') !== `/project/${projectRef}`) {
+      throw new Error('The storage endpoint must belong to the selected project.')
+    }
+    // FDWs run inside the database container, where localhost refers to Postgres itself.
+    url.hostname = 'host.docker.internal'
+  }
+  return url.host + url.pathname.replace(/\/$/, '')
+}
+
 export function getConnectionURL(projectRef: string, protocol: string, endpoint?: string) {
   const url = getStorageURL(projectRef, protocol, endpoint)
   url.pathname = url.pathname.replace(/\/$/, '') + '/storage/v1/s3'

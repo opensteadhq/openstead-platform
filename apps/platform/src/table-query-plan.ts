@@ -31,6 +31,9 @@ const mutations = new Set([
   'CreatePublicationStmt',
   'AlterPublicationStmt',
   'CreateForeignTableStmt',
+  'CreateForeignServerStmt',
+  'AlterForeignServerStmt',
+  'ImportForeignSchemaStmt',
   'CreatePolicyStmt',
   'AlterPolicyStmt',
   'CreateTrigStmt',
@@ -67,14 +70,30 @@ function containsWrite(value: unknown): boolean {
         .safeParse(child)
       if (
         call.success &&
-        ['setval', 'nextval'].includes(call.data.funcname.at(-1)?.String.sval ?? '')
+        ['setval', 'nextval', 'create_secret', 'update_secret'].includes(
+          call.data.funcname.at(-1)?.String.sval ?? ''
+        )
       )
         return true
     }
     return containsWrite(child)
   })
 }
+const wrapperQueries = new Set([
+  'fdws',
+  'create-fdw',
+  'update-fdw',
+  'delete-fdw',
+  'fdw-import-foreign-schema',
+  'vault-secrets',
+  'vault-secret-create',
+  'vault-secret-update',
+  'vault-secret-delete',
+  'vault-secret-decrypted-value',
+  'decrypt-secret',
+])
 export const isTableQuery = (name: string) =>
+  wrapperQueries.has(name) ||
   /^(?:tables?(?:-|$)|column-|schema-|table-row|table-rows|operation-queue-save$|get-cell-value$|row-large-values$|primary-keys$|drop-constraint$|foreign-keys?(?:-|$)|sequences-update-batch|database-roles$|enumerated-types?$|enumerated-type-(?:create|update|delete)$|types$|entity-types$|entities-by-ids$|partition-(?:info|count)$|preflight-check$|policies$|database-functions$|database-function-(?:create|update)$|functions-delete$|indexes$|index-(?:create|delete)$|publications$|publication-(?:create|update)$|view-(?:definition|delete)$|materialized-view-delete$|fdw-drop-foreign-table$|entity-search$|database-policy-(?:create|update)$|policy-delete$|roles-(?:create|update|delete)$|triggers$|trigger-(?:create|update|update-transaction|delete)$|database-event-triggers$|event-trigger-(?:create|delete)$|database-extensions$|extension-(?:create|delete)$)/.test(
     name
   )

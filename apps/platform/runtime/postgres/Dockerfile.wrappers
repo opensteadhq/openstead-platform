@@ -1,0 +1,15 @@
+ARG BASE_IMAGE=openstead/project-postgres:17-vector-wal2json
+FROM ${BASE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libsodium23 libssl3 \
+ && rm -rf /var/lib/apt/lists/*
+COPY vault/usr/lib/postgresql/17/lib/ /usr/lib/postgresql/17/lib/
+COPY vault/usr/share/postgresql/17/extension/ /usr/share/postgresql/17/extension/
+COPY extensions/usr/lib/postgresql/17/lib/ /usr/lib/postgresql/17/lib/
+COPY extensions/usr/share/postgresql/17/extension/ /usr/share/postgresql/17/extension/
+COPY vault-getkey /usr/share/postgresql/17/extension/pgsodium_getkey
+RUN chmod 755 /usr/share/postgresql/17/extension/pgsodium_getkey
+LABEL org.openstead.wrappers.source="https://github.com/opensteadhq/wrappers" \
+ org.openstead.wrappers.revision="0ae0ae542f83c3a042bec81f1ebf9e0063ff0a6b" \
+ org.openstead.vault.source="https://github.com/opensteadhq/vault" \
+ org.openstead.vault.revision="0d1f8c09f3371cfc7ce77fa35fe7f15c8ac2b1d4"

@@ -28,7 +28,7 @@ export const runtimeSettings = z
     OPENSTEAD_POSTGRES_IMAGE: z
       .string()
       .regex(/^[a-zA-Z0-9._/@:-]+$/)
-      .default('openstead/project-postgres:17-vector-wal2json'),
+      .default('openstead/project-postgres:17-wrappers'),
     OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
   })
   .parse(process.env)
@@ -42,6 +42,10 @@ const secretsSchema = z.object({
   authConfig: authConfigSchema.optional(),
   replicationPassword: z.string().optional(),
   adminPassword: z.string(),
+  vaultRootKey: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   authenticatorPassword: z.string(),
   jwtSecret: z.string(),
   authSigningKey: z.record(z.string()).optional(),
@@ -51,6 +55,14 @@ const secretsSchema = z.object({
   revokeDefaults: z.boolean(),
 })
 export type RuntimeSecrets = z.infer<typeof secretsSchema>
+export function projectVaultKey(secret: RuntimeSecrets) {
+  return (
+    secret.vaultRootKey ??
+    createHash('sha256')
+      .update('openstead-vault-v1\0' + secret.adminPassword)
+      .digest('hex')
+  )
+}
 export function sealRuntimeSecrets(value: RuntimeSecrets) {
   const iv = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', key, iv),
@@ -201,7 +213,7 @@ async function initialize(project: RuntimeProject) {
     const dbEnv = join(temp, 'database.env')
     await writeFile(
       dbEnv,
-      `POSTGRES_DB=postgres\nPOSTGRES_USER=openstead_admin\nPOSTGRES_PASSWORD=${secret.adminPassword}\nPGDATA=/var/lib/postgresql/data/pgdata\nOPENSTEAD_PGDATA=/var/lib/postgresql/data/pgdata\n`,
+      `POSTGRES_DB=postgres\nPOSTGRES_USER=openstead_admin\nPOSTGRES_PASSWORD=${secret.adminPassword}\nOPENSTEAD_VAULT_ROOT_KEY=${projectVaultKey(secret)}\nPGDATA=/var/lib/postgresql/data/pgdata\nOPENSTEAD_PGDATA=/var/lib/postgresql/data/pgdata\n`,
       { mode: 0o600 }
     )
     if (isHa && !haEnabled) throw Error('The Multigres adapter is disabled.')
@@ -277,6 +289,11 @@ async function initialize(project: RuntimeProject) {
             : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
         '-c',
         'wal_level=logical',
+        ...(!blockDisk &&
+        project.postgres_version !== '18' &&
+        runtimeSettings.OPENSTEAD_POSTGRES_IMAGE.endsWith(':17-wrappers')
+          ? ['-c', 'shared_preload_libraries=supabase_vault']
+          : []),
         '-c',
         'max_replication_slots=10',
         '-c',

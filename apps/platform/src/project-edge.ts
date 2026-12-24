@@ -179,6 +179,10 @@ projectEdge.patch('/v1/projects/:ref/functions/:slug', authenticate, async (c) =
     })
     .strict()
     .parse(await c.req.json())
+  if (body.import_map !== undefined && body.import_map !== Boolean(f.import_map_path))
+    throw new HTTPException(400, {
+      message: 'Deploy the function with its import map to change this setting.',
+    })
   const [row] = await sql<
     FunctionRow[]
   >`update openstead.edge_functions set name=coalesce(${body.name ?? null},name),verify_jwt=coalesce(${body.verify_jwt ?? null},verify_jwt),updated_at=now() where id=${f.id} returning *`

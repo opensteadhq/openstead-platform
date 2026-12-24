@@ -162,22 +162,7 @@ export async function startEdgeDeployment(
       '9000',
     ])
     const port = Number((await docker(['port', name, '9000/tcp'])).split(':').at(-1))
-    let ready = false
-    for (let i = 0; i < 60 && !ready; i++) {
-      let response: Response | undefined
-      try {
-        response = await fetch(`http://127.0.0.1:${port}/_internal/health`, {
-          signal: AbortSignal.timeout(1000),
-        })
-      } catch {}
-      ready = response?.ok ?? false
-      if (!ready) await new Promise((r) => setTimeout(r, 300))
-    }
-    if (!ready) throw Error('Function failed validation. The previous deployment remains active.')
-    const validation = await fetch(`http://127.0.0.1:${port}/_internal/ready`, {
-      signal: AbortSignal.timeout(45000),
-    })
-    if (!validation.ok) throw Error('Function source did not pass runtime validation.')
+    await waitForEdgeDeployment(port)
     await rm(envFile, { force: true })
     return port
   } catch (error) {
@@ -187,6 +172,24 @@ export async function startEdgeDeployment(
     await rm(directory, { recursive: true, force: true })
     throw error
   }
+}
+export async function waitForEdgeDeployment(port: number) {
+  let ready = false
+  for (let i = 0; i < 60 && !ready; i++) {
+    let response: Response | undefined
+    try {
+      response = await fetch(`http://127.0.0.1:${port}/_internal/health`, {
+        signal: AbortSignal.timeout(1000),
+      })
+    } catch {}
+    ready = response?.ok ?? false
+    if (!ready) await new Promise((r) => setTimeout(r, 300))
+  }
+  if (!ready) throw Error('Function failed validation. The previous deployment remains active.')
+  const validation = await fetch(`http://127.0.0.1:${port}/_internal/ready`, {
+    signal: AbortSignal.timeout(45000),
+  })
+  if (!validation.ok) throw Error('Function source did not pass runtime validation.')
 }
 export async function removeEdgeDeployment(ref: string, id: string) {
   if (!/^[a-f0-9]{20}$/.test(ref)) throw Error('Invalid project.')

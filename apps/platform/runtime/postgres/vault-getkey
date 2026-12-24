@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+# The control plane supplies a stable project-specific key across container replacement.
+: "${OPENSTEAD_VAULT_ROOT_KEY:?Project Vault key is missing}"
+printf '%s\n' "$OPENSTEAD_VAULT_ROOT_KEY"

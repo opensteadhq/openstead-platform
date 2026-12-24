@@ -3,7 +3,10 @@ import { IS_PLATFORM } from 'common'
 import { useLocalS3KeysQuery } from '../misc/local-s3-keys-query'
 import { useS3AccessKeyCreateMutation } from './s3-access-key-create-mutation'
 import { WRAPPERS } from '@/components/interfaces/Integrations/Wrappers/Wrappers.constants'
-import { getVectorURI } from '@/components/interfaces/Storage/StorageSettings/StorageSettings.utils'
+import {
+  getVectorURI,
+  getDatabaseStorageEndpoint,
+} from '@/components/interfaces/Storage/StorageSettings/StorageSettings.utils'
 import {
   getVectorBucketFDWServerName,
   getVectorBucketS3KeyName,
@@ -33,7 +36,11 @@ export const useS3VectorsWrapperCreateMutation = () => {
       : null
   const endpoint = !isPlatform
     ? `host.docker.internal:${port}`
-    : settings?.app_config?.storage_endpoint || settings?.app_config?.endpoint
+    : getDatabaseStorageEndpoint(
+        project?.ref ?? '',
+        protocol,
+        settings?.app_config?.storage_endpoint || settings?.app_config?.endpoint
+      )
 
   const wrapperMeta = WRAPPERS.find((wrapper) => wrapper.name === 's3_vectors_wrapper')
 
@@ -81,7 +88,7 @@ export const useS3VectorsWrapperCreateMutation = () => {
         server_name: serverName,
         vault_access_key_id: accessKey,
         vault_secret_access_key: secretKey,
-        aws_region: settings!.region,
+        aws_region: settings!.region === 'local' ? 'us-east-1' : settings!.region,
         endpoint_url: getVectorURI(project?.ref ?? '', protocol, endpoint),
       },
       mode: 'skip',

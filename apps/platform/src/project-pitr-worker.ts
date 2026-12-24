@@ -1,9 +1,10 @@
-import { cp, readdir, rm } from 'node:fs/promises'
+import { cp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sql } from './database.ts'
 import {
   docker,
   openRuntimeSecrets,
+  projectVaultKey,
   runtimeSettings,
   runtimePorts,
   type RuntimeProject,
@@ -215,43 +216,51 @@ export async function restorePitr(
   const image = await docker(['inspect', '--format', '{{.Config.Image}}', old]),
     compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
   const secret = openRuntimeSecrets(p.runtime_secrets!)
-  // The existing volume already contains initialized data; no password-bearing environment is needed.
-  await docker([
-    'run',
-    '-d',
-    '--name',
-    base,
-    '--network',
-    `openstead-project-${p.ref}`,
-    '--label',
-    `openstead.project=${p.ref}`,
-    '--memory',
-    String(compute.memory),
-    '--cpus',
-    String(compute.cpus),
-    '--pids-limit',
-    '128',
-    '--restart',
-    'unless-stopped',
-    ...(disk.length ? ['--privileged'] : ['--security-opt', 'no-new-privileges']),
-    '-e',
-    `PGDATA=${stage}`,
-    '-e',
-    `OPENSTEAD_PGDATA=${stage}`,
-    '-v',
-    `openstead-project-${p.ref}-data:${disk.length ? '/openstead-disk' : '/var/lib/postgresql/data'}`,
-    '-v',
-    join(path, 'wal') + ':/recovery-wal:ro',
-    '-p',
-    `127.0.0.1:${p.db_port}:5432`,
-    image,
-    '-D',
-    stage,
-    '-c',
-    'max_connections=40',
-    '-c',
-    'shared_buffers=64MB',
-  ])
+  const env = join(path, `vault-${j.id}.env`)
+  await writeFile(env, `OPENSTEAD_VAULT_ROOT_KEY=${projectVaultKey(secret)}\n`, { mode: 0o600 })
+  try {
+    await docker([
+      'run',
+      '-d',
+      '--name',
+      base,
+      '--network',
+      `openstead-project-${p.ref}`,
+      '--label',
+      `openstead.project=${p.ref}`,
+      '--memory',
+      String(compute.memory),
+      '--cpus',
+      String(compute.cpus),
+      '--pids-limit',
+      '128',
+      '--restart',
+      'unless-stopped',
+      ...(disk.length ? ['--privileged'] : ['--security-opt', 'no-new-privileges']),
+      '--env-file',
+      env,
+      '-e',
+      `PGDATA=${stage}`,
+      '-e',
+      `OPENSTEAD_PGDATA=${stage}`,
+      '-v',
+      `openstead-project-${p.ref}-data:${disk.length ? '/openstead-disk' : '/var/lib/postgresql/data'}`,
+      '-v',
+      join(path, 'wal') + ':/recovery-wal:ro',
+      '-p',
+      `127.0.0.1:${p.db_port}:5432`,
+      image,
+      ...(image.endsWith(':17-wrappers') ? ['-c', 'shared_preload_libraries=supabase_vault'] : []),
+      '-D',
+      stage,
+      '-c',
+      'max_connections=40',
+      '-c',
+      'shared_buffers=64MB',
+    ])
+  } finally {
+    await rm(env, { force: true })
+  }
   let recovered = false
   for (let i = 0; i < 90; i++) {
     try {

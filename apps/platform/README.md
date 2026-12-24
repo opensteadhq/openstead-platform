@@ -532,3 +532,27 @@ The development PostgreSQL image adds pgvector and wal2json to the existing Grap
 Verified native checks: analytics bucket/namespace/table create and list; vector bucket/index creation, vector insertion and similarity query; Realtime public broadcast, presence, RLS-protected private channel allow/deny, PostgreSQL INSERT delivery, configuration save/read/restore; Edge deployment, JWT enforcement, invocation, immutable versions, multipart source retrieval, original dashboard template invocation, and invalid-source rejection preserving the prior callable version. Temporary Realtime settings were restored.
 
 Browser checks so far: analytics bucket navigation, original function list/detail, Realtime settings persistence, and the original Edge tester returning HTTP 200 with the active version response. Full create/edit/delete browser acceptance, analytics/vector wrapper integration, restart/restore acceptance, and comprehensive scoped-token/isolation checks remain outstanding. Edge logs and performance collection belong to F057 and are not implemented here. Do not mark the five features fully accepted yet. SSO and Stripe partner onboarding remain pending.
+
+
+#### F051–F055 wrapper and lifecycle follow-up
+
+Native Wrappers 0.6.4 and Vault 0.3.3 are built from `opensteadhq/wrappers` and `opensteadhq/vault`. The pinned, successful workflow artifacts are checked by repository, workflow, commit, and embedded source revision before composing the PostgreSQL 17 arm64 image:
+
+```sh
+OPENSTEAD_DOCKER_CONTEXT=desktop-linux node scripts/build-storage-wrappers.ts 51519285956 51520254963
+```
+
+Use `OPENSTEAD_POSTGRES_IMAGE=openstead/project-postgres:17-wrappers` for new standard local projects. Each project receives its own stable Vault key; restore paths retain the source key for encrypted database secrets. PostgreSQL 18, HA and block-backed images require equivalent native extension builds before exposing these integrations there.
+
+The existing Analytics and Vector wrapper controls retain the original forms and SQL builders. The SQL broker now routes FDW/Vault operations, classifies secret-creating SELECT calls as writes, and supports native foreign-server/import statements. FDWs use the database-reachable local endpoint; signed requests preserve their original host separately from tenant routing. Vector listings include dimension and distance metric, and new-table imports follow the installed extension version.
+
+Acceptance scripts are opt-in and hard-guarded to the disposable fixture:
+
+```sh
+OPENSTEAD_ENGINE_TEST_FIXTURE=/path/to/private-fixture.json node --env-file=.env test/project-storage-wrappers.integration.ts
+OPENSTEAD_ENGINE_TEST_FIXTURE=/path/to/private-fixture.json node --env-file=.env test/project-engines.integration.ts
+```
+
+Native checks cover Analytics foreign-schema import and SQL scan, Vector foreign-schema import and persisted vector reads, scoped-token read/write separation, cross-project denial, invalid-signature rejection, failed function deployment preserving the callable version, restart data/configuration preservation, and pause/resume recovery. Edge workers must pass readiness before the project returns healthy.
+
+In-app browser acceptance passed Realtime join/presence/broadcast/filter/listener stop, plus original Edge template creation, code editing, redeployment, HTTP 200 invocation, name save and confirmed deletion. The browser connection later became unavailable; the final Analytics/Vector wrapper UI acceptance remains pending. Non-empty Parquet append/read passed through the authenticated Iceberg/S3 gateways, followed by a native Iceberg FDW SQL scan returning the written row. All 15 standard Storage regression checks passed after the signing/TUS fixes. Do not mark the entire F051–F055 batch accepted on these partial checks. SSO and Stripe partner onboarding remain pending.

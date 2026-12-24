@@ -142,8 +142,8 @@ export async function ensureProjectStorage(project: RuntimeProject) {
       QUEUE_ADAPTER: 'pgboss',
       PG_QUEUE_CONNECTION_URL: controlUrl,
       RESPONSE_ACTIVE_CONTENT_SANDBOX_ENABLED: 'true',
-      STORAGE_PUBLIC_URL: `http://localhost:8083/project/${ref}/storage/v1`,
       REQUEST_ALLOW_X_FORWARDED_PATH: 'true',
+      S3_PROTOCOL_NON_CANONICAL_HOST_HEADER: 'x-openstead-signing-host',
     }
     if (project.storage_advanced)
       Object.assign(env, await ensureAdvancedStorage(project, temp, names))

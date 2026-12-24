@@ -24,6 +24,24 @@ export async function ensureAdvancedStorage(p: RuntimeProject, temp: string, nam
     const [available] = await db`select 1 from pg_available_extensions where name='vector'`
     vectors = Boolean(available)
     if (vectors) await db`create extension if not exists vector schema public`
+    const [wrappers] = await db`select 1 from pg_available_extensions where name='wrappers'`
+    if (wrappers) {
+      await db`create extension if not exists supabase_vault cascade`
+      await db`create extension if not exists wrappers schema public`
+      await db`grant select,insert,update,delete on public.wrappers_fdw_stats to postgres`
+      await db`grant usage on schema vault to postgres`
+      await db`grant select,insert,update,delete on all tables in schema vault to postgres`
+      await db`grant execute on all functions in schema vault to postgres`
+      for (const [wrapper, handler, validator] of [
+        ['iceberg_wrapper', 'iceberg_fdw_handler', 'iceberg_fdw_validator'],
+        ['s3_vectors_wrapper', 's3_vectors_fdw_handler', 's3_vectors_fdw_validator'],
+      ]) {
+        const [exists] = await db`select 1 from pg_foreign_data_wrapper where fdwname=${wrapper}`
+        if (!exists)
+          await db`create foreign data wrapper ${db(wrapper)} handler ${db(handler)} validator ${db(validator)}`
+        await db`grant usage on foreign data wrapper ${db(wrapper)} to postgres`
+      }
+    }
     await db`create schema if not exists storage_vectors authorization supabase_storage_admin`
     await db`grant usage on schema public to supabase_storage_admin`
   } finally {
@@ -184,6 +202,7 @@ export async function ensureAdvancedStorage(p: RuntimeProject, temp: string, nam
     VECTOR_BUCKET_PROVIDER: 'pgvector',
     VECTOR_STORE_MIGRATIONS_ENABLED: String(vectors),
     ICEBERG_ENABLED: 'true',
+    ICEBERG_BUCKET_DETECTION_MODE: 'FULL_PATH',
     ICEBERG_SHARDS: 'warehouse--table-s3',
     ICEBERG_WAREHOUSE: 'warehouse--table-s3',
     ICEBERG_CATALOG_URL: `http://${adapter}:8182/v1`,
@@ -191,7 +210,7 @@ export async function ensureAdvancedStorage(p: RuntimeProject, temp: string, nam
     ICEBERG_CATALOG_AUTH_TOKEN: secrets.adminPassword,
     STORAGE_S3_ENDPOINT: `http://${object}:9000`,
     STORAGE_S3_FORCE_PATH_STYLE: 'true',
-    STORAGE_S3_REGION: 'us-east-1',
+    STORAGE_S3_REGION: p.region,
     AWS_ACCESS_KEY_ID: 'openstead',
     AWS_SECRET_ACCESS_KEY: secrets.adminPassword,
   }

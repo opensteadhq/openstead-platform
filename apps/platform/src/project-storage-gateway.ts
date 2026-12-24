@@ -19,9 +19,15 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   const headers = new Headers()
   for (const [name, value] of c.req.raw.headers) {
     if (
-      ['host', 'connection', 'cookie', 'forwarded', 'transfer-encoding', 'upgrade'].includes(
-        name
-      ) ||
+      [
+        'host',
+        'connection',
+        'cookie',
+        'forwarded',
+        'transfer-encoding',
+        'upgrade',
+        'expect',
+      ].includes(name) ||
       name.startsWith('x-forwarded-')
     )
       continue
@@ -31,6 +37,7 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
     headers.set('authorization', `Bearer ${headers.get('apikey')}`)
   // Native Storage verifies JWTs, signed URLs, TUS tokens and SigV4 before accessing objects.
   headers.set('x-forwarded-host', ref)
+  headers.set('x-openstead-signing-host', incoming.host)
   headers.set('x-forwarded-proto', incoming.protocol.slice(0, -1))
   headers.set('x-forwarded-prefix', prefix)
   headers.set('x-forwarded-path', incoming.pathname)
@@ -54,8 +61,14 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   const location = output.get('location')
   if (location) {
     const parsed = new URL(location, `http://127.0.0.1:${p.storage_port}`)
-    if (parsed.hostname === '127.0.0.1')
-      output.set('location', incoming.origin + prefix + parsed.pathname + parsed.search)
+    if (parsed.hostname === '127.0.0.1' || parsed.host === ref)
+      output.set(
+        'location',
+        incoming.origin +
+          (parsed.pathname.startsWith(prefix + '/') ? '' : prefix) +
+          parsed.pathname +
+          parsed.search
+      )
   }
   if (response.body && /^(?:gzip|deflate|br)$/.test(output.get('content-encoding') ?? '')) {
     output.delete('content-encoding')

@@ -27,6 +27,7 @@ import { FormItemLayout } from 'ui-patterns/form/FormItemLayout/FormItemLayout'
 import z from 'zod'
 
 import { inverseValidBucketNameRegex } from '../Storage.utils'
+import { useS3VectorsWrapperExtension } from './useS3VectorsWrapper'
 import { useS3VectorsWrapperInstance } from './useS3VectorsWrapperInstance'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { DocsButton } from '@/components/ui/DocsButton'
@@ -36,6 +37,7 @@ import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useChe
 import { useDeploymentMode } from '@/hooks/misc/useDeploymentMode'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { DOCS_URL } from '@/lib/constants'
+import { isGreaterThanOrEqual } from '@/lib/semver'
 
 const isStagingLocal = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'prod'
 
@@ -81,7 +83,7 @@ const FormSchema = z.object({
     .number()
     .int('Dimension must be an integer')
     .min(1, 'Dimension must be at least 1')
-    .max(4096, 'Dimension must be at most 4096'),
+    .max(4000, 'Dimension must be at most 4000'),
   distanceMetric: z.enum(['cosine', 'euclidean'], {
     required_error: 'Please select a distance metric',
   }),
@@ -115,6 +117,11 @@ export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetPro
   )
 
   const { data: wrapperInstance } = useS3VectorsWrapperInstance({ bucketId: bucketName })
+  const { extension: wrappersExtension } = useS3VectorsWrapperExtension()
+  const updatedImportSyntax = Boolean(
+    wrappersExtension?.installed_version &&
+    isGreaterThanOrEqual(wrappersExtension.installed_version, '0.5.7')
+  )
   const schema = (wrapperInstance?.server_options ?? [])
     .find((x) => x.startsWith('supabase_target_schema'))
     ?.split('supabase_target_schema=')[1]
@@ -174,9 +181,11 @@ export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetPro
           projectRef: project.ref,
           connectionString: project?.connectionString,
           serverName: wrapperInstance.server_name,
-          sourceSchema: schema,
+          sourceSchema: updatedImportSyntax ? bucketName : schema,
           targetSchema: schema,
-          schemaOptions: [safeSql`bucket_name ${literal(bucketName)}`],
+          schemaOptions: updatedImportSyntax
+            ? undefined
+            : [safeSql`bucket_name ${literal(bucketName)}`],
         })
       }
     } catch (error: any) {

@@ -58,7 +58,7 @@ export const VectorsBuckets = () => {
           <PageSectionContent className="flex flex-col gap-y-8">
             <AlphaNotice
               entity="Vector buckets"
-              feedbackUrl="https://github.com/orgs/supabase/discussions/40815"
+              feedbackUrl="https://github.com/opensteadhq/openstead-platform/issues/new"
             />
 
             {isLoadingBuckets && <GenericSkeletonLoader />}

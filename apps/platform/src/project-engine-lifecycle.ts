@@ -1,7 +1,11 @@
 import { sql } from './database.ts'
 import { docker, type RuntimeProject } from './project-runtime.ts'
 import { ensureProjectRealtime } from './project-realtime-runtime.ts'
-import { startEdgeDeployment, type EdgeSource } from './project-edge-runtime.ts'
+import {
+  startEdgeDeployment,
+  waitForEdgeDeployment,
+  type EdgeSource,
+} from './project-edge-runtime.ts'
 export async function stopProjectEngines(p: RuntimeProject) {
   if (!/^[a-f0-9]{20}$/.test(p.ref)) throw Error('Invalid project.')
   const base = `openstead-project-${p.ref}`
@@ -38,6 +42,7 @@ export async function restoreProjectEngines(p: RuntimeProject, initialize = fals
     if (containers.includes(name)) {
       await docker(['start', name])
       port = Number((await docker(['port', name, '9000/tcp'])).split(':').at(-1))
+      await waitForEdgeDeployment(port)
     } else
       port = await startEdgeDeployment(
         p,
