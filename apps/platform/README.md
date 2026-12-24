@@ -568,3 +568,19 @@ The in-app browser completed the remaining local Analytics and Vector checks usi
 The final browser pass fixed recognition of service-role catalog keys and token selection, hosted cleanup without a direct connection string, awaiting wrapper/key cleanup before navigation, preserving provisioner-owned native wrappers, and avoiding orphan Vault entries for omitted optional encrypted fields. Both bucket deletion flows were checked against the actual PostgreSQL catalog and Storage credentials: no disposable servers, secrets or S3 credentials remained. Disposable schemas and saved queries were removed; the retained fixtures and F025 project were preserved.
 
 This completes this batch's local browser acceptance, superseding the earlier browser-unavailable notes. It does not imply hosted deployment or F057 logs/performance acceptance. SSO and Stripe partner onboarding remain pending.
+
+### F056 Edge Function secrets
+
+The original secret creation form, edit sheet, digest table and delete confirmation use the Openstead project API. Custom values are encrypted with runtime configuration, returned only as SHA-256 digests, and excluded from audit payloads. Runtime-owned names cannot be overridden. Owners and administrators can manage secrets with organization MFA and scoped-token permissions enforced. Openstead runtime variables are provided alongside SDK-compatible aliases.
+
+Updates stage replacement deployments while preserving active versions; project configuration and deployment pointers commit together after readiness checks. Failed staging removes only candidate deployments. Custom values are passed directly to the isolated worker, including multiline values, without dotenv encoding. Existing functions see additions, replacements and deletions without a customer redeploy.
+
+Native acceptance passed reserved-name rejection, encrypted storage, digest redaction, multiline runtime injection, update/delete reconciliation and recorded invocation-duration statistics. In-app acceptance passed secret creation, editing and deletion through the original controls. Platform/dashboard typechecks and 18 existing secret UI tests passed. The disposable feature project is retained for F057–F060; SSO and Stripe partner onboarding remain pending.
+
+F057 currently records durable invocation counts, status and elapsed time for the overview endpoint. Runtime console collection, CPU/memory measurements and the full log-query integration remain unfinished. F058–F060 are not accepted by this checkpoint.
+
+### Local block-storage startup
+
+Start the installed, authenticated LocalStack emulator with `DOCKER_CONTEXT=desktop-linux lstk start --type aws --persist --non-interactive`. Health must succeed at `http://127.0.0.1:4566/_localstack/health` before enabling local block-storage provisioning. The EBS API uses only that configured local endpoint. Initial service loading may take longer than a normal request, so its timeout is 30 seconds.
+
+Build the block-disk image from `openstead/project-postgres:17-wrappers` so it retains the pinned Openstead Wrappers/Vault extensions. The PostgreSQL runtime preloads Vault on this image as it does on the non-block image. Native Storage migrations receive database schema-creation permission through their dedicated service role. These remain local development adapters, not hosted infrastructure.

@@ -108,13 +108,20 @@ export const EdgeFunctionSecrets = () => {
   }, [isSuccess, selectedIdToEdit, selectedSecretToEdit, setSelectedIdToEdit])
 
   useEffect(() => {
-    if (!!selectedIdToDelete && isSuccess && !selectedSecretToDelete && !isSuccessDelete) {
+    if (
+      !!selectedIdToDelete &&
+      isSuccess &&
+      !selectedSecretToDelete &&
+      !isSuccessDelete &&
+      !isDeleting
+    ) {
       toast(`Secret ${selectedIdToDelete} cannot be found`)
       setSelectedIdToDelete(null)
     }
   }, [
     isSuccess,
     isSuccessDelete,
+    isDeleting,
     selectedIdToDelete,
     selectedSecretToDelete,
     setSelectedIdToDelete,
@@ -221,7 +228,11 @@ export const EdgeFunctionSecrets = () => {
         visible={!!selectedSecretToDelete}
         confirmLabel="Delete secret"
         confirmLabelLoading="Deleting secret"
-        title={`Delete secret “${selectedSecretToDelete?.name}”`}
+        title={
+          selectedSecretToDelete
+            ? `Delete secret “${selectedSecretToDelete.name}”`
+            : 'Delete secret'
+        }
         onCancel={() => setSelectedIdToDelete(null)}
         onConfirm={() => {
           if (selectedSecretToDelete) {

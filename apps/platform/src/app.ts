@@ -1,3 +1,5 @@
+import { projectEdgeTelemetry } from './project-edge-telemetry.ts'
+import { projectEdgeSecrets } from './project-edge-secrets.ts'
 import { projectEdgeGateway } from './project-edge-gateway.ts'
 import { projectStorageAdvanced } from './project-storage-advanced.ts'
 import { projectEdge } from './project-edge.ts'
@@ -317,6 +319,8 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
     ],
   })
 })
+app.route('/', projectEdgeSecrets)
+app.route('/', projectEdgeTelemetry)
 app.route('/', projectPitr)
 app.route('/', projectBackups)
 app.route('/', projectMigrations)

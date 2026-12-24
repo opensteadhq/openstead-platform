@@ -1,4 +1,7 @@
 // This entrypoint is trusted gateway code. Customer source only runs in a limited user worker.
+const projectSecrets = JSON.parse(
+  await Deno.readTextFile('/functions/main/secrets.json')
+) as Record<string, string>
 Deno.serve(async (request: Request) => {
   if (new URL(request.url).pathname === '/_internal/health') return new Response('ok')
   try {
@@ -18,9 +21,16 @@ Deno.serve(async (request: Request) => {
       cpuTimeHardLimitMs: 2000,
       noModuleCache: false,
       forceCreate: false,
-      envVars: Object.entries(Deno.env.toObject()).filter(
-        ([name]) => name.startsWith('OPENSTEAD_') || name.startsWith('SUPABASE_')
-      ),
+      envVars: [
+        ...Object.entries(Deno.env.toObject()).filter(
+          ([name]) =>
+            name.startsWith('OPENSTEAD_') ||
+            name.startsWith('SUPABASE_') ||
+            name.startsWith('SB_') ||
+            name === 'DENO_DEPLOYMENT_ID'
+        ),
+        ...Object.entries(projectSecrets),
+      ],
     })
     if (new URL(request.url).pathname === '/_internal/ready') return new Response('ready')
     return await worker.fetch(request)

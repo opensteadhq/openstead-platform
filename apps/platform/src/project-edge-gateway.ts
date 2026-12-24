@@ -1,3 +1,4 @@
+import { recordEdgeInvocation } from './project-edge-telemetry.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { jwtVerify, importJWK } from 'jose'
@@ -15,8 +16,8 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
   >`select * from openstead.projects where ref=${ref} and status='ACTIVE_HEALTHY'`
   if (!p?.runtime_secrets) throw new HTTPException(503, { message: 'Project is unavailable.' })
   const [f] = await sql<
-    { port: number; verify_jwt: boolean }[]
-  >`select d.port,f.verify_jwt from openstead.edge_functions f join openstead.edge_deployments d on d.id=f.active_deployment where f.project_ref=${ref} and f.slug=${slug} and f.status='ACTIVE'`
+    { id: string; port: number; verify_jwt: boolean }[]
+  >`select f.id,d.port,f.verify_jwt from openstead.edge_functions f join openstead.edge_deployments d on d.id=f.active_deployment where f.project_ref=${ref} and f.slug=${slug} and f.status='ACTIVE'`
   if (!f?.port) throw new HTTPException(404, { message: 'Function not found.' })
   if (f.verify_jwt && c.req.method !== 'OPTIONS') {
     const token = (c.req.header('authorization') ?? c.req.header('apikey') ?? '').replace(
@@ -59,6 +60,7 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
       headers.delete(key)
   const incoming = new URL(c.req.url),
     path = incoming.pathname.slice(`/project/${ref}/functions/v1`.length)
+  const started = performance.now()
   try {
     const r = await fetch(`http://127.0.0.1:${f.port}${path}${incoming.search}`, {
       method: c.req.method,
@@ -68,6 +70,7 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
       redirect: 'manual',
       signal: AbortSignal.timeout(65000),
     } as RequestInit & { duplex: 'half' })
+    recordEdgeInvocation(ref, f.id, c.req.method, r.status, performance.now() - started)
     const output = new Headers(r.headers)
     for (const key of ['connection', 'transfer-encoding', 'set-cookie']) output.delete(key)
     if (output.has('content-encoding')) {
@@ -76,6 +79,7 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
     }
     return new Response(r.body, { status: r.status, headers: output })
   } catch {
+    recordEdgeInvocation(ref, f.id, c.req.method, 502, performance.now() - started)
     throw new HTTPException(502, { message: 'Function could not complete this request.' })
   }
 })

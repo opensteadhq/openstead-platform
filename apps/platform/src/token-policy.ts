@@ -43,6 +43,16 @@ export const tokenEndpoints = [
     permission: 'storage_write',
   })),
 
+  ...(['GET', 'POST', 'DELETE'] as const).map((method) => ({
+    method,
+    path: '/v1/projects/{ref}/secrets',
+    permission: method === 'GET' ? 'edge_functions_secrets_read' : 'edge_functions_secrets_write',
+  })),
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/analytics/endpoints/functions.combined-stats',
+    permission: 'analytics_usage_read',
+  },
   { method: 'GET', path: '/v1/projects/{ref}/functions', permission: 'edge_functions_read' },
   {
     method: 'POST',
@@ -385,6 +395,8 @@ export const roleScopes = {
     'storage_config_read',
     'realtime_config_write',
     'edge_functions_write',
+    'edge_functions_secrets_read',
+    'edge_functions_secrets_write',
     'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',
@@ -419,6 +431,8 @@ export const roleScopes = {
     'storage_config_read',
     'realtime_config_write',
     'edge_functions_write',
+    'edge_functions_secrets_read',
+    'edge_functions_secrets_write',
     'storage_config_write',
     'auth_hooks_read',
     'auth_hooks_write',

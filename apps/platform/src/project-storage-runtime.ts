@@ -45,7 +45,7 @@ export async function ensureProjectStorage(project: RuntimeProject) {
       const [alter] =
         await tx`select format('alter role supabase_storage_admin password %L',${secrets.adminPassword}::text) as statement`
       await tx.unsafe(alter.statement)
-      await tx`grant connect on database postgres to supabase_storage_admin`
+      await tx`grant connect,create on database postgres to supabase_storage_admin`
       await tx`grant anon,authenticated,service_role to supabase_storage_admin`
       await tx`grant supabase_storage_admin to postgres with inherit true,set false`
       await tx`create schema if not exists storage authorization supabase_storage_admin`

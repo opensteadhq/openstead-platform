@@ -9,8 +9,39 @@ export interface DefaultEdgeFunctionSecret {
 
 export const DEFAULT_EDGE_FUNCTION_SECRETS: DefaultEdgeFunctionSecret[] = [
   {
+    name: 'OPENSTEAD_URL',
+    description: 'The API gateway for your Openstead project.',
+    isRuntime: false,
+  },
+  {
+    name: 'OPENSTEAD_DB_URL',
+    description: 'Server-only PostgreSQL connection URL.',
+    isRuntime: false,
+  },
+  {
+    name: 'OPENSTEAD_ANON_KEY',
+    description: 'Public project API key. Row Level Security policies apply.',
+    isRuntime: false,
+  },
+  {
+    name: 'OPENSTEAD_SERVICE_ROLE_KEY',
+    description: 'Server-only project key. Never expose it in a browser.',
+    isRuntime: false,
+  },
+  {
+    name: 'OPENSTEAD_REGION',
+    description: 'The region where this function runs.',
+    isRuntime: true,
+  },
+  {
+    name: 'OPENSTEAD_EXECUTION_ID',
+    description: 'The active function deployment identifier.',
+    isRuntime: true,
+  },
+
+  {
     name: 'SUPABASE_URL',
-    description: 'The API gateway for your Supabase project.',
+    description: 'The API gateway for your Openstead project.',
     isRuntime: false,
   },
   {
@@ -74,7 +105,7 @@ const DEFAULT_EDGE_FUNCTION_SECRET_NAMES = new Set(
 // either prefixed with SUPABASE_ (enforced by the API) or in the hardcoded
 // list of default secrets above.
 export const isInternalEdgeFunctionSecret = (name: string) =>
-  /^SUPABASE_/.test(name) || DEFAULT_EDGE_FUNCTION_SECRET_NAMES.has(name)
+  /^(SUPABASE_|OPENSTEAD_)/.test(name) || DEFAULT_EDGE_FUNCTION_SECRET_NAMES.has(name)
 
 // Picks the default secrets to display: runtime ones are always shown, static
 // SUPABASE_* ones are filtered to those actually present in the API response.

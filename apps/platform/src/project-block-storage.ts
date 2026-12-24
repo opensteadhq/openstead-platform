@@ -35,7 +35,7 @@ export async function localVolume(action: string, params: Record<string, string>
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ Action: action, Version: '2016-11-15', ...params }),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(30000),
     redirect: 'error',
   })
   const xml = await response.text()

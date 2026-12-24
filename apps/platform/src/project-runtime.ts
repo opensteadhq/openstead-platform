@@ -39,6 +39,8 @@ const key = createHash('sha256')
   .digest()
 const secretsSchema = z.object({
   password: z.string(),
+  edgeSecrets: z.record(z.string()).default({}),
+  edgeSecretUpdatedAt: z.record(z.string()).default({}),
   authConfig: authConfigSchema.optional(),
   replicationPassword: z.string().optional(),
   adminPassword: z.string(),
@@ -63,7 +65,7 @@ export function projectVaultKey(secret: RuntimeSecrets) {
       .digest('hex')
   )
 }
-export function sealRuntimeSecrets(value: RuntimeSecrets) {
+export function sealRuntimeSecrets(value: z.input<typeof secretsSchema>) {
   const iv = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', key, iv),
     body = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()])
@@ -289,8 +291,7 @@ async function initialize(project: RuntimeProject) {
             : runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,
         '-c',
         'wal_level=logical',
-        ...(!blockDisk &&
-        project.postgres_version !== '18' &&
+        ...(project.postgres_version !== '18' &&
         runtimeSettings.OPENSTEAD_POSTGRES_IMAGE.endsWith(':17-wrappers')
           ? ['-c', 'shared_preload_libraries=supabase_vault']
           : []),
@@ -502,12 +503,27 @@ export async function runProjectProvisioning() {
       try {
         await initialize(p)
       } catch (error) {
+        const [failure] =
+          await sql`select provisioning_step from openstead.projects where ref=${p.ref}`
+        console.error(
+          'Provisioning stage failed',
+          p.ref,
+          failure?.provisioning_step,
+          error instanceof Error ? error.name : 'UnknownError'
+        )
         await removeProjectRuntime(p.ref)
         await sql`update openstead.projects set status='INIT_FAILED',provisioning_step='Initialization failed',initialization_error='Project initialization failed. Check the supplied SQL and runtime capacity, then create the project again.',runtime_secrets=null,db_port=null,rest_port=null,updated_at=now() where ref=${p.ref}`
         console.error(
           'Project initialization failed',
           p.ref,
-          error instanceof Error ? error.name : 'UnknownError'
+          error instanceof Error ? error.name : 'UnknownError',
+          error instanceof Error
+            ? error.stack
+                ?.split('\n')
+                .slice(1, 4)
+                .map((line) => line.trim())
+                .join(' | ')
+            : ''
         )
       }
     }

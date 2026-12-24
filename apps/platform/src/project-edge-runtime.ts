@@ -45,6 +45,9 @@ export async function startEdgeDeployment(
     await mkdir(join(directory, 'main'), { recursive: true, mode: 0o700 })
     const main = await readFile(fileURLToPath(new URL('../runtime/edge-main.ts', import.meta.url)))
     await writeFile(join(directory, 'main/index.ts'), main, { mode: 0o600 })
+    await writeFile(join(directory, 'main/secrets.json'), JSON.stringify(secret.edgeSecrets), {
+      mode: 0o600,
+    })
     for (const file of files) {
       edgeFile.parse(file.name)
       const path = join(directory, 'source', file.name)
@@ -98,6 +101,11 @@ export async function startEdgeDeployment(
       ...(importMap ? { FUNCTION_IMPORT_MAP: edgeFile.parse(importMap) } : {}),
       OPENSTEAD_URL: url,
       SUPABASE_URL: url,
+      OPENSTEAD_DB_URL: `postgresql://postgres:${encodeURIComponent(secret.password)}@openstead-project-${p.ref}-db:5432/postgres`,
+      SUPABASE_DB_URL: `postgresql://postgres:${encodeURIComponent(secret.password)}@openstead-project-${p.ref}-db:5432/postgres`,
+      SB_REGION: p.region,
+      SB_EXECUTION_ID: id,
+      DENO_DEPLOYMENT_ID: id,
       OPENSTEAD_ANON_KEY: await runtimeApiKey(p.ref, 'anon', secret.jwtSecret),
       SUPABASE_ANON_KEY: await runtimeApiKey(p.ref, 'anon', secret.jwtSecret),
       SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({
@@ -106,6 +114,9 @@ export async function startEdgeDeployment(
       SUPABASE_SECRET_KEYS: JSON.stringify({
         default: await runtimeApiKey(p.ref, 'service_role', secret.jwtSecret),
       }),
+      OPENSTEAD_SERVICE_ROLE_KEY: await runtimeApiKey(p.ref, 'service_role', secret.jwtSecret),
+      OPENSTEAD_REGION: p.region,
+      OPENSTEAD_EXECUTION_ID: id,
       SUPABASE_SERVICE_ROLE_KEY: await runtimeApiKey(p.ref, 'service_role', secret.jwtSecret),
     }
     const envFile = join(directory, 'runtime.env')
