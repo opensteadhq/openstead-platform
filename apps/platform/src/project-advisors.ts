@@ -75,10 +75,37 @@ projectAdvisors.delete(exceptionPath, authenticate, async (c) => {
   return c.json({})
 })
 const rules = [
+  '0001_unindexed_foreign_keys',
+  '0002_auth_users_exposed',
+  '0003_auth_rls_initplan',
   '0004_no_primary_key',
+  '0005_unused_index',
+  '0006_multiple_permissive_policies',
   '0007_policy_exists_rls_disabled',
   '0008_rls_enabled_no_policy',
+  '0009_duplicate_index',
+  '0010_security_definer_view',
+  '0011_function_search_path_mutable',
   '0013_rls_disabled_in_public',
+  '0014_extension_in_public',
+  '0015_rls_references_user_metadata',
+  '0016_materialized_view_in_api',
+  '0017_foreign_table_in_api',
+  '0018_unsupported_reg_types',
+  '0019_insecure_queue_exposed_in_api',
+  '0020_table_bloat',
+  '0021_fkey_to_auth_unique',
+  '0022_extension_versions_outdated',
+  '0023_sensitive_columns_exposed',
+  '0024_rls_policy_always_true',
+  '0025_public_bucket_allows_listing',
+  '0026_pg_graphql_anon_table_exposed',
+  '0027_pg_graphql_authenticated_table_exposed',
+  '0028_anon_security_definer_function_executable',
+  '0029_authenticated_security_definer_function_executable',
+  '0030_autovacuum_disabled',
+  '0031_anon_dynamic_sql_function_executable',
+  '0032_authenticated_dynamic_sql_function_executable',
 ]
 projectAdvisors.get('/platform/projects/:ref/run-lints', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
@@ -91,6 +118,13 @@ projectAdvisors.get('/platform/projects/:ref/run-lints', authenticate, async (c)
     return c.json(
       await db.begin(async (tx) => {
         await tx`set transaction read only`
+        const settings =
+          await tx`select unnest(setconfig) as value from pg_db_role_setting where setrole=(select oid from pg_roles where rolname='authenticator')`
+        const exposed = String(
+          settings.find((r) => String(r.value).startsWith('pgrst.db_schemas='))?.value ??
+            'pgrst.db_schemas=public'
+        ).slice('pgrst.db_schemas='.length)
+        await tx`select set_config('pgrst.db_schemas',${exposed},true)`
         const result = []
         for (const rule of rules) {
           const query = await readFile(
