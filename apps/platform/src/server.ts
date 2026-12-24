@@ -1,3 +1,6 @@
+import { pruneAuthLogStores } from './project-auth-log-store.ts'
+import { reconcileAuthLogCollectors, stopAuthLogCollectors } from './project-auth-log-collector.ts'
+import { runtimeSettings } from './project-runtime.ts'
 import { reconcileProjectAuth } from './project-auth-runtime.ts'
 import { runProjectPitr } from './project-pitr-worker.ts'
 import { runProjectBackups } from './project-backup-worker.ts'
@@ -22,6 +25,24 @@ await migrate()
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.PORT }, () =>
   console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
 )
+let logsRunning = false
+const collectLogs = async () => {
+  if (logsRunning) return
+  logsRunning = true
+  try {
+    const projects = await sql<
+      { ref: string; status: string; auth_port: number | null }[]
+    >`select ref,status,auth_port from openstead.projects where status<>'REMOVED'`
+    await reconcileAuthLogCollectors(projects, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+  } catch {
+    console.error('Auth log collection reconciliation failed; retrying.')
+  } finally {
+    logsRunning = false
+  }
+}
+void collectLogs()
+const authLogsTimer = setInterval(() => void collectLogs(), 2000)
+authLogsTimer.unref()
 let maintenanceRunning = false
 const maintenance = async () => {
   if (maintenanceRunning) return
@@ -29,6 +50,7 @@ const maintenance = async () => {
   try {
     await runAccountMaintenance()
     await purgeExpiredAuditEvents()
+    pruneAuthLogStores()
     await sql`delete from openstead.project_api_metrics where bucket<now()-interval '7 days'`
   } catch {
     console.error('Account maintenance failed; queued work will be retried.')
@@ -91,12 +113,14 @@ const drainTimer = setInterval(async () => {
 }, 5000)
 drainTimer.unref()
 async function shutdown() {
+  clearInterval(authLogsTimer)
   clearInterval(drainTimer)
   clearInterval(projectTimer)
   clearInterval(configTimer)
   clearInterval(metricsTimer)
   clearInterval(maintenanceTimer)
   server.close()
+  await stopAuthLogCollectors()
   await sql.end()
   process.exit(0)
 }

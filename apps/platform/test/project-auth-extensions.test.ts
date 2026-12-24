@@ -7,7 +7,7 @@ import {
   authEnvironment,
 } from '../src/project-auth-config.ts'
 import { postgresHook } from '../src/project-auth-hooks.ts'
-import { parseAuthLog, matchesAuthLog } from '../src/project-auth-analytics.ts'
+import { parseAuthLog, matchesAuthLog } from '../src/project-auth-log-format.ts'
 
 test('hook references accept application identifiers and reject engine schemas and SQL fragments', () => {
   assert.deepEqual(postgresHook('pg-functions://postgres/public/access_claim'), {

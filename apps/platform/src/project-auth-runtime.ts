@@ -1,3 +1,4 @@
+import { drainAuthLogs } from './project-auth-log-collector.ts'
 import { generateKeyPair, exportJWK } from 'jose'
 import { createHash } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
@@ -10,6 +11,7 @@ import {
   docker,
   openRuntimeSecrets,
   sealRuntimeSecrets,
+  runtimeSettings,
   type RuntimeProject,
 } from './project-runtime.ts'
 import { authConfigSchema, authEnvironment, type ProjectAuthConfig } from './project-auth-config.ts'
@@ -217,6 +219,10 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
       }
     } finally {
       await db.end()
+    }
+    if (hadPrevious) {
+      await docker(['stop', '--time', '5', previous])
+      await drainAuthLogs(ref, previous, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
     }
     await sql`update openstead.projects set auth_port=${port} where ref=${ref}`
     if (hadPrevious) await docker(['rm', '--force', previous])

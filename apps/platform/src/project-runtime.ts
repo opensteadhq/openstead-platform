@@ -1,3 +1,5 @@
+import { stopAuthLogCollector } from './project-auth-log-collector.ts'
+import { purgeAuthLogStore } from './project-auth-log-store.ts'
 import { authConfigSchema } from './project-auth-config.ts'
 import { UPGRADE_IMAGE, UPGRADE_BLOCK_IMAGE } from './project-upgrade-catalog.ts'
 import { haEnabled, HA_IMAGE, HA_MEMORY } from './project-ha.ts'
@@ -106,6 +108,7 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
+  await stopAuthLogCollector(ref)
   await sql`update openstead.projects set ha_admin_port=null where ref=${ref}`
   const [parent] = await sql<RuntimeProject[]>`select * from openstead.projects where ref=${ref}`
   if (parent) await removeProjectReplicas(parent)
@@ -123,6 +126,7 @@ export async function removeProjectRuntime(ref: string) {
   const networks = (await docker(['network', 'ls', '--format', '{{.Name}}'])).split('\n')
   if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
   await sql`delete from openstead.project_connections where project_ref=${ref}`
+  purgeAuthLogStore(ref)
 }
 async function portFor(name: string, port: number) {
   const output = await docker(['port', name, `${port}/tcp`])

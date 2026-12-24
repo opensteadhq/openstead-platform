@@ -144,7 +144,8 @@ function useLogsPreview({
           ? await getProjectAuthLogs({
               projectRef,
               start: params.iso_timestamp_start ?? '',
-              end: (pageParam || params.iso_timestamp_end) ?? '',
+              end: params.iso_timestamp_end ?? '',
+              before: pageParam,
               filters: mergedFilters,
               limit,
               signal,
@@ -176,6 +177,13 @@ function useLogsPreview({
     getNextPageParam(lastPage) {
       if ((lastPage.result?.length ?? 0) === 0) {
         return undefined
+      }
+      if (
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+        table === LogsTableName.AUTH
+      ) {
+        const row = lastPage.result.at(-1)!
+        return `${row.timestamp}:${row.id}`
       }
       const len = lastPage.result.length
       const { timestamp: tsLimit }: LogData = lastPage.result[len - 1]

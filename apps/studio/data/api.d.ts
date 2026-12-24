@@ -130,6 +130,7 @@ export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
     { ref: string },
     {
       id?: string
+      before?: string
       kind: 'list' | 'count' | 'chart' | 'responses' | 'errors'
       start: string
       end: string

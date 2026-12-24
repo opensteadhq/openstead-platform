@@ -1,3 +1,4 @@
+import { passkeyCheckPlugin } from './tests/manual/passkey-check.plugin'
 /* eslint-disable no-restricted-exports */
 
 import fs from 'node:fs'
@@ -552,6 +553,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      passkeyCheckPlugin(rootDir),
       rawTextLoader(),
       ssrStubGraphiql(),
       ssrLodashEs(),

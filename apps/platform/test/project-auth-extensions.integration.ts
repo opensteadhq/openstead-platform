@@ -1,3 +1,4 @@
+import { PasskeyAuthenticator } from './passkey-authenticator.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -227,7 +228,7 @@ test('native hooks, OAuth server, passkeys configuration and analytics', async (
     assert.equal((await admin('/' + client, 'DELETE')).status, 204)
   })
   await t.test(
-    'passkey options, malformed credential rejection and password recovery',
+    'passkey enrollment, sign-in, replay/origin rejection, recovery and revocation',
     async () => {
       assert.equal((await native('/passkeys/registration/options', 'POST', {})).status, 401)
       const registration = await native('/passkeys/registration/options', 'POST', {}, token)
@@ -249,11 +250,102 @@ test('native hooks, OAuth server, passkeys configuration and analytics', async (
         ).status >= 400
       )
       assert.equal((await native('/passkeys/', 'GET', undefined, token)).status, 200)
+      const authenticator = new PasskeyAuthenticator('localhost', 'http://localhost:8082')
+      const registrationOptions = await (
+        await native('/passkeys/registration/options', 'POST', {}, token)
+      ).json()
+      const enrolled = await native(
+        '/passkeys/registration/verify',
+        'POST',
+        {
+          challenge_id: registrationOptions.challenge_id,
+          credential: authenticator.registration(registrationOptions.options),
+        },
+        token
+      )
+      assert.equal(enrolled.status, 200, await enrolled.clone().text())
+      const passkey = (await enrolled.json()).id
+      assert.ok(passkey)
+      const renamed = await native(
+        '/passkeys/' + passkey,
+        'PATCH',
+        { friendly_name: 'Openstead disposable authenticator' },
+        token
+      )
+      assert.equal(renamed.status, 200, await renamed.clone().text())
+      const options = await (await native('/passkeys/authentication/options', 'POST', {})).json()
+      const assertion = {
+        challenge_id: options.challenge_id,
+        credential: authenticator.assertion(options.options),
+      }
+      const signedIn = await native('/passkeys/authentication/verify', 'POST', assertion)
+      assert.equal(signedIn.status, 200, await signedIn.clone().text())
+      const passkeySession = await signedIn.json()
+      assert.equal(passkeySession.user.id, user)
+      assert.ok(passkeySession.access_token)
+      assert.ok(
+        (await native('/passkeys/authentication/verify', 'POST', assertion)).status >= 400,
+        'Consumed challenges cannot be replayed'
+      )
+      const wrongOrigin = await (
+        await native('/passkeys/authentication/options', 'POST', {})
+      ).json()
+      assert.ok(
+        (
+          await native('/passkeys/authentication/verify', 'POST', {
+            challenge_id: wrongOrigin.challenge_id,
+            credential: authenticator.assertion(wrongOrigin.options, 'https://unrelated.test'),
+          })
+        ).status >= 400
+      )
+      assert.equal((await native('/logout', 'POST', {}, passkeySession.access_token)).status, 204)
+      const recover = await native('/recover', 'POST', { email })
+      assert.equal(recover.status, 200)
+      let recoveryMessage
+      for (let attempt = 0; attempt < 30 && !recoveryMessage; attempt++) {
+        const inbox = await (await fetch('http://localhost:8025/api/v1/messages')).json()
+        const message = inbox.messages.find((m: { To: { Address: string }[] }) =>
+          m.To.some((t) => t.Address === email)
+        )
+        if (message)
+          recoveryMessage = await (
+            await fetch('http://localhost:8025/api/v1/message/' + message.ID)
+          ).json()
+        else await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      assert.ok(recoveryMessage)
+      const link = (recoveryMessage.Text + ' ' + recoveryMessage.HTML).match(
+        /http:\/\/localhost:8083\/project\/[a-f0-9]+\/auth\/v1\/verify[^\s<>"\]]+/
+      )?.[0]
+      assert.ok(link)
+      const recovery = await fetch(link.replaceAll('&amp;', '&'), { redirect: 'manual' })
+      assert.equal(recovery.status, 303)
+      const recoveryToken = new URLSearchParams(
+        new URL(recovery.headers.get('location')!).hash.slice(1)
+      ).get('access_token')
+      assert.ok(recoveryToken)
+      assert.equal(
+        (await native('/passkeys/' + passkey, 'DELETE', undefined, recoveryToken)).status,
+        204
+      )
+      const removed = await (await native('/passkeys/', 'GET', undefined, recoveryToken)).json()
+      assert.ok(!removed.some((key: { id: string }) => key.id === passkey))
+      const afterRemoval = await (
+        await native('/passkeys/authentication/options', 'POST', {})
+      ).json()
+      assert.ok(
+        (
+          await native('/passkeys/authentication/verify', 'POST', {
+            challenge_id: afterRemoval.challenge_id,
+            credential: authenticator.assertion(afterRemoval.options),
+          })
+        ).status >= 400
+      )
+
       assert.equal(
         (await native('/token?grant_type=password', 'POST', { email, password })).status,
         200
       )
-      assert.equal((await native('/recover', 'POST', { email })).status, 200)
     }
   )
   await t.test('real metrics and bounded logs; reject unsupported filters', async () => {

@@ -1,3 +1,5 @@
+import { runtimeSettings } from './project-runtime.ts'
+import { drainAuthLogs, stopAuthLogCollector } from './project-auth-log-collector.ts'
 import {
   ownedReplicaContainers,
   listReplicaRecords,
@@ -87,7 +89,11 @@ export async function runProjectLifecycle() {
         try {
           await docker(['stop', '--time', '3', base + '-pooler'])
         } catch {}
-        if (p.auth_port) await docker(['stop', '--time', '5', base + '-auth'])
+        if (p.auth_port) {
+          await stopAuthLogCollector(p.ref)
+          await docker(['stop', '--time', '5', base + '-auth'])
+          await drainAuthLogs(p.ref, base + '-auth', runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+        }
         await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
         await sql`update openstead.project_replicas set status='INACTIVE' where project_ref=${p.ref} and status in ('ACTIVE_HEALTHY','ACTIVE_UNHEALTHY')`
       } else {

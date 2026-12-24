@@ -171,3 +171,7 @@ examples/**/pnpm-lock.yaml
 
 # local-only lockfile for the mcp-server registry block
 apps/ui-library/registry/default/blocks/mcp-server/supabase/functions/mcp-server/deno.lock
+
+# Local durable service logs
+/apps/platform/.data/
+/apps/studio/tests/manual/*.local.json

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { authLogCollectionFailure } from './project-auth-log-collector.ts'
+import { filterSchema } from './project-auth-log-format.ts'
+import { readDurableAuthLogs } from './project-auth-log-store.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import postgres from 'postgres'
@@ -8,46 +8,17 @@ import { z } from 'zod'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
-import { runtimeSettings, openRuntimeSecrets } from './project-runtime.ts'
+import { openRuntimeSecrets } from './project-runtime.ts'
 
 export const projectAuthAnalytics = new Hono<Env>()
-const filterSchema = z
-  .object({
-    search_query: z.string().max(256).optional(),
-    status_code: z
-      .object({
-        server_error: z.boolean().optional(),
-        client_error: z.boolean().optional(),
-        redirection: z.boolean().optional(),
-        success: z.boolean().optional(),
-      })
-      .strict()
-      .optional(),
-    severity: z
-      .object({
-        error: z.boolean().optional(),
-        warning: z.boolean().optional(),
-        info: z.boolean().optional(),
-      })
-      .strict()
-      .optional(),
-    endpoints: z
-      .object({
-        admin: z.boolean().optional(),
-        signup: z.boolean().optional(),
-        authentication: z.boolean().optional(),
-        recover: z.boolean().optional(),
-        user: z.boolean().optional(),
-        logout: z.boolean().optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
 const querySchema = z
   .object({
     start: z.string().datetime({ offset: true }),
     end: z.string().datetime({ offset: true }),
+    before: z
+      .string()
+      .regex(/^\d{15,16}:[a-f0-9]{64}$/)
+      .optional(),
     id: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -74,90 +45,10 @@ const querySchema = z
       Date.parse(v.end) - Date.parse(v.start) <= 7 * 86400000,
     'Select a time range of up to seven days.'
   )
-export function parseAuthLog(line: string) {
-  try {
-    const row = JSON.parse(line)
-    if (typeof row.time !== 'string' || !Number.isFinite(Date.parse(row.time))) return null
-    const attributes: Record<string, string> = {}
-    for (const key of ['level', 'status', 'path', 'method', 'msg', 'error_code'])
-      if (['string', 'number'].includes(typeof row[key]))
-        attributes[key] = String(row[key]).slice(0, 512)
-    if (typeof row.auth_event?.actor_id === 'string')
-      attributes['auth_event.actor_id'] = row.auth_event.actor_id
-    // Only request metadata is returned. Native error text may contain addresses or credentials.
-    const message = JSON.stringify(attributes)
-    return {
-      id: createHash('sha256').update(line).digest('hex'),
-      timestamp: Date.parse(row.time) * 1000,
-      event_message: message,
-      source: 'auth_logs',
-      severity_text: attributes.level ?? 'info',
-      log_attributes: attributes,
-      metadata: attributes,
-      ...attributes,
-      status: attributes.status ?? '',
-      level: attributes.level ?? 'info',
-      path: attributes.path ?? '',
-    }
-  } catch {
-    return null
-  }
-}
-export function matchesAuthLog(
-  row: NonNullable<ReturnType<typeof parseAuthLog>>,
-  filters: z.infer<typeof filterSchema>
-) {
-  if (
-    filters.search_query &&
-    !row.event_message.toLowerCase().includes(filters.search_query.toLowerCase())
-  )
-    return false
-  const status = Number(row.status),
-    level = row.level
-  const categories = {
-    server_error: status >= 500,
-    client_error: status >= 400 && status < 500,
-    redirection: status >= 300 && status < 400,
-    success: status >= 200 && status < 300,
-  }
-  const severity = {
-    error: level === 'error' || level === 'fatal' || status >= 500,
-    warning: level === 'warning' || (status >= 400 && status < 500),
-    info: !['error', 'fatal', 'warning'].includes(level) && !(status >= 400),
-  }
-  const endpoints = {
-    admin: '/admin',
-    signup: '/signup|/invite|/verify',
-    authentication: '/token|/authorize|/callback|/otp|/magiclink',
-    recover: '/recover',
-    user: '/user',
-    logout: '/logout',
-  }
-  for (const [selection, values] of [
-    [filters.status_code, categories],
-    [filters.severity, severity],
-  ] as const)
-    if (
-      selection &&
-      Object.values(selection).some(Boolean) &&
-      !Object.entries(selection).some(([key, on]) => on && Reflect.get(values, key))
-    )
-      return false
-  if (
-    filters.endpoints &&
-    Object.values(filters.endpoints).some(Boolean) &&
-    !Object.entries(filters.endpoints).some(
-      ([key, on]) => on && new RegExp(Reflect.get(endpoints, key)).test(row.path ?? '')
-    )
-  )
-    return false
-  return true
-}
 projectAuthAnalytics.get('/platform/projects/:ref/auth/logs', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'), false)
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
-  if (!p.auth_port) throw new HTTPException(503, { message: 'Project Auth is not running.' })
   const q = querySchema.parse(c.req.query())
   if (q.kind === 'responses' || q.kind === 'errors') {
     const result =
@@ -166,68 +57,9 @@ projectAuthAnalytics.get('/platform/projects/:ref/auth/logs', authenticate, asyn
         : await sql`select error_code,sum(requests)::float8 as count from openstead.project_auth_metrics where project_ref=${p.ref} and bucket>=${q.start}::timestamptz and bucket<=${q.end}::timestamptz and status>=400 and error_code<>'' group by error_code order by count desc limit 10`
     return c.json({ result, error: null })
   }
-  // Bound reads to the engine's rotated container logs; never execute client analytics SQL.
-  const command = await promisify(execFile)(
-    'docker',
-    [
-      '--context',
-      runtimeSettings.OPENSTEAD_DOCKER_CONTEXT,
-      'logs',
-      '--since',
-      q.start,
-      '--until',
-      q.end,
-      '--tail',
-      '150',
-      `openstead-project-${p.ref}-auth`,
-    ],
-    { timeout: 5000, maxBuffer: 256 * 1024 }
-  )
-  const output = command.stdout + '\n' + command.stderr
-  const rows = output
-    .split('\n')
-    .flatMap((line) => {
-      const row = parseAuthLog(line)
-      return row &&
-        row.timestamp < Date.parse(q.end) * 1000 &&
-        (!q.id || row.id === q.id) &&
-        matchesAuthLog(row, q.filters)
-        ? [row]
-        : []
-    })
-    .sort((a, b) => b.timestamp - a.timestamp)
-  if (q.kind !== 'list' && output.trim().split('\n').length >= 150)
-    throw new HTTPException(422, {
-      message:
-        'This range exceeds the Auth log preview limit. Narrow the time range to view exact counts.',
-    })
-  if (q.kind === 'count') return c.json({ result: [{ count: rows.length }], error: null })
-  if (q.kind === 'chart') {
-    const buckets = new Map<
-      number,
-      { timestamp: number; ok_count: number; error_count: number; warning_count: number }
-    >()
-    const unit = Date.parse(q.end) - Date.parse(q.start) > 12 * 3600000 ? 3600000 : 60000
-    for (const row of rows) {
-      const timestamp = Math.floor(row.timestamp / 1000 / unit) * unit * 1000
-      const value = buckets.get(timestamp) ?? {
-        timestamp,
-        ok_count: 0,
-        error_count: 0,
-        warning_count: 0,
-      }
-      const status = Number(row.status)
-      if (status >= 500 || ['error', 'fatal'].includes(row.level)) value.error_count++
-      else if (status >= 400 || row.level === 'warning') value.warning_count++
-      else value.ok_count++
-      buckets.set(timestamp, value)
-    }
-    return c.json({
-      result: [...buckets.values()].sort((a, b) => a.timestamp - b.timestamp),
-      error: null,
-    })
-  }
-  return c.json({ result: rows.slice(0, q.limit), error: null })
+  if (p.status === 'ACTIVE_HEALTHY' && authLogCollectionFailure(p.ref))
+    throw new HTTPException(503, { message: authLogCollectionFailure(p.ref) })
+  return c.json({ result: readDurableAuthLogs(p.ref, q), error: null })
 })
 projectAuthAnalytics.get(
   '/platform/projects/:ref/analytics/endpoints/auth.metrics',

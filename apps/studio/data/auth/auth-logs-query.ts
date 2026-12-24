@@ -4,6 +4,7 @@ import { get, handleError } from '@/data/fetchers'
 export async function getProjectAuthLogs({
   projectRef,
   id,
+  before,
   kind = 'list',
   start,
   end,
@@ -13,6 +14,7 @@ export async function getProjectAuthLogs({
 }: {
   projectRef: string
   id?: string
+  before?: string
   kind?: 'list' | 'count' | 'chart' | 'responses' | 'errors'
   start: string
   end: string
@@ -25,6 +27,7 @@ export async function getProjectAuthLogs({
       path: { ref: projectRef },
       query: {
         id,
+        before,
         kind,
         start: new Date(start || Date.now() - 3600000).toISOString(),
         end: new Date(end || Date.now()).toISOString(),
