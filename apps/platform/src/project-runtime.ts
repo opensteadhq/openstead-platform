@@ -42,6 +42,7 @@ const secretsSchema = z.object({
   adminPassword: z.string(),
   authenticatorPassword: z.string(),
   jwtSecret: z.string(),
+  authSigningKey: z.record(z.string()).optional(),
   initialSql: z.string(),
   autoRls: z.boolean().default(false),
   dataApi: z.boolean(),

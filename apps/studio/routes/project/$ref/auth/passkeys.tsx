@@ -22,9 +22,12 @@ export const Route = createFileRoute('/project/$ref/auth/passkeys')({
 
 function PasskeysPage() {
   const { hasLoaded: flagsLoaded } = useFeatureFlags()
-  const isPasskeyAuthEnabled = useFlag('enablePasskeyAuth')
+  const passkeyFlag = useFlag('enablePasskeyAuth')
+  const isPasskeyAuthEnabled =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || passkeyFlag
 
-  const isResolvingPasskeyFlag = IS_PLATFORM && !flagsLoaded
+  const isResolvingPasskeyFlag =
+    IS_PLATFORM && !(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') && !flagsLoaded
 
   if (isResolvingPasskeyFlag) {
     return (

@@ -14,6 +14,7 @@ import {
   genSingleLogQueryOtel,
   mapOtelSingleLogToLegacy,
 } from '@/components/interfaces/Settings/Logs/Logs.utils.otel'
+import { getProjectAuthLogs } from '@/data/auth/auth-logs-query'
 import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
 import { logsAllEndpointUrl } from '@/data/logs/logs-endpoint'
 import { safeSql } from '@/data/logs/safe-analytics-sql'
@@ -68,13 +69,12 @@ function useSingleLog({
     isRefetching,
     refetch,
   } = useQuery({
-    // id and queryType uniquely identify sql without having to stick the
-    // entire sql in the query key.
-    // eslint-disable-next-line @tanstack/query/exhaustive-deps
     queryKey: [
       'projects',
       projectRef,
       'single-log',
+      endpoint,
+      sql,
       id,
       queryType,
       paramsToMerge?.iso_timestamp_start,
@@ -82,15 +82,24 @@ function useSingleLog({
       { otel: useOtel },
     ],
     queryFn: async ({ signal }) => {
-      const data = await executeAnalyticsSql({
-        projectRef,
-        endpoint,
-        sql,
-        iso_timestamp_start: paramsToMerge?.iso_timestamp_start ?? '',
-        iso_timestamp_end: paramsToMerge?.iso_timestamp_end ?? '',
-        method: 'get',
-        signal,
-      })
+      const data =
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && queryType === 'auth'
+          ? await getProjectAuthLogs({
+              projectRef,
+              id,
+              start: paramsToMerge?.iso_timestamp_start ?? '',
+              end: paramsToMerge?.iso_timestamp_end ?? '',
+              signal,
+            })
+          : await executeAnalyticsSql({
+              projectRef,
+              endpoint,
+              sql,
+              iso_timestamp_start: paramsToMerge?.iso_timestamp_start ?? '',
+              iso_timestamp_end: paramsToMerge?.iso_timestamp_end ?? '',
+              method: 'get',
+              signal,
+            })
       return data as unknown as Logs
     },
     enabled,
@@ -101,7 +110,12 @@ function useSingleLog({
 
   let error: null | string | object = rcError ? (rcError as any).message : null
   const rawResult = data?.result ? data.result[0] : undefined
-  const result = rawResult && useOtel ? mapOtelSingleLogToLegacy(rawResult, queryType) : rawResult
+  const result =
+    rawResult &&
+    useOtel &&
+    !(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && queryType === 'auth')
+      ? mapOtelSingleLogToLegacy(rawResult, queryType)
+      : rawResult
 
   return {
     data: !!result

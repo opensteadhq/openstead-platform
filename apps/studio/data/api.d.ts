@@ -46,7 +46,7 @@ type SetupPost = BasePaths[SetupPath]['post']
 type SetupBody = NonNullable<SetupPost['requestBody']>['content']['application/json']
 type CapabilitiesPath = '/platform/projects/{ref}/read-replicas/capabilities'
 type LagPath = '/platform/projects/{ref}/databases/{identifier}/lag'
-type LocalGet<T, P> = {
+type LocalGet<T, P, Q = never> = {
   put?: never
   post?: never
   delete?: never
@@ -55,7 +55,7 @@ type LocalGet<T, P> = {
   patch?: never
   trace?: never
   get: {
-    parameters: { path: P }
+    parameters: { path: P; query?: Q }
     responses: {
       200: { content: { 'application/json': T } }
       default: { content: { 'application/json': unknown } }
@@ -123,5 +123,18 @@ export type paths = Omit<BasePaths, ComputePath | SetupPath | DatabasesPath> & {
       provider: string
     },
     { slug: string }
+  >
+} & {
+  '/platform/projects/{ref}/auth/logs': LocalGet<
+    { result: Record<string, unknown>[]; error: null },
+    { ref: string },
+    {
+      id?: string
+      kind: 'list' | 'count' | 'chart' | 'responses' | 'errors'
+      start: string
+      end: string
+      filters: string
+      limit: number
+    }
   >
 }

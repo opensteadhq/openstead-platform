@@ -1,3 +1,4 @@
+import { projectAuthAnalytics } from './project-auth-analytics.ts'
 import { projectGraphql } from './project-graphql.ts'
 import { projectAuth } from './project-auth.ts'
 import { projectPitr } from './project-pitr.ts'
@@ -128,6 +129,7 @@ app.route('/', projectDisk)
 app.route('/', projectReplicas)
 app.route('/', projectHa)
 app.route('/', projectGraphql)
+app.route('/', projectAuthAnalytics)
 app.route('/', projectAuth)
 app.route('/', projectThirdPartyAuth)
 app.route('/', projectApiConfig)
@@ -182,7 +184,28 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   await membership(c.get('account').id, c.req.param('slug'))
   return c.json({
     entitlements: [
-      ...['auth.user_sessions', 'auth.mfa_phone', 'auth.mfa_enhanced_security'].map((key) => ({
+      {
+        feature: { key: 'auth.hooks', type: 'set' },
+        hasAccess: true,
+        type: 'set',
+        config: {
+          enabled: true,
+          set: [
+            'HOOK_SEND_SMS',
+            'HOOK_SEND_EMAIL',
+            'HOOK_CUSTOM_ACCESS_TOKEN',
+            'HOOK_MFA_VERIFICATION_ATTEMPT',
+            'HOOK_PASSWORD_VERIFICATION_ATTEMPT',
+            'HOOK_BEFORE_USER_CREATED',
+          ],
+        },
+      },
+      ...[
+        'auth.user_sessions',
+        'auth.mfa_phone',
+        'auth.mfa_enhanced_security',
+        'auth.performance_settings',
+      ].map((key) => ({
         feature: { key, type: 'boolean' },
         hasAccess: true,
         type: 'boolean',

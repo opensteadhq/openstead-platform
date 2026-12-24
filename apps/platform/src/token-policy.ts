@@ -10,6 +10,13 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  { method: 'GET', path: '/platform/projects/{ref}/auth/logs', permission: 'analytics_logs_read' },
+  {
+    method: 'GET',
+    path: '/platform/projects/{ref}/analytics/endpoints/auth.metrics',
+    permission: 'analytics_usage_read',
+  },
+  { method: 'PATCH', path: '/platform/auth/{ref}/config/hooks', permission: 'auth_hooks_write' },
   { method: 'GET', path: '/platform/auth/{ref}/config', permission: 'auth_config_read' },
   { method: 'PATCH', path: '/platform/auth/{ref}/config', permission: 'auth_config_write' },
   { method: 'POST', path: '/platform/auth/{ref}/users', permission: 'auth_users_write' },
@@ -243,8 +250,12 @@ export const tokenEndpoints = [
 ] as const
 export const roleScopes = {
   owner: [
+    'auth_hooks_read',
+    'auth_hooks_write',
     'database_write',
     'project_config_read',
+    'analytics_logs_read',
+    'analytics_usage_read',
     'auth_config_read',
     'auth_config_write',
     'auth_users_read',
@@ -265,8 +276,12 @@ export const roleScopes = {
     'audit_logs_read',
   ],
   administrator: [
+    'auth_hooks_read',
+    'auth_hooks_write',
     'database_write',
     'project_config_read',
+    'analytics_logs_read',
+    'analytics_usage_read',
     'auth_config_read',
     'auth_config_write',
     'auth_users_read',
@@ -286,6 +301,8 @@ export const roleScopes = {
   developer: [
     'database_write',
     'project_config_read',
+    'analytics_logs_read',
+    'analytics_usage_read',
     'auth_config_read',
     'auth_users_read',
     'backups_read',
@@ -298,6 +315,8 @@ export const roleScopes = {
   ],
   readonly: [
     'project_config_read',
+    'analytics_logs_read',
+    'analytics_usage_read',
     'auth_config_read',
     'auth_users_read',
     'backups_read',

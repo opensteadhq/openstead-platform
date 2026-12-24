@@ -210,8 +210,11 @@ export function generateAuthMenu(options: GenerateAuthMenuOptions): ProductMenuG
 
 export const useGenerateAuthMenu = (): ProductMenuGroup[] => {
   const { ref } = useParams()
-  const showOverview = useFlag('authOverviewPage')
-  const enablePasskeyAuth = useFlag('enablePasskeyAuth')
+  const overviewFlag = useFlag('authOverviewPage')
+  const showOverview = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || overviewFlag
+  const passkeyFlag = useFlag('enablePasskeyAuth')
+  const enablePasskeyAuth =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || passkeyFlag
 
   const {
     authenticationSignInProviders,

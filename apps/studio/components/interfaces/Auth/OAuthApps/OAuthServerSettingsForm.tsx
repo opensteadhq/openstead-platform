@@ -23,6 +23,7 @@ import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 import * as z from 'zod'
 
 import { OAuthEndpointsTable } from './OAuthEndpointsTable'
+import { AlertError } from '@/components/ui/AlertError'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { NoPermission } from '@/components/ui/NoPermission'
 import { useAuthConfigQuery } from '@/data/auth/auth-config-query'
@@ -76,6 +77,8 @@ export const OAuthServerSettingsForm = () => {
 
   const {
     data: authConfig,
+    error: authConfigError,
+    isError: isAuthConfigError,
     isPending: isAuthConfigLoading,
     isSuccess,
   } = useAuthConfigQuery({ projectRef })
@@ -195,6 +198,8 @@ export const OAuthServerSettingsForm = () => {
     return <NoPermission resourceText="view OAuth server settings" />
   }
 
+  if (isAuthConfigError)
+    return <AlertError error={authConfigError} subject="Failed to retrieve OAuth server settings" />
   if (isAuthConfigLoading || isLoadingPermissions) {
     return (
       <PageSection>

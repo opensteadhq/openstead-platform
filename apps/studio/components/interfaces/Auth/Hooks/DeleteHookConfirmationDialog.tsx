@@ -47,7 +47,10 @@ export const DeleteHookConfirmationDialog = ({
       if (!hook) return
 
       const { method } = hook
-      if (method.type === 'postgres') {
+      if (
+        method.type === 'postgres' &&
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
+      ) {
         try {
           const revokeStatements = getRevokePermissionStatements(method.schema, method.functionName)
           await executeSql({

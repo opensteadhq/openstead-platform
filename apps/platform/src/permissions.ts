@@ -16,6 +16,7 @@ permissionRoutes.get('/v2', async (c) => {
   const read = [
     'project_admin_read',
     'auth_config_read',
+    'auth_hooks_read',
     'auth_users_read',
     'database_config_read',
     'database_pooling_config_read',
@@ -52,6 +53,7 @@ permissionRoutes.get('/v2', async (c) => {
                   'api_gateway_keys_secret_read',
                   'project_admin_write',
                   'auth_config_write',
+                  'auth_hooks_write',
                   'auth_users_write',
                   'backups_write',
                   'infra_add_ons_write',

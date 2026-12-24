@@ -1,3 +1,4 @@
+import { generateKeyPair, exportJWK } from 'jose'
 import { createHash } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -5,7 +6,12 @@ import { join } from 'node:path'
 import postgres from 'postgres'
 import { z } from 'zod'
 import { sql } from './database.ts'
-import { docker, openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
+import {
+  docker,
+  openRuntimeSecrets,
+  sealRuntimeSecrets,
+  type RuntimeProject,
+} from './project-runtime.ts'
 import { authConfigSchema, authEnvironment, type ProjectAuthConfig } from './project-auth-config.ts'
 
 export async function projectAuthConfig(p: RuntimeProject) {
@@ -21,6 +27,17 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
   if (!p.runtime_secrets || !p.db_port) throw Error('The project database is unavailable.')
   const secrets = openRuntimeSecrets(p.runtime_secrets)
   const config = desired ?? (await projectAuthConfig(p))
+  if (config.OAUTH_SERVER_ENABLED && !secrets.authSigningKey) {
+    const { privateKey } = await generateKeyPair('RS256', { extractable: true })
+    const key = await exportJWK(privateKey)
+    secrets.authSigningKey = z.record(z.string()).parse({
+      ...Object.fromEntries(Object.entries(key).filter(([, value]) => typeof value === 'string')),
+      kid: 'openstead-auth',
+      alg: 'RS256',
+      use: 'sig',
+    })
+    await sql`update openstead.projects set runtime_secrets=${sealRuntimeSecrets({ ...secrets, authConfig: config })} where ref=${ref}`
+  }
   const base = `openstead-project-${ref}`
   const name = base + '-auth'
   const previous = name + '-previous'
@@ -69,7 +86,6 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_JWT_DEFAULT_GROUP_NAME: 'authenticated',
     GOTRUE_JWT_AUD: 'authenticated',
     GOTRUE_JWT_ADMIN_ROLES: 'service_role',
-    GOTRUE_DB_MAX_POOL_SIZE: '5',
     GOTRUE_JWT_SECRET: secrets.jwtSecret,
     GOTRUE_JWT_ISSUER: `http://localhost:8083/project/${ref}/auth/v1`,
     API_EXTERNAL_URL: `http://localhost:8083/project/${ref}/auth/v1`,
@@ -80,6 +96,20 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_MAILER_URLPATHS_INVITE: `/project/${ref}/auth/v1/verify`,
     GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: `/project/${ref}/auth/v1/verify`,
     GOTRUE_SMTP_HOST: config.SMTP_HOST || 'host.docker.internal',
+  }
+  if (secrets.authSigningKey) {
+    env.GOTRUE_JWT_KEY_ID = secrets.authSigningKey.kid
+    env.GOTRUE_JWT_KEYS = JSON.stringify([
+      { ...secrets.authSigningKey, key_ops: ['sign', 'verify'] },
+      {
+        kty: 'oct',
+        k: Buffer.from(secrets.jwtSecret).toString('base64url'),
+        kid: 'legacy',
+        alg: 'HS256',
+        use: 'sig',
+        key_ops: ['verify'],
+      },
+    ])
   }
   for (const provider of [
     'APPLE',
@@ -141,6 +171,10 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
       'ALL',
       '--security-opt',
       'no-new-privileges',
+      '--log-opt',
+      'max-size=10m',
+      '--log-opt',
+      'max-file=3',
       '--env-file',
       join(temp, 'auth.env'),
       '-p',
@@ -205,7 +239,7 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
 
 function authRevision(config: ProjectAuthConfig) {
   return createHash('sha256')
-    .update('1:' + JSON.stringify(config))
+    .update('2:' + JSON.stringify(config))
     .digest('hex')
 }
 let reconciling = false

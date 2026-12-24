@@ -7,6 +7,38 @@ const text = z
 const integer = z.number().int().min(0).max(31536000)
 export const authConfigSchema = z
   .object({
+    OAUTH_SERVER_ENABLED: z.boolean().default(false),
+    OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION: z.boolean().default(false),
+    OAUTH_SERVER_AUTHORIZATION_PATH: text.default('/oauth/consent'),
+    PASSKEY_ENABLED: z.boolean().default(false),
+    WEBAUTHN_RP_ID: text.default(''),
+    WEBAUTHN_RP_DISPLAY_NAME: text.default(''),
+    WEBAUTHN_RP_ORIGINS: text.default(''),
+    AUDIT_LOG_DISABLE_POSTGRES: z.boolean().default(false),
+    API_MAX_REQUEST_DURATION: z.number().int().min(5).max(30).default(10),
+    DB_MAX_POOL_SIZE: z.number().int().min(1).max(100).default(5),
+    DB_MAX_POOL_SIZE_UNIT: z.enum(['connections', 'percent']).default('connections'),
+    HOOK_MFA_VERIFICATION_ATTEMPT_ENABLED: z.boolean().default(false),
+    HOOK_MFA_VERIFICATION_ATTEMPT_URI: text.default(''),
+    HOOK_MFA_VERIFICATION_ATTEMPT_SECRETS: text.default(''),
+    HOOK_PASSWORD_VERIFICATION_ATTEMPT_ENABLED: z.boolean().default(false),
+    HOOK_PASSWORD_VERIFICATION_ATTEMPT_URI: text.default(''),
+    HOOK_PASSWORD_VERIFICATION_ATTEMPT_SECRETS: text.default(''),
+    HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: z.boolean().default(false),
+    HOOK_CUSTOM_ACCESS_TOKEN_URI: text.default(''),
+    HOOK_CUSTOM_ACCESS_TOKEN_SECRETS: text.default(''),
+    HOOK_SEND_SMS_ENABLED: z.boolean().default(false),
+    HOOK_SEND_SMS_URI: text.default(''),
+    HOOK_SEND_SMS_SECRETS: text.default(''),
+    HOOK_SEND_EMAIL_ENABLED: z.boolean().default(false),
+    HOOK_SEND_EMAIL_URI: text.default(''),
+    HOOK_SEND_EMAIL_SECRETS: text.default(''),
+    HOOK_BEFORE_USER_CREATED_ENABLED: z.boolean().default(false),
+    HOOK_BEFORE_USER_CREATED_URI: text.default(''),
+    HOOK_BEFORE_USER_CREATED_SECRETS: text.default(''),
+    HOOK_AFTER_USER_CREATED_ENABLED: z.boolean().default(false),
+    HOOK_AFTER_USER_CREATED_URI: text.default(''),
+    HOOK_AFTER_USER_CREATED_SECRETS: text.default(''),
     CUSTOM_OAUTH_ENABLED: z.boolean().default(true),
     CUSTOM_OAUTH_MAX_PROVIDERS: z.number().int().min(0).max(20).default(10),
     INDEX_WORKER_ENSURE_USER_SEARCH_INDEXES_EXIST: z.boolean().default(false),
@@ -231,6 +263,14 @@ export type EmailType = (typeof EMAIL_TYPES)[number]
 export function parseAuthConfigPatch(input: unknown) {
   const fields = z.record(z.unknown()).parse(input)
   const defaults = authConfigSchema.parse({})
+  for (const key of Object.keys(fields))
+    if (
+      (key.startsWith('HOOK_') ||
+        key.startsWith('WEBAUTHN_') ||
+        key === 'OAUTH_SERVER_AUTHORIZATION_PATH') &&
+      fields[key] === null
+    )
+      fields[key] = ''
   for (const key of [
     'SMTP_ADMIN_EMAIL',
     'SMTP_SENDER_NAME',
@@ -244,6 +284,47 @@ export function parseAuthConfigPatch(input: unknown) {
 }
 export function validateAuthConfig(value: unknown) {
   const parsed = authConfigSchema.parse(value)
+  if (
+    parsed.OAUTH_SERVER_ENABLED &&
+    (!parsed.OAUTH_SERVER_AUTHORIZATION_PATH.startsWith('/') ||
+      parsed.OAUTH_SERVER_AUTHORIZATION_PATH.startsWith('//') ||
+      /[?#\\]/.test(parsed.OAUTH_SERVER_AUTHORIZATION_PATH))
+  )
+    throw Error('Use an absolute consent page path on your application site.')
+  if (parsed.PASSKEY_ENABLED) {
+    const rp = parsed.WEBAUTHN_RP_ID.toLowerCase()
+    if (!rp || new URL('https://' + rp).hostname !== rp || !parsed.WEBAUTHN_RP_DISPLAY_NAME)
+      throw Error('Provide a relying party domain and display name.')
+    const origins = parsed.WEBAUTHN_RP_ORIGINS.split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+    if (!origins.length || origins.length > 10)
+      throw Error('Provide between one and ten relying party origins.')
+    for (const value of origins) {
+      if (/^android:apk-key-hash:[A-Za-z0-9_-]+$/.test(value)) continue
+      const origin = new URL(value)
+      if (
+        (origin.protocol !== 'https:' &&
+          !(
+            origin.protocol === 'http:' &&
+            ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+          )) ||
+        origin.href !== origin.origin + '/' ||
+        !(origin.hostname === rp || origin.hostname.endsWith('.' + rp))
+      )
+        throw Error(
+          'Use HTTPS origins that match the relying party domain. Localhost may use HTTP.'
+        )
+    }
+  }
+  if (parsed.DB_MAX_POOL_SIZE_UNIT === 'percent' && parsed.DB_MAX_POOL_SIZE > 50)
+    throw Error(
+      'Reserve half the database connections for other project services. Use up to fifty percent for Auth.'
+    )
+  if (parsed.DB_MAX_POOL_SIZE_UNIT === 'connections' && parsed.DB_MAX_POOL_SIZE > 20)
+    throw Error(
+      'Reserve at least twenty database connections for project services. Use up to twenty Auth connections.'
+    )
   const site = new URL(parsed.SITE_URL)
   if (
     !['http:', 'https:'].includes(site.protocol) ||
@@ -313,6 +394,18 @@ export function authEnvironment(config: ProjectAuthConfig, templateBase: string)
     'SESSIONS_INACTIVITY_TIMEOUT',
   ])
   for (const [name, value] of Object.entries(config)) {
+    if (name === 'DB_MAX_POOL_SIZE_UNIT') continue
+    if (name === 'DB_MAX_POOL_SIZE') {
+      env.GOTRUE_DB_MAX_POOL_SIZE =
+        config.DB_MAX_POOL_SIZE_UNIT === 'connections' ? String(value) : '0'
+      env.GOTRUE_DB_CONN_PERCENTAGE =
+        config.DB_MAX_POOL_SIZE_UNIT === 'percent' ? String(value) : '0'
+      continue
+    }
+    if (name === 'API_MAX_REQUEST_DURATION') {
+      env.GOTRUE_API_MAX_REQUEST_DURATION = `${value}s`
+      continue
+    }
     if (name === 'MFA_ALLOW_LOW_AAL') {
       if (!value) env.GOTRUE_SESSIONS_ALLOW_LOW_AAL = '15m'
       continue
@@ -370,13 +463,7 @@ export function authConfigResponse(config: ProjectAuthConfig) {
 
     MFA_WEB_AUTHN_ENROLL_ENABLED: false,
     MFA_WEB_AUTHN_VERIFY_ENABLED: false,
-    PASSKEY_ENABLED: false,
-    OAUTH_SERVER_ENABLED: false,
-    OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION: false,
-    OAUTH_SERVER_AUTHORIZATION_PATH: '/oauth/consent',
 
-    DB_MAX_POOL_SIZE: 5,
-    DB_MAX_POOL_SIZE_UNIT: 'connections',
     MAILER_SUBJECTS_CUSTOM_CONTENTS: Object.fromEntries(
       EMAIL_TYPES.map((t) => [`MAILER_SUBJECTS_${t}`, Boolean(config[`MAILER_SUBJECTS_${t}`])])
     ),

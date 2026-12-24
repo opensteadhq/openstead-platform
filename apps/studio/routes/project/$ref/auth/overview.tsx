@@ -27,7 +27,9 @@ function AuthOverviewPage() {
   const navigate = useNavigate()
   const { ref } = Route.useParams()
   const { hasLoaded } = useContext(FeatureFlagContext)
-  const authOverviewPageEnabled = useFlag('authOverviewPage')
+  const overviewFlag = useFlag('authOverviewPage')
+  const authOverviewPageEnabled =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || overviewFlag
 
   const {
     data: metrics,

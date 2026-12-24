@@ -1,3 +1,5 @@
+import { recordAuthRequest } from './project-auth-analytics.ts'
+import { prepareAuthHooks } from './project-auth-hooks.ts'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { jwtVerify } from 'jose'
@@ -83,15 +85,15 @@ projectAuth.get('/platform/auth/:ref/config', authenticate, async (c) => {
     (c.get('tokenGrant') && !c.get('tokenGrant')!.permissions.includes('auth_config_write'))
   ) {
     for (const key of Object.keys(result)) {
-      if (/(?:SECRET|AUTH_TOKEN|ACCESS_KEY|API_KEY|SMTP_PASS|SMS_TEST_OTP)$/.test(key))
+      if (/(?:SECRETS?|AUTH_TOKEN|ACCESS_KEY|API_KEY|SMTP_PASS|SMS_TEST_OTP)$/.test(key))
         Reflect.set(result, key, '')
     }
   }
   return c.json(result)
 })
-projectAuth.patch('/platform/auth/:ref/config', authenticate, async (c) => {
+async function updateConfig(c: Context<Env>, input: unknown) {
   const initial = await authorize(c)
-  const patch = parseAuthConfigPatch(await c.req.json())
+  const patch = parseAuthConfigPatch(input)
   const connection = await sql.reserve()
   const lock = 'project-auth:' + initial.ref
   await connection`select pg_advisory_lock(hashtext(${lock}))`
@@ -106,6 +108,7 @@ projectAuth.patch('/platform/auth/:ref/config', authenticate, async (c) => {
         message: error instanceof Error ? error.message : 'Invalid Auth configuration.',
       })
     }
+    await prepareAuthHooks(p, desired)
     const [latest] = await sql<
       { runtime_secrets: string }[]
     >`select runtime_secrets from openstead.projects where ref=${p.ref}`
@@ -126,6 +129,22 @@ projectAuth.patch('/platform/auth/:ref/config', authenticate, async (c) => {
     await connection`select pg_advisory_unlock(hashtext(${lock}))`
     connection.release()
   }
+}
+projectAuth.patch('/platform/auth/:ref/config', authenticate, async (c) =>
+  updateConfig(c, await c.req.json())
+)
+projectAuth.patch('/platform/auth/:ref/config/hooks', authenticate, async (c) => {
+  const body = z.record(z.unknown()).parse(await c.req.json())
+  if (
+    Object.keys(body).some(
+      (key) =>
+        !/^HOOK_(MFA_VERIFICATION_ATTEMPT|PASSWORD_VERIFICATION_ATTEMPT|CUSTOM_ACCESS_TOKEN|SEND_SMS|SEND_EMAIL|BEFORE_USER_CREATED|AFTER_USER_CREATED)_(ENABLED|URI|SECRETS)$/.test(
+          key
+        )
+    )
+  )
+    throw new HTTPException(400, { message: 'Supply only hook configuration fields.' })
+  return updateConfig(c, body)
 })
 projectAuth.post('/platform/auth/:ref/users', authenticate, async (c) => {
   const p = await authorize(c)
@@ -217,6 +236,12 @@ projectAuth.all('/project/:ref/auth/v1/*', async (c) => {
     '/callback',
     '/verify',
     '/.well-known/jwks.json',
+    '/.well-known/openid-configuration',
+    '/.well-known/oauth-authorization-server',
+    '/oauth/authorize',
+    '/oauth/token',
+    '/oauth/clients/register',
+    '/oauth/userinfo',
   ])
   let service = false
   if (!publicPaths.has(subpath)) {
@@ -249,14 +274,21 @@ projectAuth.all('/project/:ref/auth/v1/*', async (c) => {
       method: c.req.method,
       headers,
       redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(35000),
       body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : await c.req.text(),
     })
   } catch {
     throw new HTTPException(502, { message: 'Project Auth could not be reached.' })
   }
+  await recordAuthRequest(
+    ref,
+    subpath,
+    c.req.method,
+    response.status,
+    response.headers.get('x-sb-error-code') ?? ''
+  ).catch(() => console.error('Auth request metrics could not be recorded.'))
   const resultHeaders = new Headers()
-  for (const name of ['content-type', 'location']) {
+  for (const name of ['content-type', 'location', 'x-sb-error-code']) {
     const value = response.headers.get(name)
     if (value) resultHeaders.set(name, value)
   }

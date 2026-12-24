@@ -1,6 +1,7 @@
 import dayjs from 'dayjs'
 import { z } from 'zod'
 
+import { getProjectAuthLogs } from '@/data/auth/auth-logs-query'
 import { pickLogsQueryBuilder } from '@/data/logs/logs-endpoint'
 import { safeSql } from '@/data/logs/safe-analytics-sql'
 import { fetchLogs } from '@/data/reports/report.utils'
@@ -117,7 +118,10 @@ export const fetchTopResponseErrors = async (projectRef: string, useOtel = false
     AUTH_TOP_RESPONSE_ERRORS_SQL_OTEL,
     AUTH_TOP_RESPONSE_ERRORS_SQL
   )
-  const data = await fetchLogs(projectRef, sql, start, end, useOtel)
+  const data =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? await getProjectAuthLogs({ projectRef, kind: 'responses', start, end })
+      : await fetchLogs(projectRef, sql, start, end, useOtel)
   if (data?.error) {
     throw new Error(typeof data.error === 'string' ? data.error : data.error.message)
   }
@@ -127,7 +131,10 @@ export const fetchTopResponseErrors = async (projectRef: string, useOtel = false
 export const fetchTopAuthErrorCodes = async (projectRef: string, useOtel = false) => {
   const { start, end } = getDateRange()
   const sql = pickLogsQueryBuilder(useOtel, AUTH_TOP_ERROR_CODES_SQL_OTEL, AUTH_TOP_ERROR_CODES_SQL)
-  const data = await fetchLogs(projectRef, sql, start, end, useOtel)
+  const data =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? await getProjectAuthLogs({ projectRef, kind: 'errors', start, end })
+      : await fetchLogs(projectRef, sql, start, end, useOtel)
   if (data?.error) {
     throw new Error(typeof data.error === 'string' ? data.error : data.error.message)
   }

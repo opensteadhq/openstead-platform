@@ -61,7 +61,10 @@ export const AuditLogsForm = () => {
     AUTH_AUDIT_LOGS_QUERY_OTEL,
     AUTH_AUDIT_LOGS_QUERY
   )
-  const authAuditLogsUrl = `/project/${projectRef}/logs/explorer?q=${encodeURIComponent(authAuditLogsQuery)}`
+  const authAuditLogsUrl =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? `/project/${projectRef}/logs/auth-logs`
+      : `/project/${projectRef}/logs/explorer?q=${encodeURIComponent(authAuditLogsQuery)}`
 
   const { can: canUpdateConfig } = useAsyncCheckPermissionsV2(
     FGA_PERMISSIONS.PROJECT.AUTH_CONFIG_WRITE

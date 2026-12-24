@@ -19,6 +19,7 @@ import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 import * as z from 'zod'
 
 import { validateRpId, validateWebAuthnOrigins } from './PasskeysSettingsForm.utils'
+import { AlertError } from '@/components/ui/AlertError'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { NoPermission } from '@/components/ui/NoPermission'
 import type { components } from '@/data/api'
@@ -145,6 +146,8 @@ export const PasskeysSettingsForm = () => {
   const { data: project } = useSelectedProjectQuery()
 
   const {
+    error: configError,
+    isError: isConfigError,
     data: authConfig,
     isPending: isAuthConfigLoading,
     isSuccess,
@@ -197,6 +200,9 @@ export const PasskeysSettingsForm = () => {
   }
 
   const passKeysEnabled = useWatch({ control: form.control, name: 'PASSKEY_ENABLED' })
+
+  if (isConfigError)
+    return <AlertError error={configError} subject="Failed to retrieve passkey configuration" />
 
   if (isPermissionsLoaded && !canReadConfig) {
     return <NoPermission resourceText="view passkey settings" />

@@ -31,6 +31,7 @@ import {
   genDefaultQueryOtel,
   mapOtelPreviewRow,
 } from '@/components/interfaces/Settings/Logs/Logs.utils.otel'
+import { getProjectAuthLogs } from '@/data/auth/auth-logs-query'
 import { executeAnalyticsSql } from '@/data/logs/execute-analytics-sql'
 import { logsAllEndpointUrl, pickLogsQueryBuilder } from '@/data/logs/logs-endpoint'
 
@@ -112,8 +113,18 @@ function useLogsPreview({
   )
 
   const queryKey = useMemo(
-    () => ['projects', projectRef, 'logs', params, defaultSql, { otel: useOtel }],
-    [projectRef, params, defaultSql, useOtel]
+    () => [
+      'projects',
+      projectRef,
+      'logs',
+      params,
+      defaultSql,
+      { otel: useOtel },
+      table,
+      mergedFilters,
+      limit,
+    ],
+    [projectRef, params, defaultSql, useOtel, table, mergedFilters, limit]
   )
 
   const {
@@ -128,17 +139,34 @@ function useLogsPreview({
   } = useInfiniteQuery({
     queryKey,
     queryFn: async ({ signal, pageParam }) => {
-      const data = await executeAnalyticsSql({
-        projectRef,
-        endpoint: logsAllEndpointUrl(useOtel),
-        sql: defaultSql,
-        iso_timestamp_start: params.iso_timestamp_start ?? '',
-        iso_timestamp_end: (pageParam || params.iso_timestamp_end) ?? '',
-        method: 'get',
-        signal,
-      })
+      const data =
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+          ? await getProjectAuthLogs({
+              projectRef,
+              start: params.iso_timestamp_start ?? '',
+              end: (pageParam || params.iso_timestamp_end) ?? '',
+              filters: mergedFilters,
+              limit,
+              signal,
+            })
+          : await executeAnalyticsSql({
+              projectRef,
+              endpoint: logsAllEndpointUrl(useOtel),
+              sql: defaultSql,
+              iso_timestamp_start: params.iso_timestamp_start ?? '',
+              iso_timestamp_end: (pageParam || params.iso_timestamp_end) ?? '',
+              method: 'get',
+              signal,
+            })
       const logs = data as unknown as Logs
-      if (useOtel && logs?.result) {
+      if (
+        useOtel &&
+        !(
+          process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+          table === LogsTableName.AUTH
+        ) &&
+        logs?.result
+      ) {
         return { ...logs, result: logs.result.map(mapOtelPreviewRow) } as Logs
       }
       return logs
@@ -172,7 +200,7 @@ function useLogsPreview({
     const oldestTimestamp = logData.length > 0 ? logData[logData.length - 1]?.timestamp : undefined
 
     return { logData, error, oldestTimestamp }
-  }, [data?.pages])
+  }, [data?.pages, rqError])
 
   const countQuerySql = useMemo(
     () => pickLogsQueryBuilder(useOtel, genCountQueryOtel, genCountQuery)(table, mergedFilters),
@@ -199,15 +227,25 @@ function useLogsPreview({
   const { data: countData } = useQuery({
     queryKey: countQueryKey,
     queryFn: async ({ signal }) => {
-      const data = await executeAnalyticsSql({
-        projectRef,
-        endpoint: logsAllEndpointUrl(useOtel),
-        sql: countQuerySql,
-        iso_timestamp_start: latestRefresh,
-        iso_timestamp_end: timestampEnd ?? '',
-        method: 'get',
-        signal,
-      })
+      const data =
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+          ? await getProjectAuthLogs({
+              projectRef,
+              kind: 'count',
+              start: latestRefresh,
+              end: timestampEnd ?? '',
+              filters: mergedFilters,
+              signal,
+            })
+          : await executeAnalyticsSql({
+              projectRef,
+              endpoint: logsAllEndpointUrl(useOtel),
+              sql: countQuerySql,
+              iso_timestamp_start: latestRefresh,
+              iso_timestamp_end: timestampEnd ?? '',
+              method: 'get',
+              signal,
+            })
       return data as unknown as Count
     },
     refetchOnWindowFocus: false,
@@ -233,23 +271,35 @@ function useLogsPreview({
         iso_timestamp_start: timestampStart,
         iso_timestamp_end: timestampEnd,
         otel: useOtel,
+        table,
+        mergedFilters,
       },
     ],
-    [projectRef, chartQuery, timestampStart, timestampEnd, useOtel]
+    [projectRef, chartQuery, timestampStart, timestampEnd, useOtel, table, mergedFilters]
   )
 
   const { data: eventChartResponse, refetch: refreshEventChart } = useQuery({
     queryKey: chartQueryKey,
     queryFn: async ({ signal }) => {
-      const data = await executeAnalyticsSql({
-        projectRef,
-        endpoint: logsAllEndpointUrl(useOtel),
-        sql: chartQuery,
-        iso_timestamp_start: timestampStart,
-        iso_timestamp_end: timestampEnd ?? '',
-        method: 'get',
-        signal,
-      })
+      const data =
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && table === LogsTableName.AUTH
+          ? await getProjectAuthLogs({
+              projectRef,
+              kind: 'chart',
+              start: timestampStart,
+              end: timestampEnd ?? '',
+              filters: mergedFilters,
+              signal,
+            })
+          : await executeAnalyticsSql({
+              projectRef,
+              endpoint: logsAllEndpointUrl(useOtel),
+              sql: chartQuery,
+              iso_timestamp_start: timestampStart,
+              iso_timestamp_end: timestampEnd ?? '',
+              method: 'get',
+              signal,
+            })
       return data as unknown as EventChart
     },
     refetchOnWindowFocus: false,

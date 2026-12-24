@@ -3,7 +3,7 @@ import { publicApiDocument } from './project-openapi.ts'
 import { z } from 'zod'
 import { recordApiMetric } from './project-overview.ts'
 import { Hono, type Handler } from 'hono'
-import { jwtVerify, SignJWT } from 'jose'
+import { jwtVerify, SignJWT, importJWK } from 'jose'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
@@ -226,9 +226,27 @@ const dataGateway: Handler<Env> = async (c) => {
     await jwtVerify(bearer, new TextEncoder().encode(jwtSecret), { algorithms: ['HS256'] })
   } catch {
     try {
-      authorization = 'Bearer ' + (await normalizeThirdPartyToken(p.ref, bearer, jwtSecret))
+      if (runtimeSecret.authSigningKey) {
+        const { d, p: prime, q, dp, dq, qi, ...publicKey } = runtimeSecret.authSigningKey
+        const { payload } = await jwtVerify(bearer, await importJWK(publicKey, 'RS256'), {
+          algorithms: ['RS256'],
+          issuer: `http://localhost:8083/project/${p.ref}/auth/v1`,
+          audience: 'authenticated',
+          requiredClaims: ['sub', 'exp'],
+        })
+        if (payload.role !== 'authenticated') throw Error('Invalid application role')
+        authorization =
+          'Bearer ' +
+          (await new SignJWT(payload)
+            .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+            .sign(new TextEncoder().encode(jwtSecret)))
+      } else authorization = 'Bearer ' + (await normalizeThirdPartyToken(p.ref, bearer, jwtSecret))
     } catch {
-      throw new HTTPException(401, { message: 'Invalid application access token.' })
+      try {
+        authorization = 'Bearer ' + (await normalizeThirdPartyToken(p.ref, bearer, jwtSecret))
+      } catch {
+        throw new HTTPException(401, { message: 'Invalid application access token.' })
+      }
     }
   }
   headers.set('authorization', authorization)

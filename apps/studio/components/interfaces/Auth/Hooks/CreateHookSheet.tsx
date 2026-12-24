@@ -213,7 +213,7 @@ revoke execute on function ${ident(schema)}.${ident(functionName)} from authenti
   const { mutate: updateAuthHooks, isPending: isUpdatingAuthHooks } = useAuthHooksUpdateMutation({
     onSuccess: () => {
       toast.success(`Successfully ${isCreating ? 'created' : 'updated'} ${hookType}.`)
-      if (statements.length > 0) {
+      if (statements.length > 0 && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true') {
         executeSql({
           projectRef,
           connectionString: project!.connectionString,
