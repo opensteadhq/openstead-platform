@@ -36,9 +36,21 @@ export async function runGitHubBranches() {
           if (!parent) throw Error('The main project is not ready.')
           const branchName = 'github-pr-' + job.pr_number
           const [existing] =
-            await sql`select b.project_ref,p.status from openstead.project_branches b join openstead.projects p on p.ref=b.project_ref where b.parent_project_ref=${parent.ref} and b.name=${branchName} and p.status<>'REMOVED'`
+            await sql`select b.project_ref,p.status,b.github_connection_id,b.github_pr_number from openstead.project_branches b join openstead.projects p on p.ref=b.project_ref where b.parent_project_ref=${parent.ref} and b.name=${branchName} and p.status<>'REMOVED'`
+          if (
+            existing &&
+            (Number(existing.github_connection_id) !== Number(connection.id) ||
+              existing.github_pr_number !== job.pr_number)
+          )
+            throw Error('A manually managed branch already uses this name.')
           if (existing && job.project_ref && existing.project_ref !== job.project_ref)
             throw Error('The branch reservation changed.')
+          const newer =
+            await sql`select 1 from openstead.github_branch_jobs where connection_id=${job.connection_id} and pr_number=${job.pr_number} and id<>${job.id} and created_at>${job.created_at} limit 1`
+          if (newer.length) {
+            await sql`update openstead.github_branch_jobs set status='superseded' where id=${job.id}`
+            continue
+          }
           if (job.action === 'delete') {
             if (existing) {
               await removeProjectRuntime(existing.project_ref)
@@ -77,6 +89,7 @@ export async function runGitHubBranches() {
                   baseline: branchFingerprint(await branchSnapshot(parent)),
                 }
               )
+              await sql`update openstead.project_branches set github_connection_id=${connection.id},github_pr_number=${job.pr_number} where project_ref=${created.ref}`
               return c.json(created)
             })
             const response = await internal.request('http://internal/', { method: 'POST' })

@@ -197,10 +197,7 @@ const connectionBody = z.object({
     ),
   supabase_changes_only: z.boolean().default(true),
   branch_limit: z.number().int().min(1).max(100).default(10),
-  new_branch_per_pr: z
-    .boolean()
-    .default(false)
-    .refine((value) => !value, 'Preview branch provisioning is not configured.'),
+  new_branch_per_pr: z.boolean().default(false),
 })
 async function projectPermission(userId: string, ref: string, mfa: boolean | undefined) {
   const p = await projectAccess(userId, ref)
@@ -337,7 +334,7 @@ githubIntegration.post('/integrations/github/webhook', async (c) => {
 })
 
 githubIntegration.get(prefix + '/capabilities', async (c) =>
-  c.json({ production_sync: false, preview_branches: false })
+  c.json({ production_sync: false, preview_branches: true })
 )
 githubIntegration.get(prefix + '/repositories/:repository_id/branches', async (c) => {
   const id = z.coerce.number().int().positive().parse(c.req.param('repository_id'))
