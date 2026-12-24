@@ -37,6 +37,7 @@ permissionRoutes.get('/v2', async (c) => {
     'infra_read_replicas_read',
     'analytics_usage_read',
     'analytics_logs_read',
+    'analytics_config_read',
     'backups_read',
     'database_migrations_read',
     'branching_development_read',
@@ -56,6 +57,7 @@ permissionRoutes.get('/v2', async (c) => {
             ...(p.role === 'readonly' ? [] : write),
             ...(['owner', 'administrator'].includes(p.role)
               ? [
+                  'analytics_config_write',
                   'realtime_config_write',
                   'edge_functions_write',
                   'workers_write',

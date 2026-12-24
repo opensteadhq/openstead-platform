@@ -327,6 +327,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
         config: { enabled: true },
       },
       {
+        feature: { key: 'log_drains', type: 'boolean' },
+        hasAccess: true,
+        type: 'boolean',
+        config: { enabled: true },
+      },
+      {
         feature: { key: 'audit_log_drains', type: 'boolean' },
         hasAccess: true,
         type: 'boolean',

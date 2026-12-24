@@ -13,7 +13,7 @@ import { useTrack } from '@/lib/telemetry/track'
 
 export function LogDrains({
   onNewDrainClick,
-  onUpdateDrainClick: _onUpdateDrainClick,
+  onUpdateDrainClick,
 }: {
   onNewDrainClick: (src: LogDrainType) => void
   onUpdateDrainClick: (drain: LogDrainData) => void
@@ -62,6 +62,7 @@ export function LogDrains({
       error={error}
       isDeleting={isDeleting}
       onNewDrainClick={onNewDrainClick}
+      onEditDrain={onUpdateDrainClick}
       onDeleteDrain={(drain) => {
         if (ref) {
           deleteLogDrain({ token: drain.token, projectRef: ref })
