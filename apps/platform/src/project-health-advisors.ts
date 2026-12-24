@@ -1,3 +1,9 @@
+import { realtimeAdmin, realtimeDefaults } from './project-realtime-runtime.ts'
+import {
+  parseRealtimeMetrics,
+  realtimeHealthFindings,
+  type PrometheusSample,
+} from './realtime-health.ts'
 import { readFunctionLogRows } from './project-edge-telemetry.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -7,6 +13,7 @@ import { projectAccess } from './projects.ts'
 import { projectAdmin } from './project-connection-runtime.ts'
 import { sql } from './database.ts'
 export const projectHealthAdvisors = new Hono<Env>()
+const realtimeSamples = new Map<string, { time: number; samples: PrometheusSample[] }>()
 const names = [
   'instance_db_down',
   'db_not_reachable',
@@ -143,14 +150,31 @@ projectHealthAdvisors.post('/v2/projects/:ref/advisors/run', authenticate, async
       )
     }
   }
-  const unsupported = [...requested].filter((n) => n.startsWith('realtime_'))
-  if (unsupported.length)
-    findings.push(
-      healthFinding(
-        'advisor_check_unavailable',
-        'Some requested health probes do not yet expose the required measurements.',
-        { checks: unsupported }
+  if ([...requested].some((n) => n.startsWith('realtime_'))) {
+    try {
+      const response = await realtimeAdmin(p, '/metrics')
+      if (!response.ok) throw Error('Realtime telemetry unavailable')
+      const samples = parseRealtimeMetrics(await response.text())
+      if (!samples.some((r) => r.name === 'realtime_connections_global_connected_cluster'))
+        throw Error('Incomplete Realtime telemetry')
+      const previous = realtimeSamples.get(p.ref)
+      const baseline =
+        previous && Date.now() - previous.time <= 300000 ? previous.samples : undefined
+      for (const finding of realtimeHealthFindings(
+        samples,
+        Number(p.realtime_config?.max_concurrent_users ?? realtimeDefaults.max_concurrent_users),
+        baseline
+      ))
+        if (requested.has(finding.name as (typeof names)[number]))
+          findings.push(healthFinding(finding.name, finding.detail, finding.metadata))
+      realtimeSamples.set(p.ref, { time: Date.now(), samples })
+    } catch {
+      findings.push(
+        healthFinding('advisor_check_unavailable', 'Realtime telemetry could not be read.', {
+          checks: [...requested].filter((n) => n.startsWith('realtime_')),
+        })
       )
-    )
+    }
+  }
   return c.json({ data: { type: 'project_advisors', attributes: { lints: findings } } })
 })
