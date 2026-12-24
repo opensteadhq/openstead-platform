@@ -70,6 +70,11 @@ const PRODUCTION_BRANCH = createTestBranch({
 function mockEndpoints(projectPermissions: FgaPermissions[]) {
   addAPIMock({
     method: 'get',
+    path: '/platform/integrations/github/capabilities',
+    response: { production_sync: true, preview_branches: true },
+  })
+  addAPIMock({
+    method: 'get',
     path: '/platform/projects/:ref',
     response: {
       cloud_provider: 'AWS',

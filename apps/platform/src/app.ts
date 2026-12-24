@@ -275,6 +275,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
         'auth.mfa_phone',
         'auth.mfa_enhanced_security',
         'auth.performance_settings',
+        'integrations.github_connections',
       ].map((key) => ({
         feature: { key, type: 'boolean' },
         hasAccess: true,

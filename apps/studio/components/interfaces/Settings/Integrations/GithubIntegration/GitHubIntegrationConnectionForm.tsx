@@ -472,6 +472,8 @@ export const GitHubIntegrationConnectionForm = ({
     if (!canManageGitHubConnection) {
       return "You need additional permissions to update this project's GitHub integration settings"
     }
+    if (!hasAccessToGitHubIntegration)
+      return 'GitHub repository integration is unavailable for this organization'
     if (capabilitiesError) return 'Failed to load GitHub integration capabilities'
     if (!productionSyncAvailable) return undefined
     if (branchesGrant.status === 'denied' || productionBranchGrant.status === 'denied') {

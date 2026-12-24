@@ -337,7 +337,7 @@ githubIntegration.get(prefix + '/repositories/:repository_id/branches', async (c
       message: 'Repository not found in your Openstead GitHub installation.',
     })
   const branches: { name: string }[] = []
-  for (let page = 1; page <= 10; page++) {
+  for (let page = 1; page <= 100; page++) {
     const rows = z
       .array(z.object({ name: z.string() }))
       .parse(
@@ -345,6 +345,11 @@ githubIntegration.get(prefix + '/repositories/:repository_id/branches', async (c
       )
     branches.push(...rows)
     if (rows.length < 100) break
+    if (page === 100)
+      throw new HTTPException(422, {
+        message:
+          'This repository has too many branches to list. Verify the branch by name instead.',
+      })
   }
   return c.json({ branches })
 })
