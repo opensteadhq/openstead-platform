@@ -239,3 +239,10 @@ test('integration SQL routes preserve write checks for mutating extension functi
     assert.equal((await planTableQuery(query)).write, true)
   assert.equal((await planTableQuery('select pgmq.list_queues()')).write, false)
 })
+test('report search path is restricted and transaction-local', async () => {
+  const plan = await planTableQuery('set search_path to public, extensions; select 1', 'report')
+  assert.equal(plan.statements[0].sql, 'set local search_path to public, extensions')
+  assert.equal(plan.write, false)
+  await assert.rejects(planTableQuery('set search_path to attacker; select 1', 'report'))
+  await assert.rejects(planTableQuery('set search_path to public, extensions; select 1'))
+})

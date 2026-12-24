@@ -134,7 +134,7 @@ export const isTableQuery = (name: string) =>
   )
 export async function planTableQuery(
   query: string,
-  mode: 'table' | 'objects' | 'editor' = 'table'
+  mode: 'table' | 'objects' | 'editor' | 'report' = 'table'
 ) {
   let tree: z.infer<typeof treeSchema>
   try {
@@ -175,6 +175,22 @@ export async function planTableQuery(
         throw new HTTPException(400, {
           message: 'Only the temporary catalog helpers are supported in table operations.',
         })
+    }
+    if (kind === 'VariableSetStmt' && mode === 'report') {
+      const search = z
+        .object({
+          name: z.literal('search_path'),
+          kind: z.literal('VAR_SET_VALUE'),
+          args: z.tuple([
+            z.object({ A_Const: z.object({ sval: z.object({ sval: z.literal('public') }) }) }),
+            z.object({ A_Const: z.object({ sval: z.object({ sval: z.literal('extensions') }) }) }),
+          ]),
+        })
+        .safeParse(item.stmt.VariableSetStmt)
+      if (search.success) {
+        statements.push({ sql: 'set local search_path to public, extensions', write: false })
+        continue
+      }
     }
     if (kind === 'VariableSetStmt') {
       const setting = z

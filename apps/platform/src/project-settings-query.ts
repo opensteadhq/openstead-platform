@@ -76,7 +76,10 @@ export async function executeSettingsQuery(c: Context<Env>) {
     ].includes(name)
   )
     queryMode = 'objects'
-  const plan = tableQuery || editorQuery ? await planTableQuery(body.query, queryMode) : null
+  const plan =
+    tableQuery || editorQuery
+      ? await planTableQuery(body.query, observabilityRead ? 'report' : queryMode)
+      : null
   const write = writeKeys.has(key) || reset || plan?.write === true
   if ((authRead || observabilityRead) && write)
     throw new HTTPException(403, { message: 'Auth user queries must be read-only.' })

@@ -1,3 +1,8 @@
+import {
+  parseRuntimeCounters,
+  counterRates,
+  type RuntimeCounters,
+} from './runtime-counter-metrics.ts'
 import { getReplicaMetrics } from './project-replica-metrics.ts'
 import { readProjectDisk } from './project-block-storage.ts'
 import postgres from 'postgres'
@@ -9,6 +14,9 @@ import { sql } from './database.ts'
 import { projectAccess } from './projects.ts'
 import { docker, openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
 
+const previousCounters = new Map<string, RuntimeCounters>()
+const counterCommand =
+  'cat /sys/fs/cgroup/cpu.stat; echo SECTION; cat /sys/fs/cgroup/io.stat; echo SECTION; cat /proc/net/dev'
 const pending = new Map<string, Promise<void>>()
 export async function sampleProjectMetrics(p: RuntimeProject) {
   const running = pending.get(p.ref)
@@ -23,6 +31,9 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
         .regex(/^[a-f0-9]{20}$/)
         .parse(p.ref),
       name = 'openstead-project-' + ref + '-db'
+    const baseline =
+      previousCounters.get(ref) ??
+      parseRuntimeCounters(await docker(['exec', name, 'sh', '-c', counterCommand]), Date.now())
     const stats = z
       .object({ CPUPerc: z.string(), MemPerc: z.string() })
       .parse(JSON.parse(await docker(['stats', '--no-stream', '--format', '{{json .}}', name])))
@@ -86,6 +97,12 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
           (await db`select current_setting('max_connections') as value`)[0].value
         ),
       }
+      const counters = parseRuntimeCounters(
+        await docker(['exec', name, 'sh', '-c', counterCommand]),
+        Date.now()
+      )
+      Object.assign(measurements, counterRates(baseline, counters, cpuAllocation ?? 1))
+      previousCounters.set(ref, counters)
       const clients =
         await db`select usename,count(*)::int as count from pg_stat_activity where backend_type='client backend' group by usename`
       for (const role of [
@@ -112,8 +129,7 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
         .reduce((total, r) => total + Number(r.count), 0)
       const [managed] = await sql`select 1 from openstead.project_disks where project_ref=${ref}`
       const disk = managed ? await readProjectDisk(ref) : null
-      await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections,disk_capacity,disk_system,disk_wal) values(${ref},now(),${Math.max(0, cpu)},${Math.max(0, ram)},${reading.database_bytes},${reading.connections},${disk?.capacity ?? null},${disk ? Math.max(0, disk.used - reading.database_bytes - reading.wal_bytes) : null},${disk ? reading.wal_bytes : null})`
-      await sql`update openstead.project_resource_metrics set measurements=${sql.json(measurements)} where project_ref=${ref} and sampled_at=(select max(sampled_at) from openstead.project_resource_metrics where project_ref=${ref})`
+      await sql`insert into openstead.project_resource_metrics(project_ref,sampled_at,cpu_percent,ram_percent,database_bytes,connections,disk_capacity,disk_system,disk_wal,measurements) values(${ref},now(),${Math.max(0, cpu)},${Math.max(0, ram)},${reading.database_bytes},${reading.connections},${disk?.capacity ?? null},${disk ? Math.max(0, disk.used - reading.database_bytes - reading.wal_bytes) : null},${disk ? reading.wal_bytes : null},${sql.json(measurements)})`
     } finally {
       await db.end()
     }
@@ -222,16 +238,22 @@ export async function getProjectMetrics(c: Context<Env>) {
         attr === 'pg_database_size' ||
         attr.startsWith('disk_fs_') ||
         attr.startsWith('ram_usage_') ||
-        attr === 'swap_usage'
+        attr === 'swap_usage' ||
+        attr.startsWith('network_') ||
+        attr.startsWith('disk_bytes_')
           ? total
           : 100,
       format:
         attr === 'pg_database_size' ||
         attr.startsWith('disk_fs_') ||
         attr.startsWith('ram_usage_') ||
-        attr === 'swap_usage'
+        attr === 'swap_usage' ||
+        attr.startsWith('network_') ||
+        attr.startsWith('disk_bytes_')
           ? 'bytes'
-          : attr === 'pg_stat_database_num_backends' || attr.includes('connections')
+          : attr === 'pg_stat_database_num_backends' ||
+              attr.includes('connections') ||
+              attr.startsWith('disk_iops_')
             ? 'number'
             : 'percent',
       total,

@@ -278,25 +278,6 @@ export const getReportAttributesV2: (
             'CPU time used by database queries and user-space processes. High values may suggest CPU-intensive queries',
         },
         {
-          attribute: 'cpu_usage_busy_iowait',
-          provider: 'infra-monitoring',
-          label: 'IOwait',
-          format: '%',
-          color: 'var(--chart-3)',
-          fill: 'var(--chart-3-fill)',
-          tooltip:
-            'CPU time waiting for disk or network I/O. High values may indicate disk bottlenecks',
-        },
-        {
-          attribute: 'cpu_usage_busy_irqs',
-          provider: 'infra-monitoring',
-          label: 'IRQs',
-          format: '%',
-          color: 'var(--chart-4)',
-          fill: 'var(--chart-4-fill)',
-          tooltip: 'CPU time handling hardware interrupt requests (IRQ)',
-        },
-        {
           attribute: 'cpu_usage_busy_other',
           provider: 'infra-monitoring',
           label: 'Other',
