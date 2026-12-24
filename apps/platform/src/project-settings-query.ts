@@ -29,8 +29,9 @@ export async function executeSettingsQuery(c: Context<Env>) {
   const authRead = /^(users-infinite|users-count|user|index-statuses|index-worker-status)$/.test(
     name
   )
+  const observabilityRead = name === 'cache-hit-rates'
   const tableQuery =
-    authRead || graphqlQuery || isTableQuery(name) || key.includes('-infinite_tables')
+    observabilityRead || authRead || graphqlQuery || isTableQuery(name) || key.includes('-infinite_tables')
   const body = z
     .object({
       query: z.string().min(1).max(980000),
@@ -68,7 +69,7 @@ export async function executeSettingsQuery(c: Context<Env>) {
     queryMode = 'objects'
   const plan = tableQuery || editorQuery ? await planTableQuery(body.query, queryMode) : null
   const write = writeKeys.has(key) || reset || plan?.write === true
-  if (authRead && write)
+  if ((authRead || observabilityRead) && write)
     throw new HTTPException(403, { message: 'Auth user queries must be read-only.' })
   const p = await projectAccess(
     c.get('account').id,
