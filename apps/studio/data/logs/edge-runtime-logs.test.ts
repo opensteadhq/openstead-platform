@@ -48,6 +48,34 @@ describe('Openstead function log transport', () => {
       })
     ).toBe(false)
   })
+  it('keeps severity-only searches on the native collector', async () => {
+    addAPIMock({
+      method: 'post',
+      path: '/platform/projects/:ref/runtime/logs',
+      response: async ({ request }) => {
+        const body = z
+          .object({
+            filters: z.array(
+              z.object({ column: z.string(), operator: z.string(), value: z.string() })
+            ),
+          })
+          .parse(await request.json())
+        expect(body.filters).toContainEqual({ column: 'level', operator: 'eq', value: 'error' })
+        expect(body.filters).toContainEqual({
+          column: 'log_type',
+          operator: 'in',
+          value: 'edge,postgres',
+        })
+        return HttpResponse.json({ result: [{ ...row, log_type: 'postgres' }], error: null })
+      },
+    })
+    const result = await getUnifiedLogs({
+      projectRef: 'project-ref',
+      search: { ...search(), scope: undefined, filter: ['level:eq:error'] },
+      pageParam: undefined,
+    })
+    expect(result.data[0].level).toBe('error')
+  })
   it('routes native database logs through the service collector', async () => {
     addAPIMock({
       method: 'post',

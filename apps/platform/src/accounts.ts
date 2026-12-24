@@ -1,3 +1,4 @@
+import { vercelSettings } from './vercel-client.ts'
 import type { platformComponents } from 'api-types'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -117,7 +118,10 @@ async function getProfile(user: { id: string; email: string }) {
       'organization:show_sso_settings',
       'organization:show_data_privacy',
       'dashboard_auth:show_testimonial',
-      'integrations:vercel',
+      ...(!vercelSettings.OPENSTEAD_VERCEL_CLIENT_ID ||
+      !vercelSettings.OPENSTEAD_VERCEL_CLIENT_SECRET
+        ? ['integrations:vercel']
+        : []),
       'integrations:github',
     ],
   } satisfies platformComponents['schemas']['ProfileResponse_Output']

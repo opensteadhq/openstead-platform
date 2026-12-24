@@ -72,6 +72,9 @@ const call = (path: string, method = 'GET', body?: unknown, authenticated = true
   })
 let id: string | undefined, connection: string | undefined
 try {
+  const profile = await call('/platform/profile')
+  assert.equal(profile.status, 200)
+  assert.ok(!(await profile.json()).disabled_features.includes('integrations:vercel'))
   assert.equal((await call('/platform/integrations', 'GET', undefined, false)).status, 401)
   const installed = await call('/platform/integrations/vercel', 'POST', {
     code: 'disposable-code',

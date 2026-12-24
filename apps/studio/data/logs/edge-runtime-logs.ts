@@ -6,8 +6,9 @@ export const getScopedFunctionId = (search: QuerySearchParamsType) =>
   search.scope?.filters.find((filter) => filter.column === 'function_id' && filter.operator === '=')
     ?.value
 const isServiceSelection = (search: QuerySearchParamsType) =>
-  (!search.scope && !search.filter?.length) ||
-  (search.filter?.some((filter) => {
+  !search.scope &&
+  (search.filter ?? []).every((filter) => {
+    if (!filter.startsWith('log_type:')) return true
     const match = /^log_type:(?:eq|in):(.+)$/.exec(filter)
     return Boolean(
       match &&
@@ -19,8 +20,7 @@ const isServiceSelection = (search: QuerySearchParamsType) =>
           )
         )
     )
-  }) ??
-    false)
+  })
 export const isNativeEdgeLogSearch = (search: QuerySearchParamsType) =>
   process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
   (Boolean(getScopedFunctionId(search)) || isServiceSelection(search))
