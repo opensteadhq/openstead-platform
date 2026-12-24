@@ -127,6 +127,9 @@ export const getKeys = (data?: readonly APIKey[]) => {
   const secretKey = apiKeys.find((x) => x.type === 'secret')
 
   const allSecretKeys = apiKeys.filter((x) => x.type === 'secret')
+  const allServerKeys = apiKeys.filter(
+    (x) => x.type === 'secret' || (x.type === 'legacy' && x.name === 'service_role')
+  )
 
-  return { anonKey, serviceKey, publishableKey, secretKey, allSecretKeys }
+  return { anonKey, serviceKey, publishableKey, secretKey, allSecretKeys, allServerKeys }
 }

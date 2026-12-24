@@ -331,7 +331,9 @@ export function getCreateFDWSql({
     '\n'
   )
 
-  const encryptedOptions = wrapperMeta.server.options.filter((option) => option.encrypted)
+  const encryptedOptions = wrapperMeta.server.options.filter(
+    (option) => option.encrypted && !!formState[option.name]
+  )
   const unencryptedOptions = wrapperMeta.server.options.filter((option) => !option.encrypted)
 
   const createEncryptedKeysSqlArray = encryptedOptions.map((option) => {
@@ -509,6 +511,10 @@ export const getDeleteFDWSql = ({
         from pg_catalog.pg_foreign_server s
         join pg_catalog.pg_foreign_data_wrapper w on w.oid = s.srvfdw
         where w.fdwname = ${literal(wrapper.name)}
+      ) and exists (
+        select 1 from pg_catalog.pg_foreign_data_wrapper w
+        where w.fdwname = ${literal(wrapper.name)}
+          and w.fdwowner = current_user::regrole::oid
       ) then
         execute format('drop foreign data wrapper if exists %I cascade', ${literal(wrapper.name)});
       end if;

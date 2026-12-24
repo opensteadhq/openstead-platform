@@ -79,6 +79,7 @@ test('deleting a wrapper row drops its server and preserves shared wrapper depen
   expect(sql.indexOf('raise exception')).toBeLessThan(sql.indexOf('drop server'))
   expect(sql).toContain('drop server if exists selected_bigquery_server cascade')
   expect(sql).toContain("where w.fdwname = 'bigquery_fdw'")
+  expect(sql).toContain('and w.fdwowner = current_user::regrole::oid')
   expect(sql).toContain("execute format('drop foreign data wrapper if exists %I cascade'")
   expect(sql).not.toContain('drop foreign data wrapper if exists "bigquery_fdw" cascade')
   // Secrets are deleted by the id already stored on the server's own option
@@ -599,4 +600,27 @@ test('editing an existing foreign table excludes catalog fields from its options
   expect(sql).toContain("location 'US'")
   expect(sql).not.toContain('id 171639')
   expect(sql).not.toContain("schema 'qa_bq'")
+})
+
+test('does not create orphan Vault secrets for omitted optional encrypted options', () => {
+  const sql = getCreateFDWSql({
+    wrapperMeta: {
+      name: 'iceberg_wrapper',
+      handlerName: 'iceberg_fdw_handler',
+      validatorName: 'iceberg_fdw_validator',
+      server: {
+        options: [
+          { name: 'vault_token', encrypted: true },
+          { name: 'optional_arn', encrypted: true },
+        ],
+      },
+    },
+    formState: { server_name: 'analytics_server', vault_token: 'catalog-token', optional_arn: '' },
+    mode: 'skip',
+    tables: [],
+    sourceSchema: '',
+    targetSchema: '',
+  })
+  expect(sql).toContain('analytics_server_vault_token')
+  expect(sql).not.toContain('analytics_server_optional_arn')
 })

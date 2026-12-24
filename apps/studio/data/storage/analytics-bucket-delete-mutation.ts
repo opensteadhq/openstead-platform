@@ -39,8 +39,8 @@ export const useAnalyticsBucketDeleteMutation = ({
     mutationFn: (vars) => deleteAnalyticsBucket(vars),
     async onSuccess(data, variables, context) {
       const { projectRef } = variables
-      await queryClient.invalidateQueries({ queryKey: storageKeys.analyticsBuckets(projectRef) })
       await onSuccess?.(data, variables, context)
+      await queryClient.invalidateQueries({ queryKey: storageKeys.analyticsBuckets(projectRef) })
     },
     async onError(data, variables, context) {
       if (onError === undefined) {

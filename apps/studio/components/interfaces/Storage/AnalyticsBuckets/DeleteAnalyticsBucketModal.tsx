@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { useAnalyticsBucketDeleteCleanUp } from './AnalyticsBucketDetails/useAnalyticsBucketAssociatedEntities'
 import { TextConfirmModal } from '@/components/ui/TextConfirmModalWrapper'
 import { useAnalyticsBucketDeleteMutation } from '@/data/storage/analytics-bucket-delete-mutation'
-import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 
 export interface DeleteAnalyticsBucketModalProps {
   visible: boolean
@@ -20,7 +19,6 @@ export const DeleteAnalyticsBucketModal = ({
   onSuccess,
 }: DeleteAnalyticsBucketModalProps) => {
   const { ref: projectRef } = useParams()
-  const { data: project } = useSelectedProjectQuery()
 
   const { mutateAsync: deleteAnalyticsBucketCleanUp, isPending: isCleaningUpAnalyticsBucket } =
     useAnalyticsBucketDeleteCleanUp({ projectRef, bucketId })
@@ -28,7 +26,7 @@ export const DeleteAnalyticsBucketModal = ({
   const { mutate: deleteAnalyticsBucket, isPending: isDeletingAnalyticsBucket } =
     useAnalyticsBucketDeleteMutation({
       onSuccess: async () => {
-        if (project?.connectionString) await deleteAnalyticsBucketCleanUp()
+        await deleteAnalyticsBucketCleanUp()
         toast.success(`Successfully deleted analytics bucket ${bucketId}`)
         onClose()
         onSuccess?.()

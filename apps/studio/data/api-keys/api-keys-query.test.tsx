@@ -4,7 +4,7 @@ import { HttpResponse } from 'msw'
 import { describe, expect, test, vi } from 'vitest'
 
 import { useAPIKeyDeleteMutation } from './api-key-delete-mutation'
-import { apiKeysQueryOptions, type APIKeysGrant } from './api-keys-query'
+import { apiKeysQueryOptions, getKeys, type APIKeysGrant } from './api-keys-query'
 import { apiKeysKeys } from './keys'
 import type { components } from '@/data/api'
 import { customRender, customRenderHook } from '@/tests/lib/custom-render'
@@ -122,5 +122,20 @@ describe('apiKeysQueryOptions', () => {
     } finally {
       consoleError.mockRestore()
     }
+  })
+})
+
+describe('server keys for catalog authentication', () => {
+  test('accepts service-role keys without treating public keys as server credentials', () => {
+    const service = {
+      api_key: 'server-key',
+      id: 'service_role',
+      name: 'service_role',
+      type: 'legacy' as const,
+    }
+    const result = getKeys([...KEYS, service])
+    expect(result.allServerKeys).toEqual([service])
+    expect(result.allSecretKeys).toEqual([])
+    expect(getKeys().allServerKeys).toEqual([])
   })
 })

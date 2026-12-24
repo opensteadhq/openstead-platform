@@ -6,6 +6,7 @@ import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import z from 'zod'
 
+import { DeleteAnalyticsBucketModal } from '../DeleteAnalyticsBucketModal'
 import { NamespaceWithTables } from './NamespaceWithTables'
 import {
   useAnalyticsBucketAssociatedEntities,
@@ -169,6 +170,27 @@ describe('Analytics Buckets after Pipelines retirement', () => {
     expect(sqlMutations[0]).toContain('drop server if exists bucket_fdw_server cascade')
     expect(requests).toContain('DELETE /platform/storage/default/credentials/example-key')
     expect(requests.filter((request) => request.includes('/replication/'))).toEqual([])
+  })
+
+  it('cleans hosted bucket wrappers and keys when no direct connection string is exposed', async () => {
+    addAPIMock({
+      method: 'get',
+      path: '/platform/projects/:ref',
+      response: () => HttpResponse.json<ProjectResponse>({ ...project, connectionString: null }),
+    })
+    addAPIMock({
+      method: 'delete',
+      path: '/platform/storage/:ref/analytics-buckets/:id',
+      response: { message: 'Deleted' },
+    })
+    customRender(<DeleteAnalyticsBucketModal visible bucketId="bucket" onClose={() => {}} />)
+    await waitFor(() => expect(requests).toContain('POST /platform/pg-meta/default/query'))
+    await userEvent.type(screen.getByPlaceholderText('Type bucket name'), 'bucket')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete bucket' }))
+    await waitFor(() =>
+      expect(requests).toContain('DELETE /platform/storage/default/credentials/example-key')
+    )
+    expect(sqlMutations.some((query) => query.includes('drop server'))).toBe(true)
   })
 
   it('keeps the empty namespace instructions and foreign schema action', async () => {

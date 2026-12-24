@@ -59,7 +59,7 @@ export const SimpleConfigurationDetails = ({ bucketName }: { bucketName?: string
     )
   )
 
-  const isTokenValid = apiKeysData?.allSecretKeys.some((x) => x.api_key === decryptedToken)
+  const isTokenValid = apiKeysData?.allServerKeys.some((x) => x.api_key === decryptedToken)
 
   if (!wrapperInstance) return null
 

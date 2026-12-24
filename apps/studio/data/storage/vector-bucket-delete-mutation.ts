@@ -40,8 +40,8 @@ export const useVectorBucketDeleteMutation = ({
     mutationFn: (vars) => deleteVectorBucket(vars),
     async onSuccess(data, variables, context, mutationContext) {
       const { projectRef } = variables
-      await queryClient.invalidateQueries({ queryKey: storageKeys.vectorBuckets(projectRef) })
       await onSuccess?.(data, variables, context, mutationContext)
+      await queryClient.invalidateQueries({ queryKey: storageKeys.vectorBuckets(projectRef) })
     },
     async onError(data, variables, context, mutationContext) {
       if (onError === undefined) {

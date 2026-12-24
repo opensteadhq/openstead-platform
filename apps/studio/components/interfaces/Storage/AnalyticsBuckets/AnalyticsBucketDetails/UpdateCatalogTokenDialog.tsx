@@ -43,12 +43,12 @@ export const UpdateCatalogTokenDialog = ({ vaultTokenId }: { vaultTokenId?: stri
   )
 
   const [open, setOpen] = useState(false)
-  const [selectedKey, setSelectedKey] = useState<string>()
+  const [selectedKey, setSelectedKey] = useState('')
 
   const { data: apiKeysData, isPending } = useQuery(
     revealedApiKeysQueryOptions({ projectRef: ref, grant: apiKeysGrant.grant }, { select: getKeys })
   )
-  const { allSecretKeys } = apiKeysData ?? {}
+  const { allServerKeys } = apiKeysData ?? {}
 
   const { mutate: updateVaultSecret, isPending: isUpdating } = useVaultSecretUpdateMutation({
     onSuccess: async () => {
@@ -78,8 +78,8 @@ export const UpdateCatalogTokenDialog = ({ vaultTokenId }: { vaultTokenId?: stri
   }
 
   useEffect(() => {
-    if (allSecretKeys?.length) setSelectedKey(allSecretKeys[0].api_key)
-  }, [allSecretKeys])
+    if (allServerKeys?.length) setSelectedKey(allServerKeys[0].api_key)
+  }, [allServerKeys])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -92,7 +92,7 @@ export const UpdateCatalogTokenDialog = ({ vaultTokenId }: { vaultTokenId?: stri
         </DialogHeader>
         <DialogSectionSeparator />
 
-        {allSecretKeys?.length === 0 && (
+        {allServerKeys?.length === 0 && (
           <Admonition
             type="default"
             title="Project has no API secret keys"
@@ -121,9 +121,9 @@ export const UpdateCatalogTokenDialog = ({ vaultTokenId }: { vaultTokenId?: stri
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {apiKeysData?.allSecretKeys.map((x) => (
+                    {apiKeysData?.allServerKeys.map((x) => (
                       <SelectItem key={x.id} value={x.api_key}>
-                        {x.prefix} •••
+                        <span>{x.prefix ?? x.name}</span> <span>•••</span>
                       </SelectItem>
                     ))}
                   </SelectGroup>

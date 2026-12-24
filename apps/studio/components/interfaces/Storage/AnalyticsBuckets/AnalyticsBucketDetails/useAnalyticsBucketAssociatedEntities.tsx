@@ -24,7 +24,7 @@ export const useAnalyticsBucketAssociatedEntities = (
     isLoading: isLoadingWrapperInstance,
   } = useAnalyticsBucketWrapperInstance({ bucketId }, { enabled: options.enabled })
 
-  const { data: s3AccessKeys } = useStorageCredentialsQuery(
+  const { data: s3AccessKeys, isPending: isLoadingS3AccessKeys } = useStorageCredentialsQuery(
     { projectRef },
     { enabled: canReadS3Credentials && options.enabled }
   )
@@ -37,6 +37,7 @@ export const useAnalyticsBucketAssociatedEntities = (
     icebergWrapperMeta,
     s3AccessKey,
     isLoadingWrapperInstance,
+    isLoading: isLoadingWrapperInstance || (canReadS3Credentials && isLoadingS3AccessKeys),
   }
 }
 
@@ -48,10 +49,11 @@ export const useAnalyticsBucketDeleteCleanUp = ({
   bucketId?: string
 }) => {
   const { data: project } = useSelectedProjectQuery()
-  const { icebergWrapper, icebergWrapperMeta, s3AccessKey } = useAnalyticsBucketAssociatedEntities({
-    projectRef,
-    bucketId,
-  })
+  const { icebergWrapper, icebergWrapperMeta, s3AccessKey, isLoading } =
+    useAnalyticsBucketAssociatedEntities({
+      projectRef,
+      bucketId,
+    })
 
   // Default error handlers from all mutations will be silenced
   const { mutateAsync: deleteFDW, isPending: isDeletingWrapper } = useFDWDeleteMutation({
@@ -60,7 +62,7 @@ export const useAnalyticsBucketDeleteCleanUp = ({
   const { mutateAsync: deleteS3AccessKey, isPending: isDeletingKey } = useS3AccessKeyDeleteMutation(
     { onError: () => {} }
   )
-  const isDeleting = isDeletingWrapper || isDeletingKey
+  const isDeleting = isLoading || isDeletingWrapper || isDeletingKey
 
   const mutateAsync = async () => {
     const connectionString = project?.connectionString
