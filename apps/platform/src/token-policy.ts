@@ -10,6 +10,22 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  ...(['GET', 'POST'] as const).map((method) => ({
+    method,
+    path: '/v1/projects/{ref}/branches',
+    permission: method === 'GET' ? 'project_config_read' : 'project_config_write',
+  })),
+  ...(['GET', 'PATCH', 'DELETE'] as const).map((method) => ({
+    method,
+    path: '/v1/branches/{ref}',
+    permission: method === 'GET' ? 'project_config_read' : 'project_config_write',
+  })),
+  { method: 'GET', path: '/v1/branches/{ref}/diff', permission: 'project_config_write' },
+  ...['reset', 'merge'].map((action) => ({
+    method: 'POST',
+    path: `/v1/branches/{ref}/${action}`,
+    permission: 'project_config_write',
+  })),
   ...['analytics-buckets', 'vector-buckets'].flatMap((kind) => [
     ...(['GET', 'POST'] as const).map((method) => ({
       method,
@@ -542,7 +558,7 @@ export async function enforceToken(c: Context<Env>, grant: TokenGrant) {
       message: 'This operation requires organization or account access.',
     })
   const project = path.match(
-    /^\/(?:v1|platform)\/(?:projects|auth|database|pg-meta|storage)\/([a-f0-9]{20})(?:\/|$)/
+    /^\/(?:v1|platform)\/(?:projects|branches|auth|database|pg-meta|storage)\/([a-f0-9]{20})(?:\/|$)/
   )
   if (project) {
     const [row] = await sql<

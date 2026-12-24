@@ -163,6 +163,7 @@ export async function runProjectLifecycle() {
         const status = transitions[job.action].done
         await tx`update openstead.projects set status=${status},paused_at=${job.action === 'pause' ? new Date() : null},updated_at=now(),provisioning_step=${status},initialization_error=null where ref=${p.ref}`
         if (job.action === 'delete') {
+          await tx`delete from openstead.project_branches where project_ref=${p.ref}`
           await tx`update openstead.projects set runtime_secrets=null,db_port=null,rest_port=null where ref=${p.ref}`
           await tx`update openstead.webhook_endpoints set enabled=false where project_ref=${p.ref}`
           await tx`delete from openstead.webhook_deliveries where status<>'success' and endpoint_id in (select id from openstead.webhook_endpoints where project_ref=${p.ref})`

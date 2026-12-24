@@ -89,6 +89,7 @@ export function openRuntimeSecrets(value: string) {
   )
 }
 export type RuntimeProject = {
+  parent_project_ref?: string | null
   postgres_version?: string
   ref: string
   organization_id: number

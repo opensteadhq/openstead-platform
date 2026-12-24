@@ -53,7 +53,8 @@ export const projectResponse = (p: RuntimeProject) => ({
   id: Number(p.id),
   ref: p.ref,
   name: p.name,
-  parentRef: p.ref,
+  parentRef: p.parent_project_ref ?? p.ref,
+  ...(p.parent_project_ref ? { parent_project_ref: p.parent_project_ref } : {}),
   organization_id: Number(p.organization_id),
   organization_slug: '',
   cloud_provider: 'OPENSTEAD',
@@ -66,7 +67,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   db_host: '127.0.0.1',
   dbVersion: p.postgres_version ?? '17',
   restUrl: `${config.SITE_URL.replace(':8082', ':8083')}/project/${p.ref}/rest/v1`,
-  is_branch_enabled: false,
+  is_branch_enabled: true,
   is_physical_backups_enabled: false,
   high_availability: p.high_availability ?? false,
   infra_compute_size: p.compute_size ?? 'nano',
@@ -76,7 +77,7 @@ export const projectResponse = (p: RuntimeProject) => ({
 export async function projectAccess(userId: string, ref: string, write = false) {
   const [p] = await sql<
     (RuntimeProject & { slug: string; role: string; mfa_enforced: boolean })[]
-  >`select p.*,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id where p.ref=${ref} and p.status<>'REMOVED' and m.user_id=${userId}`
+  >`select p.*,b.parent_project_ref,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id left join openstead.project_branches b on b.project_ref=p.ref where p.ref=${ref} and p.status<>'REMOVED' and m.user_id=${userId}`
   if (!p) throw new HTTPException(404, { message: 'Project not found.' })
   if (write && !['owner', 'administrator'].includes(p.role))
     throw new HTTPException(403, {
@@ -112,7 +113,18 @@ projects.get('/available-regions', async (c) => {
       : {},
   })
 })
-export async function createProject(c: Context<Env>, body: z.infer<typeof createSchema>) {
+export async function createProject(
+  c: Context<Env>,
+  body: z.infer<typeof createSchema>,
+  branch?: {
+    parent: string
+    name: string
+    gitBranch?: string
+    persistent: boolean
+    withData: boolean
+    baseline: string
+  }
+) {
   if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'disabled')
     throw new HTTPException(503, {
       message: 'Project provisioning is not configured. Contact the Openstead operator.',
@@ -173,11 +185,23 @@ export async function createProject(c: Context<Env>, body: z.infer<typeof create
       })
     const [{ owned }] = await tx<
       { owned: number }[]
-    >`select count(distinct p.ref)::int as owned from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${actor.id} and p.status not in ('REMOVED','INIT_FAILED')`
-    if (owned >= 2)
+    >`select count(distinct p.ref)::int as owned from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${actor.id} and p.status not in ('REMOVED','INIT_FAILED') and not exists(select 1 from openstead.project_branches b where b.project_ref=p.ref)`
+    if (!branch && owned >= 2)
       throw new HTTPException(409, {
         message: 'Your account has reached the two-project development limit.',
       })
+    if (branch) {
+      const [parent] =
+        await tx`select p.ref from openstead.projects p where p.ref=${branch.parent} and p.organization_id=${org.id} and p.status='ACTIVE_HEALTHY' and not exists(select 1 from openstead.project_branches b where b.project_ref=p.ref) for update`
+      if (!parent)
+        throw new HTTPException(409, { message: 'The main project is not ready for branching.' })
+      if (
+        (
+          await tx`select 1 from openstead.project_branches where parent_project_ref=${branch.parent} and name=${branch.name}`
+        ).length
+      )
+        throw new HTTPException(409, { message: 'A branch with this name already exists.' })
+    }
     await assertComputeCapacity(
       body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano'),
       'new',
@@ -187,6 +211,8 @@ export async function createProject(c: Context<Env>, body: z.infer<typeof create
     const [p] = await tx<
       RuntimeProject[]
     >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability,storage_advanced) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false},true) returning *`
+    if (branch)
+      await tx`insert into openstead.project_branches(project_ref,parent_project_ref,name,git_branch,persistent,with_data,baseline) values(${p.ref},${branch.parent},${branch.name},${branch.gitBranch ?? null},${branch.persistent},${branch.withData},${branch.baseline})`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
     return p
   })
@@ -198,7 +224,7 @@ projects.post('/', async (c) =>
 projects.get('/', async (c) => {
   const rows = await sql<
     RuntimeProject[]
-  >`select p.* from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${c.get('account').id} and p.status<>'REMOVED' order by p.created_at desc`
+  >`select p.* from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${c.get('account').id} and p.status<>'REMOVED' and not exists(select 1 from openstead.project_branches b where b.project_ref=p.ref) order by p.created_at desc`
   const grant = c.get('tokenGrant'),
     visible = grant?.organizationIds
       ? rows.filter((p) => grant.organizationIds!.includes(String(p.organization_id)))
@@ -409,7 +435,7 @@ export const projectCard = (p: RuntimeProject) => ({
   name: p.name,
   cloud_provider: 'OPENSTEAD',
   region: p.region,
-  is_branch: false,
+  is_branch: Boolean(p.parent_project_ref),
   status: p.status,
   inserted_at: p.created_at.toISOString(),
   databases: [
@@ -434,7 +460,7 @@ export async function organizationProjectList(
     offset = z.coerce.number().int().min(0).default(0).parse(query.offset)
   const rows = await sql<
     RuntimeProject[]
-  >`select * from openstead.projects where organization_id=${org.id} and status<>'REMOVED'`
+  >`select p.* from openstead.projects p where organization_id=${org.id} and status<>'REMOVED' and not exists(select 1 from openstead.project_branches b where b.project_ref=p.ref)`
   const filtered = rows.filter(
     (p) =>
       (!query.search || p.name.toLowerCase().includes(query.search.toLowerCase())) &&

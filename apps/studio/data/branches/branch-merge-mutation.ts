@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 
 import { getBranchDiff, type BranchDiffGrant } from './branch-diff-query'
 import { branchKeys } from './keys'
-import { upsertMigration } from '@/data/database/migration-upsert-mutation'
 import { handleError, post } from '@/data/fetchers'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { GrantFor } from '@/lib/grants'
@@ -27,31 +26,14 @@ export async function mergeBranch({
   grant,
   diffGrant,
 }: BranchMergeVariables) {
-  // Step 1: Get the diff output from the branch
   const diffContent = await getBranchDiff({
     branchRef: branchProjectRef,
     pgdelta,
     grant: diffGrant,
   })
 
-  let migrationCreated = false
-
-  // Step 2: If there are changes, create a migration before merging
-  if (diffContent && diffContent.trim() !== '') {
-    // Generate a descriptive migration name based on current timestamp
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5)
-    const migrationName = `branch_merge_${timestamp}`
-
-    await upsertMigration({
-      projectRef: branchProjectRef,
-      query: diffContent,
-      name: migrationName,
-    })
-
-    migrationCreated = true
-  }
-
-  // Step 3: Call POST /v1/branches/id/merge to merge the branch
+  // Openstead applies and records the diff atomically on the main database.
+  // Replaying it on the already-modified branch would execute schema changes twice.
   const { data, error } = await post('/v1/branches/{branch_id_or_ref}/merge', {
     params: { path: { branch_id_or_ref: branchProjectRef } },
     body: { migration_version },
@@ -64,7 +46,7 @@ export async function mergeBranch({
 
   return {
     data,
-    migrationCreated,
+    migrationCreated: Boolean(diffContent?.trim()),
     hadChanges: diffContent && diffContent.trim() !== '',
     workflowRunId: data?.workflow_run_id,
   }

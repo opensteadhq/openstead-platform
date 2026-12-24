@@ -79,6 +79,12 @@ permissionRoutes.get('/v2', async (c) => {
                   'database_ssl_config_write',
                   'database_network_restrictions_write',
                   'database_network_bans_write',
+                  'branching_development_create',
+                  'branching_development_write',
+                  'branching_development_delete',
+                  'branching_production_create',
+                  'branching_production_write',
+                  'branching_production_delete',
                 ]
               : []),
           ],

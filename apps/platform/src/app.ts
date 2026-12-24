@@ -1,3 +1,4 @@
+import { projectBranches } from './project-branches.ts'
 import { marketplace } from './marketplace.ts'
 import { projectSigningKeys } from './project-signing-keys.ts'
 import { projectServiceLogs, captureGatewayLog } from './project-service-logs.ts'
@@ -256,6 +257,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
   return c.json({
     entitlements: [
       {
+        feature: { key: 'branching_limit', type: 'numeric' },
+        hasAccess: true,
+        type: 'numeric',
+        config: { enabled: true, value: 2, unlimited: false, unit: 'branches' },
+      },
+      {
         feature: { key: 'storage.max_file_size', type: 'numeric' },
         hasAccess: true,
         type: 'numeric',
@@ -342,6 +349,7 @@ app.route('/', githubIntegration)
 app.route('/', vercelIntegration)
 app.route('/', projectSigningKeys)
 app.route('/', marketplace)
+app.route('/', projectBranches)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)

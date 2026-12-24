@@ -17,10 +17,6 @@ projectOverview.get('/platform/projects/:ref/config/supavisor', authenticate, as
   await projectAccess(c.get('account').id, c.req.param('ref'))
   return c.json([])
 })
-projectOverview.get('/v1/projects/:ref/branches', authenticate, async (c) => {
-  await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json([])
-})
 projectOverview.get(
   '/platform/projects/:ref/analytics/endpoints/usage.api-counts',
   authenticate,

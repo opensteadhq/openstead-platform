@@ -268,6 +268,9 @@ function MergePage() {
           { branchType: currentBranch?.persistent ? 'persistent' : 'preview' },
           { project: parentProjectRef }
         )
+      } else if (data.hadChanges) {
+        handleParentBranchWorkflowComplete('SUCCESS')
+        toast.success('Branch merged successfully')
       } else {
         toast.info('No changes to merge')
       }

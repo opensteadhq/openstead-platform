@@ -176,6 +176,8 @@ export const CreateBranchModal = () => {
   } as DiskAttributesData['attributes']
   const branchComputeSize = estimateComputeSize(projectDiskAttributes.size_gb, computeSize)
   const estimatedDiskCost = estimateDiskCost(branchDiskAttributes)
+  const isLocalBranch = projectDetails?.region === 'local'
+  const hourlyPrice = withData ? branchComputeSize.priceHourly : instanceSizeSpecs.micro.priceHourly
 
   const track = useTrack()
 
@@ -609,22 +611,21 @@ export const CreateBranchModal = () => {
                 </div>
                 <div className="flex flex-col gap-y-1">
                   <p className="text-sm text-foreground">
-                    Branch compute is billed at $
-                    {withData ? (
-                      <span>{branchComputeSize.priceHourly}</span>
-                    ) : (
-                      <span>{instanceSizeSpecs.micro.priceHourly}</span>
-                    )}{' '}
+                    Branch compute is billed at $<span>{isLocalBranch ? 0 : hourlyPrice}</span>{' '}
                     <span>per hour</span>
                   </p>
                   <p className="text-sm text-foreground-light">
-                    {withData ? (
+                    {isLocalBranch && (
+                      <>Development branches run locally. No payment is collected.</>
+                    )}
+                    {!isLocalBranch && withData && (
                       <>
                         <code>{branchComputeSize.label}</code> compute size is automatically
                         selected to match your production branch. You may downgrade after creation
                         or pause the branch when not in use to save cost.
                       </>
-                    ) : (
+                    )}
+                    {!isLocalBranch && !withData && (
                       <>This cost will continue for as long as the branch has not been removed.</>
                     )}
                   </p>

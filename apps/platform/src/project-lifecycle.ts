@@ -43,6 +43,13 @@ async function enqueue(c: Parameters<typeof authenticate>[0], action: Action) {
       throw new HTTPException(403, { message: 'Your current role cannot change this project.' })
     if (current.mfa_enforced && !c.get('mfaVerified'))
       throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    if (
+      action === 'delete' &&
+      (
+        await tx`select 1 from openstead.project_branches b join openstead.projects p on p.ref=b.project_ref where b.parent_project_ref=${p.ref} and p.status<>'REMOVED' limit 1`
+      ).length
+    )
+      throw new HTTPException(409, { message: 'Delete this project’s preview branches first.' })
     const restoring =
       await tx`select 1 from openstead.project_backup_restores where (source_ref=${p.ref} or target_ref=${p.ref}) and status='pending'`
     if (restoring.length)
@@ -192,6 +199,16 @@ async function preview(c: Parameters<typeof authenticate>[0], targetSlug: string
   const [target] =
     await sql`select o.*,m.role from openstead.organizations o join openstead.memberships m on m.organization_id=o.id where o.slug=${targetSlug} and m.user_id=${c.get('account').id}`
   const errors: { key: string; message: string }[] = []
+  if (
+    (
+      await sql`select 1 from openstead.project_branches b join openstead.projects child on child.ref=b.project_ref where (b.project_ref=${p.ref} or b.parent_project_ref=${p.ref}) and child.status<>'REMOVED' limit 1`
+    ).length
+  )
+    errors.push({
+      key: 'branches',
+      message:
+        'Delete preview branches before transferring the main project. Preview branches cannot be transferred separately.',
+    })
   if (!target || target.role !== 'owner')
     errors.push({ key: 'target_access', message: 'You must own the target organization.' })
   if (target?.id === p.organization_id)
@@ -253,6 +270,15 @@ projectLifecycle.post('/:ref/transfer', async (c) => {
     if (owners.length !== 2)
       throw new HTTPException(403, {
         message: 'You must own both organizations to transfer this project.',
+      })
+    if (
+      (
+        await tx`select 1 from openstead.project_branches b join openstead.projects child on child.ref=b.project_ref where (b.project_ref=${p.ref} or b.parent_project_ref=${p.ref}) and child.status<>'REMOVED' limit 1`
+      ).length
+    )
+      throw new HTTPException(409, {
+        message:
+          'Delete preview branches before transferring the main project. Preview branches cannot be transferred separately.',
       })
     const [{ count }] =
       await tx`select count(*)::int as count from openstead.projects where organization_id=${initial.target!.id} and status not in ('REMOVED','INIT_FAILED')`
