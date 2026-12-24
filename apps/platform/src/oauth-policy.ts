@@ -44,7 +44,10 @@ export function oauthPermissions(scopes: readonly string[]) {
     for (const permission of ['organization_admin_write', 'members_write'])
       permissions.add(permission)
   }
-  if (scopes.includes('projects:read')) permissions.add('organization_projects_read')
+  if (scopes.includes('projects:read')) {
+    permissions.add('organization_projects_read')
+    permissions.add('projects_read')
+  }
   if (scopes.includes('auth:read')) {
     permissions.add('auth_config_read')
     permissions.add('auth_users_read')

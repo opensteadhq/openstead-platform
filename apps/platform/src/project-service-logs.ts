@@ -62,6 +62,8 @@ export function parseServiceLog(
   message = message
     .replace(/(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+@/gi, '$1[REDACTED]@')
     .replace(/(Bearer\s+)[A-Za-z0-9_.-]+/gi, '$1[REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED]')
+    .replace(/\bos_(?:secret|publishable)_[A-Za-z0-9_-]+\b/g, '[REDACTED]')
   const level = /\b(fatal|panic|error)\b/i.test(message)
     ? 'error'
     : /\bwarn(?:ing)?\b/i.test(message)
@@ -221,6 +223,24 @@ export async function purgeServiceLogs(ref: string) {
   for (const suffix of ['', '-wal', '-shm']) rmSync(path + suffix, { force: true })
   for (const name of failures)
     if (name.startsWith(`openstead-project-${ref}-`)) failures.delete(name)
+}
+export function recordRealtimeGateway(ref: string, status: number, outcome: string) {
+  try {
+    store(ref)
+      .prepare('insert into logs values(?,?,?,?,?,?)')
+      .run(
+        randomUUID(),
+        Date.now() * 1000,
+        'realtime',
+        status >= 400 ? 'warning' : 'success',
+        outcome,
+        JSON.stringify({ method: 'GET', pathname: `/project/${ref}/realtime/v1/websocket`, status })
+      )
+    failures.delete(`openstead-project-${ref}-realtime-gateway`)
+  } catch {
+    failures.add(`openstead-project-${ref}-realtime-gateway`)
+    console.error('Realtime gateway log persistence failed.')
+  }
 }
 export async function captureGatewayLog(c: Context<Env>, next: Next) {
   const match = /^\/project\/([a-f0-9]{20})\//.exec(c.req.path)

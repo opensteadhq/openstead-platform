@@ -1,4 +1,8 @@
-import { isLegacyProjectKey, disconnectLegacyRealtime } from './project-api-key-token.ts'
+import {
+  isLegacyProjectKey,
+  disconnectLegacyRealtime,
+  disconnectProjectRealtimeKey,
+} from './project-api-key-token.ts'
 import { Hono, type Context, type Next } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { randomUUID } from 'node:crypto'
@@ -169,5 +173,6 @@ projectApiKeys.delete(path + '/:id', authenticate, async (c) => {
     await tx`update openstead.projects set runtime_secrets=${sealRuntimeSecrets(secret)} where ref=${p.ref}`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${p.organization_id},'project.api_key_revoked',${tx.json({ project_ref: p.ref, id })})`
   })
+  disconnectProjectRealtimeKey(p.ref, id)
   return c.body(null, 204)
 })

@@ -103,6 +103,7 @@ oauthConsent.post('/organizations/:slug/oauth/authorizations/:id', async (c) => 
       code = randomToken()
     await tx`insert into openstead.oauth_grants(id,app_id,organization_id,user_id,scopes) values(${grantId},${r.app_id},${org.id},${c.get('account').id},${r.scopes})`
     await tx`update openstead.oauth_requests set approved_at=now(),grant_id=${grantId},code_hash=${tokenHash(code)},code_expires_at=now()+interval '60 seconds' where id=${id}`
+    await tx`update openstead.partner_installations i set grant_id=${grantId},authorized_at=now() from openstead.marketplace_listings l,openstead.projects p where i.listing_slug=l.slug and l.app_id=${r.app_id} and i.project_ref=p.ref and p.organization_id=${org.id} and l.published_at is not null and i.expires_at>now()`
     await tx`insert into openstead.audit_events(user_id,organization_id,action) values(${c.get('account').id},${org.id},'oauth.grant_approved')`
     const redirect = new URL(r.redirect_uri)
     redirect.searchParams.set('code', code)

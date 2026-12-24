@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { createMarketplaceClient } from 'common/marketplace-client'
+import { z } from 'zod'
 
 import { marketplaceIntegrationsKeys } from './keys'
+import { getOpensteadMarketplace, marketplaceCategorySchema } from './openstead-marketplace'
 import { handleError } from '@/data/fetchers'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
 export async function getMarketplaceCategories(signal?: AbortSignal) {
-  // Openstead exposes native integrations; no partner marketplace is configured yet.
-  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return []
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true')
+    return getOpensteadMarketplace('categories', z.array(marketplaceCategorySchema), signal)
   const marketplaceClient = createMarketplaceClient()
   let query = marketplaceClient.from('categories').select('*')
   if (signal) query = query.abortSignal(signal)

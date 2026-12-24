@@ -42,3 +42,22 @@ export function disconnectLegacyRealtime(ref: string) {
   for (const close of legacySockets.get(ref) ?? []) close()
   legacySockets.delete(ref)
 }
+const keySockets = new Map<string, Set<() => void>>()
+export function registerProjectRealtimeKey(ref: string, id: string, close: () => void) {
+  const name = ref + ':' + id
+  let sockets = keySockets.get(name)
+  if (!sockets) {
+    sockets = new Set()
+    keySockets.set(name, sockets)
+  }
+  sockets.add(close)
+  return () => {
+    sockets!.delete(close)
+    if (!sockets!.size) keySockets.delete(name)
+  }
+}
+export function disconnectProjectRealtimeKey(ref: string, id: string) {
+  const name = ref + ':' + id
+  for (const close of keySockets.get(name) ?? []) close()
+  keySockets.delete(name)
+}

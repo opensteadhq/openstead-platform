@@ -18,6 +18,7 @@ import {
 import { useCLIReleaseVersionQuery } from '@/data/misc/cli-release-version-query'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useIsWarehouseEnabled } from '@/hooks/misc/useIsWarehouseEnabled'
+import { BASE_PATH } from '@/lib/constants'
 
 const MarketplaceIntegrationSettingsTab = lazy(() =>
   import('@/components/interfaces/Integrations/Integration/MarketplaceIntegrationSettingsTab').then(
@@ -25,12 +26,17 @@ const MarketplaceIntegrationSettingsTab = lazy(() =>
   )
 )
 
+const marketplaceImageUrl = (path: string) =>
+  process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+    ? `${BASE_PATH}${path}`
+    : fullImageUrl(path)
+
 const renderMarketplaceLogo = (listingLogo?: string | null) => {
   const MarketplaceLogo = ({ className, ...props }: { className?: string } = {}) => (
     <div className="relative w-full h-full">
       {listingLogo ? (
         <img
-          src={fullImageUrl(listingLogo)}
+          src={marketplaceImageUrl(listingLogo)}
           alt=""
           className={cn('w-full h-full p-2', className)}
           {...props}
@@ -59,8 +65,9 @@ const isPreviewEnabled = (featureFlags: FeatureFlagContextType, listingSlug: str
 const useMarketplaceListings = () => {
   const { hasLoaded } = useContext(FeatureFlagContext)
   const { data: marketplaceData, error } = useMarketplaceIntegrationsQuery()
-  const isPending = IS_PLATFORM && (!hasLoaded || (!marketplaceData && !error))
-  const isSuccess = !IS_PLATFORM || (hasLoaded && !!marketplaceData && !error)
+  const flagsReady = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' || hasLoaded
+  const isPending = IS_PLATFORM && (!flagsReady || (!marketplaceData && !error))
+  const isSuccess = !IS_PLATFORM || (flagsReady && !!marketplaceData && !error)
   const isError = IS_PLATFORM && !!error
 
   // This flag can globally enable preview listings for all partners for a given user (i.e. for Supabase users)
@@ -145,7 +152,7 @@ export const useAvailableIntegrations = () => {
             categories: categories.map((x) => x.slug),
             content,
             files: images?.map((image, i) => ({
-              src: fullImageUrl(image),
+              src: marketplaceImageUrl(image),
               alt: `${title} image ${i + 1}`,
             })),
             description,
@@ -242,7 +249,7 @@ export const useAvailableIntegrations = () => {
         siteUrl,
         author: authorName ? { name: authorName, websiteUrl: '' } : undefined,
         files: images?.map((image, i) => ({
-          src: fullImageUrl(image),
+          src: marketplaceImageUrl(image),
           alt: `${title} screenshot ${i + 1}`,
         })),
         icon: listingLogo ? renderMarketplaceLogo(listingLogo) : undefined,

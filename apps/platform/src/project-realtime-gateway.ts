@@ -1,8 +1,15 @@
-import { isLegacyProjectKey, registerLegacyRealtime } from './project-api-key-token.ts'
+import { recordRealtimeGateway } from './project-service-logs.ts'
+import {
+  isLegacyProjectKey,
+  registerLegacyRealtime,
+  registerProjectRealtimeKey,
+} from './project-api-key-token.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { request } from 'node:http'
+import { WebSocket, WebSocketServer } from 'ws'
+import { SignJWT } from 'jose'
+import { tokenHash } from './security.ts'
 import type { Server } from 'node:http'
 import { sql } from './database.ts'
 import type { RuntimeProject } from './project-runtime.ts'
@@ -34,84 +41,189 @@ projectRealtimeGateway.post('/project/:ref/realtime/v1/api/broadcast', async (c)
   })
 })
 export function attachRealtimeUpgrades(server: Server) {
+  const websocketServer = new WebSocketServer({ noServer: true, maxPayload: 1048576 })
+  server.on('close', () => websocketServer.close())
   server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
+    let upstream: WebSocket | undefined, client: WebSocket | undefined
+    let projectRef: string | undefined
+    const subscriptions = new Map<string, () => void>()
+    let legacy = false
+    const close = () => {
+      if (client?.readyState === WebSocket.OPEN) client.close(1008, 'Project access changed')
+      else socket.destroy()
+      upstream?.close()
+    }
     try {
       const url = new URL(req.url ?? '/', 'http://localhost'),
-        match = url.pathname.match(/^\/project\/([a-f0-9]{20})\/realtime\/v1\/websocket$/)
+        match = /^\/project\/([a-f0-9]{20})\/realtime\/v1\/websocket$/.exec(url.pathname)
       const p = match && (await target(match[1]))
       if (!p) {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
         return
       }
-      const allowed = await sql.begin(async (tx) => {
-        const [row] =
-          await tx`select runtime_secrets from openstead.projects where ref=${p.ref} for share`
-        if (!row?.runtime_secrets) return false
-        const secret = openRuntimeSecrets(row.runtime_secrets)
-        const legacy = await isLegacyProjectKey(p.ref, secret.jwtSecret, [
-          url.searchParams.get('apikey') ?? undefined,
-          url.searchParams.get('access_token') ?? undefined,
-          req.headers.authorization?.replace(/^Bearer /i, ''),
-        ])
-        if (legacy && !secret.legacyApiKeysEnabled) return false
-        if (legacy) {
-          const unregister = registerLegacyRealtime(p.ref, () => socket.destroy())
-          socket.on('close', unregister)
-        }
-        return true
-      })
-      if (!allowed) {
-        socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
-        return
+      projectRef = p.ref
+      const normalize = async (value: string) =>
+        sql.begin(async (tx) => {
+          const [row] =
+            await tx`select runtime_secrets from openstead.projects where ref=${p.ref} and status='ACTIVE_HEALTHY' for share`
+          if (!row?.runtime_secrets) throw Error('Project unavailable')
+          const secret = openRuntimeSecrets(row.runtime_secrets)
+          if (value.startsWith('os_publishable_') || value.startsWith('os_secret_')) {
+            const key = secret.apiKeys.find((k) => tokenHash(k.value) === tokenHash(value))
+            if (
+              !key ||
+              (key.type === 'secret' && (req.headers.origin || req.headers['sec-fetch-site']))
+            )
+              throw Error('Invalid API key')
+            if (!subscriptions.has(key.id))
+              subscriptions.set(key.id, registerProjectRealtimeKey(p.ref, key.id, close))
+            return new SignJWT({
+              role: key.type === 'secret' ? 'service_role' : 'anon',
+              ref: p.ref,
+              iss: 'openstead-project',
+            })
+              .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+              .setIssuedAt()
+              .setExpirationTime('15m')
+              .sign(Buffer.from(secret.jwtSecret))
+          }
+          if (await isLegacyProjectKey(p.ref, secret.jwtSecret, [value])) {
+            if (!secret.legacyApiKeysEnabled) throw Error('Legacy API key disabled')
+            legacy = true
+            if (!subscriptions.has('legacy'))
+              subscriptions.set('legacy', registerLegacyRealtime(p.ref, close))
+          }
+          return value
+        })
+      for (const name of ['apikey', 'access_token']) {
+        if (url.searchParams.getAll(name).length > 1) throw Error('Duplicate credential')
+        const value = url.searchParams.get(name)
+        if (value) url.searchParams.set(name, await normalize(value))
       }
-      const upstream = request({
-        host: '127.0.0.1',
-        port: p.realtime_port!,
-        path: '/socket/websocket' + url.search,
-        method: 'GET',
-        headers: {
-          host: `${p.ref}.localhost`,
-          connection: 'Upgrade',
-          upgrade: 'websocket',
-          'sec-websocket-key': req.headers['sec-websocket-key'] ?? '',
-          'sec-websocket-version': '13',
-          ...(req.headers['sec-websocket-protocol']
-            ? { 'sec-websocket-protocol': req.headers['sec-websocket-protocol'] }
-            : {}),
-        },
-      })
-      const timer = setTimeout(() => upstream.destroy(), 10000)
-      upstream.on('upgrade', (response, remote, extra) => {
-        clearTimeout(timer)
-        socket.write(
-          `HTTP/1.1 ${response.statusCode} Switching Protocols\r\n` +
-            Object.entries(response.headers)
-              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-              .join('\r\n') +
-            '\r\n\r\n'
-        )
-        if (extra.length) socket.write(extra)
-        if (head.length) remote.write(head)
-        remote.on('error', () => socket.destroy())
-        socket.on('close', () => remote.destroy())
-        remote.on('close', () => socket.destroy())
-        socket.pipe(remote)
-        remote.pipe(socket)
-      })
-      upstream.on('response', (response) => {
-        clearTimeout(timer)
+      if (!url.searchParams.get('apikey') && typeof req.headers.apikey === 'string')
+        url.searchParams.set('apikey', await normalize(req.headers.apikey))
+      if (socket.destroyed) return
+      const protocol = req.headers['sec-websocket-protocol']?.split(',').map((p) => p.trim())
+      upstream = new WebSocket(
+        `ws://127.0.0.1:${p.realtime_port}/socket/websocket${url.search}`,
+        protocol ?? [],
+        { headers: { host: `${p.ref}.localhost` }, handshakeTimeout: 10000, maxPayload: 1048576 }
+      )
+      upstream.on('unexpected-response', (_request, response) => {
         socket.end(`HTTP/1.1 ${response.statusCode ?? 502} Rejected\r\nConnection: close\r\n\r\n`)
         response.resume()
       })
       upstream.on('error', () => {
-        clearTimeout(timer)
+        client?.terminate()
         socket.destroy()
       })
-      socket.on('close', () => upstream.destroy())
-      upstream.end()
+      socket.on('close', () => {
+        upstream?.terminate()
+        for (const unsubscribe of subscriptions.values()) unsubscribe()
+        subscriptions.clear()
+      })
+      upstream.on('open', () =>
+        websocketServer.handleUpgrade(req, socket, head, (accepted) => {
+          client = accepted
+          recordRealtimeGateway(p.ref, 101, 'Realtime connection accepted')
+          let queue = Promise.resolve(),
+            pendingBytes = 0
+          const maxLifetime = setTimeout(
+            () => accepted.close(1012, 'Refresh project authorization'),
+            14 * 60 * 1000
+          )
+          maxLifetime.unref()
+          let checking = false
+          const revocations = setInterval(async () => {
+            if (checking) return
+            checking = true
+            try {
+              const [row] =
+                await sql`select runtime_secrets from openstead.projects where ref=${p.ref} and status='ACTIVE_HEALTHY'`
+              if (!row?.runtime_secrets) {
+                close()
+                return
+              }
+              const secret = openRuntimeSecrets(row.runtime_secrets)
+              if (
+                (legacy && !secret.legacyApiKeysEnabled) ||
+                [...subscriptions.keys()].some(
+                  (id) => id !== 'legacy' && !secret.apiKeys.some((k) => k.id === id)
+                )
+              )
+                close()
+            } catch {
+              close()
+            } finally {
+              checking = false
+            }
+          }, 5000)
+          revocations.unref()
+          accepted.on('message', (data, binary) => {
+            const frame = Array.isArray(data)
+              ? Buffer.concat(data)
+              : Buffer.isBuffer(data)
+                ? data
+                : Buffer.from(data)
+            pendingBytes += frame.length
+            if (pendingBytes > 4194304) {
+              accepted.close(1009, 'Message backlog exceeded')
+              return
+            }
+            queue = queue.then(async () => {
+              try {
+                if (binary) {
+                  accepted.close(1003, 'Use JSON for Realtime protocol messages')
+                  return
+                }
+                const message: unknown = JSON.parse(frame.toString())
+                const payload = Array.isArray(message)
+                  ? message[4]
+                  : message && typeof message === 'object'
+                    ? 'payload' in message
+                      ? message.payload
+                      : undefined
+                    : undefined
+                if (
+                  payload &&
+                  typeof payload === 'object' &&
+                  'access_token' in payload &&
+                  typeof payload.access_token === 'string'
+                )
+                  payload.access_token = await normalize(payload.access_token)
+                if (upstream?.readyState === WebSocket.OPEN && upstream.bufferedAmount < 4194304)
+                  upstream.send(JSON.stringify(message))
+                else accepted.close(1011, 'Realtime upstream unavailable')
+              } catch {
+                accepted.close(1008, 'Invalid project authorization')
+              } finally {
+                pendingBytes -= frame.length
+              }
+            })
+          })
+          upstream!.on('message', (data, binary) => {
+            if (accepted.bufferedAmount > 4194304) accepted.close(1009, 'Message backlog exceeded')
+            else if (accepted.readyState === WebSocket.OPEN) accepted.send(data, { binary })
+          })
+          upstream!.on('close', () => accepted.close(1012, 'Realtime connection closed'))
+          accepted.on('close', () => {
+            clearTimeout(maxLifetime)
+            clearInterval(revocations)
+            upstream?.close()
+            for (const unsubscribe of subscriptions.values()) unsubscribe()
+            subscriptions.clear()
+          })
+          accepted.on('error', () => {
+            upstream?.terminate()
+            accepted.terminate()
+          })
+        })
+      )
     } catch {
-      socket.destroy()
+      if (projectRef) recordRealtimeGateway(projectRef, 401, 'Realtime authorization rejected')
+      for (const unsubscribe of subscriptions.values()) unsubscribe()
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
     }
   })
 }

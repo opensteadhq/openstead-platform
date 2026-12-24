@@ -1,3 +1,4 @@
+import { migrateMarketplace } from './marketplace-schema.ts'
 import { migrateStandaloneCompute } from './standalone-compute-schema.ts'
 import { migrateGitHub } from './github-schema.ts'
 import { migrateVercel } from './vercel-schema.ts'
@@ -124,6 +125,7 @@ export async function migrate() {
     await migrateProjects(tx)
     await migrateGitHub(tx)
     await migrateVercel(tx)
+    await migrateMarketplace(tx)
     await migrateStandaloneCompute(tx)
     await migrateSqlEditor(tx)
   })
