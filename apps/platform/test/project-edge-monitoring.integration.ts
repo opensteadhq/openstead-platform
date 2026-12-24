@@ -89,6 +89,50 @@ try {
     rows.some((row) => row.log_type === 'edge function' && row.status === 503),
     'failed invocation persisted'
   )
+  const globalQuery = {
+    ...query,
+    function_id: undefined,
+    filters: [{ column: 'log_type', operator: 'in', value: 'edge function,edge function runtime' }],
+  }
+  const globalLogs = await fetch(`${root}/platform/projects/${p.ref}/runtime/logs`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + (await auth()), 'content-type': 'application/json' },
+    body: JSON.stringify(globalQuery),
+  })
+  assert.equal(globalLogs.status, 200, await globalLogs.clone().text())
+  const globalRows = (await globalLogs.json()).result
+  assert.ok(
+    globalRows.some(
+      (row: Record<string, unknown>) =>
+        row.log_type === 'edge function' &&
+        row.status === 503 &&
+        (row.metadata as Record<string, unknown>)?.function_id === id
+    ),
+    'project-wide invocation logs preserve function identity'
+  )
+  assert.ok(
+    globalRows.some(
+      (row: Record<string, unknown>) => String(row.event_message).trim() === 'f057-expected-error'
+    ),
+    'project-wide runtime output is visible'
+  )
+  const facets = await fetch(`${root}/platform/projects/${p.ref}/runtime/logs`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + (await auth()), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      ...globalQuery,
+      kind: 'facets',
+      filters: [{ column: 'log_type', operator: 'eq', value: 'postgres' }],
+    }),
+  })
+  assert.equal(facets.status, 200, await facets.clone().text())
+  assert.ok(
+    (await facets.json()).result.some(
+      (row: { facet: string; value: string; count: number }) =>
+        row.facet === 'log_type' && row.value === 'edge function' && row.count > 0
+    ),
+    'source facet excludes its own filter'
+  )
   const shutdown = rows.find(
     (row) => (row.metadata as Record<string, unknown>)?.event_type === 'Shutdown'
   )

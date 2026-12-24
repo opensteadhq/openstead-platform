@@ -15,9 +15,17 @@ const isServiceSelection = (search: QuerySearchParamsType) =>
       match[1]
         .split(',')
         .every((value) =>
-          ['edge', 'postgres', 'postgrest', 'storage', 'realtime', 'supavisor', 'auth'].includes(
-            value
-          )
+          [
+            'edge',
+            'postgres',
+            'postgrest',
+            'storage',
+            'realtime',
+            'supavisor',
+            'auth',
+            'edge function',
+            'edge function runtime',
+          ].includes(value)
         )
     )
   })

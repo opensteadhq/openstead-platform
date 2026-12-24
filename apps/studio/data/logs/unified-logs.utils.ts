@@ -51,6 +51,13 @@ const extractLeadingStatus = (s?: string) => {
 const NON_REQUEST_LOG_TYPES = new Set(['compute', 'edge function runtime', 'pipelines'])
 
 export const extractLogMetadata = (row: UnifiedLogMetadataRow) => {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+    return {
+      status: row.status ?? null,
+      method: row.method ?? null,
+      pathname: row.pathname ?? null,
+    }
+  }
   if (row.log_type && NON_REQUEST_LOG_TYPES.has(row.log_type)) {
     return { status: null, method: null, pathname: null }
   }
@@ -95,7 +102,11 @@ export const mapUnifiedLogRow = (row: UnifiedLogsQueryRow) => {
       : row.metadata
     return { ...mappedRow, pipeline_id: row.pipeline_id ?? null, metadata: metadata ?? null }
   }
-  if (isComputeLog || row.log_type === 'edge function runtime') {
+  if (
+    (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && row.metadata) ||
+    isComputeLog ||
+    row.log_type === 'edge function runtime'
+  ) {
     return { ...mappedRow, metadata: row.metadata ?? null }
   }
   return mappedRow

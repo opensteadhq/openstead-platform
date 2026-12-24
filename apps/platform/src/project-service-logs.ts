@@ -1,3 +1,5 @@
+import { matchesLogFilters } from './log-filter.ts'
+import { readFunctionLogRows } from './project-edge-telemetry.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, chmodSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -292,9 +294,12 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
     .all(Date.parse(q.start) * 1000, Date.parse(q.end) * 1000)
   if (raw.length > 10000)
     throw new HTTPException(422, { message: 'Narrow the log time range to inspect these results.' })
-  const requested = q.filters
-    .find((f) => f.column === 'log_type' && (f.operator === 'eq' || f.operator === 'in'))
-    ?.value.split(',')
+  const sourceFilters = q.filters.filter(
+    (f) => f.column === 'log_type' && (f.operator === 'eq' || f.operator === 'in')
+  )
+  const requested = sourceFilters.length
+    ? sourceFilters.flatMap((filter) => filter.value.split(','))
+    : undefined
   const unavailable = Object.entries(sources).some(
     ([suffix, type]) =>
       (!requested || requested.includes(type)) &&
@@ -324,20 +329,30 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
       logs: null,
     }
   })
-  const filtered = rows.filter((row) =>
-    q.filters.every((f) => {
-      const v = String(row[f.column] ?? '')
-      if (f.operator === 'eq' || f.operator === 'in') return f.value.split(',').includes(v)
-      if (f.operator === 'neq') return !f.value.split(',').includes(v)
-      const includes = v.toLowerCase().includes(f.value.toLowerCase())
-      return f.operator === 'ilike' ? includes : !includes
-    })
+  const includeFunctions =
+    q.kind === 'facets' ||
+    requested?.some((type) => type === 'edge function' || type === 'edge function runtime')
+  const functionRows = includeFunctions
+    ? readFunctionLogRows(p.ref, Date.parse(q.start), Date.parse(q.end)).rows
+    : []
+  if (rows.length + functionRows.length > 10000)
+    throw new HTTPException(422, { message: 'Narrow the log time range to inspect these results.' })
+  const allRows = [...rows, ...functionRows].sort(
+    (a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id)
   )
+  const matches = (row: (typeof allRows)[number], exclude?: string) =>
+    matchesLogFilters(row, q.filters, exclude)
+  const filtered = allRows.filter((row) => matches(row))
   if (q.kind === 'facets') {
     const result = [{ facet: 'total', value: 'all', count: filtered.length }]
-    for (const column of ['log_type', 'level'] as const) {
+    for (const column of ['log_type', 'level', 'method', 'status', 'pathname'] as const) {
       const counts = new Map<string, number>()
-      for (const r of filtered) counts.set(r[column], (counts.get(r[column]) ?? 0) + 1)
+      for (const r of allRows.filter((row) => matches(row, column))) {
+        if (r[column] !== null) {
+          const value = String(r[column])
+          counts.set(value, (counts.get(value) ?? 0) + 1)
+        }
+      }
       for (const [value, count] of counts) result.push({ facet: column, value, count })
     }
     return c.json({ result, error: null })

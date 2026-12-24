@@ -1,3 +1,4 @@
+import { matchesLogFilters } from './log-filter.ts'
 import { edgeEventStore } from './project-edge-event-store.ts'
 import { edgeLogCollectionFailed } from './project-edge-log-collector.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -90,6 +91,62 @@ projectEdgeTelemetry.get(
   }
 )
 
+export function readFunctionLogRows(ref: string, start: number, end: number, functionId?: string) {
+  if (edgeLogCollectionFailed(ref))
+    throw new HTTPException(503, {
+      message: 'Function log collection is unavailable and will retry.',
+    })
+  const invocationRows = store(ref)
+    .prepare(
+      'select * from invocations where (? is null or function_id=?) and timestamp>=? and timestamp<? order by timestamp desc,id desc limit 10001'
+    )
+    .all(functionId ?? null, functionId ?? null, start, end)
+  const eventRows = edgeEventStore(ref)
+    .db.prepare(
+      'select * from events where (? is null or function_id=?) and timestamp>=? and timestamp<? order by timestamp desc,id desc limit 10001'
+    )
+    .all(functionId ?? null, functionId ?? null, start, end)
+  if (invocationRows.length > 10000 || eventRows.length > 10000)
+    throw new HTTPException(422, {
+      message: 'Narrow the time range to inspect these function logs.',
+    })
+  const rows = [
+    ...invocationRows.map((r) => ({
+      id: String(r.id),
+      timestamp: Number(r.timestamp) * 1000,
+      log_type: 'edge function',
+      status: Number(r.status),
+      method: String(r.method),
+      pathname: String(r.path || ''),
+      level: Number(r.status) >= 500 ? 'error' : Number(r.status) >= 400 ? 'warning' : 'success',
+      event_message: String(r.method) + ' ' + String(r.status),
+      log_count: 0,
+      logs: [],
+      metadata: { function_id: String(r.function_id), execution_time_ms: r.duration },
+    })),
+    ...eventRows.map((r) => ({
+      id: String(r.id),
+      timestamp: Number(r.timestamp) * 1000,
+      log_type: 'edge function runtime',
+      status: null,
+      method: null,
+      pathname: null,
+      level: ['error', 'warning'].includes(String(r.level)) ? String(r.level) : 'success',
+      event_message: String(r.message),
+      log_count: null,
+      logs: null,
+      metadata: {
+        function_id: String(r.function_id),
+        execution_id: r.execution_id,
+        event_type: r.kind,
+        cpu_time_used: r.cpu,
+        memory_used: r.memory,
+      },
+    })),
+  ]
+  return { rows, invocationRows }
+}
+
 const logQuery = z
   .object({
     function_id: z.string().uuid().optional(),
@@ -149,64 +206,8 @@ projectEdgeTelemetry.post('/platform/projects/:ref/functions/logs', authenticate
     })
   const start = Date.parse(q.start),
     end = Date.parse(q.end)
-  const invocationRows = store(p.ref)
-    .prepare(
-      'select * from invocations where function_id=? and timestamp>=? and timestamp<? order by timestamp desc,id desc limit 10001'
-    )
-    .all(functionId, start, end)
-  const eventRows = edgeEventStore(p.ref)
-    .db.prepare(
-      'select * from events where function_id=? and timestamp>=? and timestamp<? order by timestamp desc,id desc limit 10001'
-    )
-    .all(functionId, start, end)
-  if (invocationRows.length > 10000 || eventRows.length > 10000)
-    throw new HTTPException(422, {
-      message: 'Narrow the time range to inspect these function logs.',
-    })
-  const rows = [
-    ...invocationRows.map((r) => ({
-      id: String(r.id),
-      timestamp: Number(r.timestamp) * 1000,
-      log_type: 'edge function',
-      status: Number(r.status),
-      method: String(r.method),
-      pathname: String(r.path || ''),
-      level: Number(r.status) >= 500 ? 'error' : Number(r.status) >= 400 ? 'warning' : 'success',
-      event_message: String(r.method) + ' ' + String(r.status),
-      log_count: 0,
-      logs: [],
-      metadata: { function_id: functionId, execution_time_ms: r.duration },
-    })),
-    ...eventRows.map((r) => ({
-      id: String(r.id),
-      timestamp: Number(r.timestamp) * 1000,
-      log_type: 'edge function runtime',
-      status: null,
-      method: null,
-      pathname: null,
-      level: ['error', 'warning'].includes(String(r.level)) ? String(r.level) : 'success',
-      event_message: String(r.message),
-      log_count: null,
-      logs: null,
-      metadata: {
-        function_id: functionId,
-        execution_id: r.execution_id,
-        event_type: r.kind,
-        cpu_time_used: r.cpu,
-        memory_used: r.memory,
-      },
-    })),
-  ]
-  const filtered = rows.filter((row) =>
-    q.filters.every((filter) => {
-      const value = String(row[filter.column] ?? '')
-      if (filter.operator === 'eq' || filter.operator === 'in')
-        return filter.value.split(',').includes(value)
-      if (filter.operator === 'neq') return !filter.value.split(',').includes(value)
-      const includes = value.toLowerCase().includes(filter.value.toLowerCase())
-      return filter.operator === 'ilike' ? includes : !includes
-    })
-  )
+  const { rows, invocationRows } = readFunctionLogRows(p.ref, start, end, functionId)
+  const filtered = rows.filter((row) => matchesLogFilters(row, q.filters))
   if (q.kind === 'stats')
     return c.json({
       result: [

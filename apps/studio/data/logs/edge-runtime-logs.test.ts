@@ -1,9 +1,11 @@
+import { QueryClient } from '@tanstack/react-query'
 import { HttpResponse } from 'msw'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 
 import { isNativeEdgeLogSearch } from './edge-runtime-logs'
 import { getLegacyEdgeRuntimeLogs } from './legacy-edge-runtime-logs'
+import { unifiedLogAttributesQueryOptions } from './unified-log-attributes-query'
 import { getUnifiedLogsCount } from './unified-logs-count-query'
 import { getUnifiedLogs } from './unified-logs-infinite-query'
 import { getEdgeFunctionLogsScope } from '@/components/interfaces/Functions/EdgeFunctionOverview/EdgeFunctionOverview.utils'
@@ -47,6 +49,47 @@ describe('Openstead function log transport', () => {
         filter: ['log_type:in:postgres,pipeline'],
       })
     ).toBe(false)
+  })
+  it('routes project-wide function output through the service collector', async () => {
+    addAPIMock({
+      method: 'post',
+      path: '/platform/projects/:ref/runtime/logs',
+      response: { result: [row], error: null },
+    })
+    const result = await getUnifiedLogs({
+      projectRef: 'project-ref',
+      search: {
+        ...search(),
+        scope: undefined,
+        filter: ['log_type:in:edge function,edge function runtime'],
+      },
+      pageParam: undefined,
+    })
+    expect(result.data[0].event_message).toBe('Expected failure')
+  })
+  it('loads native attributes without calling the analytics SQL endpoint', async () => {
+    addAPIMock({
+      method: 'post',
+      path: '/platform/projects/:ref/runtime/logs',
+      response: {
+        result: [{ ...row, log_type: 'postgres', metadata: { container: 'test-db' } }],
+        error: null,
+      },
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    try {
+      const result = await client.fetchQuery(
+        unifiedLogAttributesQueryOptions({
+          projectRef: 'project-ref',
+          logId: 'event-id',
+          source: 'postgres_logs',
+          logTimestampMs: timestamp / 1000,
+        })
+      )
+      expect(result).toEqual({ source: 'postgres_logs', log_attributes: { container: 'test-db' } })
+    } finally {
+      client.clear()
+    }
   })
   it('keeps severity-only searches on the native collector', async () => {
     addAPIMock({
@@ -94,6 +137,10 @@ describe('Openstead function log transport', () => {
       pageParam: undefined,
     })
     expect(result.data[0].log_type).toBe('postgres')
+    expect(result.data[0].status).toBeNull()
+    expect('metadata' in result.data[0] ? result.data[0].metadata : null).toEqual({
+      function_id: functionId,
+    })
   })
   it('carries a timestamp/id cursor without dropping precision and preserves the row schema', async () => {
     addAPIMock({

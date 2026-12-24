@@ -1,10 +1,13 @@
 import { queryOptions } from '@tanstack/react-query'
 import { z } from 'zod'
 
+import { getEdgeRuntimeLogs } from './edge-runtime-logs'
 import { executeAnalyticsSql, type ExecuteAnalyticsSqlVariables } from './execute-analytics-sql'
 import { logsKeys } from './keys'
 import { UNIFIED_LOGS_QUERY_OPTIONS } from './unified-logs-infinite-query'
+import { LOG_TYPE_TO_SOURCE } from '@/components/interfaces/UnifiedLogs/UnifiedLogs.constants'
 import { getLogAttributesQuery } from '@/components/interfaces/UnifiedLogs/UnifiedLogs.queries'
+import { createUnifiedLogsSearch } from '@/components/interfaces/UnifiedLogs/UnifiedLogs.utils'
 import { handleError } from '@/data/fetchers'
 import { IS_PLATFORM } from '@/lib/constants'
 import type { StudioError } from '@/lib/errors/studio-errors'
@@ -50,6 +53,20 @@ async function getUnifiedLogAttributes(
     throw new Error('logTimestampMs is required')
   }
 
+  const nativeType = Object.entries(LOG_TYPE_TO_SOURCE).find(([, value]) => value === source)?.[0]
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && nativeType) {
+    const data = await getEdgeRuntimeLogs({
+      projectRef,
+      search: createUnifiedLogsSearch({ filter: ['log_type:eq:' + nativeType] }),
+      start: new Date(logTimestampMs - LOG_WINDOW_MS).toISOString(),
+      end: new Date(logTimestampMs + LOG_WINDOW_MS).toISOString(),
+      kind: 'inspect',
+      id: logId,
+      signal,
+    })
+    const row = data.result[0]
+    return row ? logAttributesRowSchema.parse({ source, log_attributes: row.metadata }) : null
+  }
   const result = await runOtelLogsSql({
     projectRef,
     sql: getLogAttributesQuery({ logId, source }),
