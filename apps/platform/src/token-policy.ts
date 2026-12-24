@@ -21,7 +21,7 @@ export const tokenEndpoints = [
     permission: method === 'GET' ? 'project_config_read' : 'project_config_write',
   })),
   { method: 'GET', path: '/v1/branches/{ref}/diff', permission: 'project_config_write' },
-  ...['reset', 'merge'].map((action) => ({
+  ...['reset', 'merge', 'push'].map((action) => ({
     method: 'POST',
     path: `/v1/branches/{ref}/${action}`,
     permission: 'project_config_write',

@@ -339,6 +339,67 @@ projectBranches.post('/v1/branches/:id/reset', authenticate, async (c) => {
     return c.json({ workflow_run_id: null })
   })
 })
+projectBranches.post('/v1/branches/:id/push', authenticate, async (c) => {
+  const { branch, parent } = await context(c)
+  return operation(parent.ref, async (control) => {
+    const source = branchDatabase(parent),
+      target = branchDatabase(branch)
+    try {
+      const before = branchFingerprint(await branchSnapshot(parent))
+      const [exists] =
+        await source`select to_regclass('supabase_migrations.schema_migrations') is not null as present`
+      const rows = exists.present
+        ? await source`select to_jsonb(m) as migration from supabase_migrations.schema_migrations m order by version limit 1001`
+        : []
+      if (rows.length > 1000)
+        throw new HTTPException(413, { message: 'Reduce migration history before rebasing.' })
+      await target.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(714061)`
+        await tx`create schema if not exists supabase_migrations`
+        await tx`create table if not exists supabase_migrations.schema_migrations(version text primary key,statements text[],name text,checksum text)`
+        await tx`alter table supabase_migrations.schema_migrations add column if not exists checksum text`
+        for (const row of rows) {
+          const migration = z
+            .object({
+              version: z.string(),
+              statements: z.array(z.string()),
+              name: z.string().nullable().optional(),
+              checksum: z.string().nullable().optional(),
+            })
+            .parse(row.migration)
+          const [existing] =
+            await tx`select statements,checksum from supabase_migrations.schema_migrations where version=${migration.version}`
+          if (existing) {
+            if (JSON.stringify(existing.statements) !== JSON.stringify(migration.statements))
+              throw new HTTPException(409, {
+                message:
+                  'Migration histories conflict. Resolve the conflicting migration before rebasing.',
+              })
+            continue
+          }
+          for (const statement of migration.statements) {
+            const plan = await planTableQuery(statement, 'editor')
+            for (const item of plan.statements) {
+              if (item.eventTrigger)
+                throw new HTTPException(400, { message: 'Apply event trigger changes separately.' })
+              await tx.unsafe(item.sql, [], { prepare: true })
+            }
+          }
+          await tx`insert into supabase_migrations.schema_migrations(version,statements,name,checksum) values(${migration.version},${migration.statements},${migration.name ?? null},${migration.checksum ?? null})`
+        }
+        if (before !== branchFingerprint(await branchSnapshot(parent)))
+          throw new HTTPException(409, { message: 'The main schema changed during rebase. Retry.' })
+        await tx`notify pgrst,'reload schema'`
+      })
+      await control`update openstead.project_branches set baseline=${before},updated_at=now() where project_ref=${branch.ref}`
+      await control`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${parent.organization_id},'branch.rebased',${control.json({ branch_ref: branch.ref })})`
+      return c.json({ workflow_run_id: null })
+    } finally {
+      await source.end()
+      await target.end()
+    }
+  })
+})
 projectBranches.delete('/v1/branches/:id', authenticate, async (c) => {
   const row = await record(c.req.param('id'))
   await access(c, row.project_ref, true)
