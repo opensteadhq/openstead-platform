@@ -138,6 +138,12 @@ const names = (ref: string) => ({
 })
 export async function removeProjectRuntime(ref: string) {
   const n = names(ref)
+  const pipelines = (
+    await docker(['ps', '-aq', '--filter', `label=openstead.pipeline.project=${ref}`])
+  )
+    .split('\n')
+    .filter(Boolean)
+  for (const pipeline of pipelines) await docker(['rm', '--force', pipeline])
   await (await import('./standalone-compute-runtime.ts')).removeProjectCompute(ref)
   await stopAuthLogCollector(ref)
   await sql`update openstead.projects set ha_admin_port=null where ref=${ref}`

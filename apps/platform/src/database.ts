@@ -1,3 +1,4 @@
+import { migratePipelines } from './project-pipeline-schema.ts'
 import { migrateMarketplace } from './marketplace-schema.ts'
 import { migrateStandaloneCompute } from './standalone-compute-schema.ts'
 import { migrateGitHub } from './github-schema.ts'
@@ -123,6 +124,7 @@ export async function migrate() {
     await migrateOAuth(tx)
     await migrateWebhooks(tx)
     await migrateProjects(tx)
+    await migratePipelines(tx)
     await migrateGitHub(tx)
     await migrateVercel(tx)
     await migrateMarketplace(tx)

@@ -50,6 +50,15 @@ describe('Openstead function log transport', () => {
       })
     ).toBe(false)
   })
+  it('routes pipeline ID filters through the project collector', () => {
+    expect(
+      isNativeEdgeLogSearch({
+        ...search(),
+        scope: undefined,
+        filter: ['log_type:eq:pipelines', 'pipeline_id:eq:43c6504ab090d48a694de4d5'],
+      })
+    ).toBe(true)
+  })
   it('routes project-wide function output through the service collector', async () => {
     addAPIMock({
       method: 'post',

@@ -1,3 +1,4 @@
+import { openDestination } from './project-pipeline-config.ts'
 import { matchesLogFilters } from './log-filter.ts'
 import { readFunctionLogRows } from './project-edge-telemetry.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -70,7 +71,10 @@ export function parseServiceLog(
     cursor = line.slice(0, split)
   if (!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(cursor) || !Number.isFinite(Date.parse(cursor)))
     return null
-  let message = line.slice(split + 1).slice(0, 65536)
+  let message = line
+    .slice(split + 1)
+    .slice(0, 65536)
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
   for (const secret of redactions.flatMap((value) => [value, ...value.split('\n')]))
     if (secret.length >= 8) message = message.split(secret).join('[REDACTED]')
   message = message
@@ -141,7 +145,12 @@ async function collect(ref: string, name: string, logType: string, redactions: s
           row.log_type,
           row.level,
           row.event_message,
-          JSON.stringify({ container: name })
+          JSON.stringify({
+            container: name,
+            ...(name.startsWith('openstead-etl-')
+              ? { pipeline_id_v2: name.slice('openstead-etl-'.length) }
+              : {}),
+          })
         )
       const high = batch.reduce((a, b) => (a > b.cursor ? a : b.cursor), cursor)
       db.prepare(
@@ -200,6 +209,19 @@ export async function reconcileServiceLogs() {
         ...Object.values(secret.edgeSecrets),
         ...secret.apiKeys.map((k) => k.value),
       ]
+    const pipelines =
+      await sql`select id,destination_encrypted from openstead.pipelines where project_ref=${p.ref}`
+    for (const pipeline of pipelines) {
+      const name = `openstead-etl-${pipeline.id}`,
+        password = openDestination(pipeline.destination_encrypted).clickhouse.password
+      try {
+        active.add(
+          await collect(p.ref, name, 'pipelines', [...redactions, ...(password ? [password] : [])])
+        )
+      } catch {
+        failures.add(name)
+      }
+    }
     for (const [suffix, type] of Object.entries(sources)) {
       const name = `openstead-project-${p.ref}-${suffix}`
       try {
@@ -307,7 +329,15 @@ const querySchema = z
     filters: z
       .array(
         z.object({
-          column: z.enum(['level', 'log_type', 'method', 'status', 'pathname', 'event_message']),
+          column: z.enum([
+            'level',
+            'log_type',
+            'method',
+            'status',
+            'pathname',
+            'event_message',
+            'pipeline_id',
+          ]),
           operator: z.enum(['eq', 'neq', 'in', 'ilike', 'not.ilike']),
           value: z.string().max(1000),
         })
@@ -364,6 +394,7 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
       level: String(r.level),
       event_message: String(r.event_message),
       metadata,
+      pipeline_id: metadata.pipeline_id_v2 ?? null,
       method: metadata.method ?? null,
       pathname: metadata.pathname ?? null,
       status: metadata.status ?? null,
@@ -375,7 +406,10 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
     q.kind === 'facets' ||
     requested?.some((type) => type === 'edge function' || type === 'edge function runtime')
   const functionRows = includeFunctions
-    ? readFunctionLogRows(p.ref, Date.parse(q.start), Date.parse(q.end)).rows
+    ? readFunctionLogRows(p.ref, Date.parse(q.start), Date.parse(q.end)).rows.map((r) => ({
+        ...r,
+        pipeline_id: null,
+      }))
     : []
   if (rows.length + functionRows.length > 10000)
     throw new HTTPException(422, { message: 'Narrow the log time range to inspect these results.' })
@@ -387,7 +421,14 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
   const filtered = allRows.filter((row) => matches(row))
   if (q.kind === 'facets') {
     const result = [{ facet: 'total', value: 'all', count: filtered.length }]
-    for (const column of ['log_type', 'level', 'method', 'status', 'pathname'] as const) {
+    for (const column of [
+      'log_type',
+      'level',
+      'method',
+      'status',
+      'pathname',
+      'pipeline_id',
+    ] as const) {
       const counts = new Map<string, number>()
       for (const r of allRows.filter((row) => matches(row, column))) {
         if (r[column] !== null) {

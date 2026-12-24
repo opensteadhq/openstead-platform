@@ -51,6 +51,10 @@ export function translateReportSql(input: string) {
   if (aliases.includes('request'))
     q = q.replace(/(?<![.\w'"])path(?=\s+like)/gi, "json_extract(request.value, '$.path')")
   q = q.replace(/\b([tf])\.metadata\b/g, 'metadata')
+  q = q.replace(
+    /to_json_string\(t\)/gi,
+    "json_object('pipeline_id_v2',json_extract(metadata,'$[0].pipeline_id_v2'))"
+  )
   q = q.replace(/timestamp_trunc\(([^,]+),\s*(minute|hour|day)\)/gi, "timestamp_trunc($1, '$2')")
   q = q.replace(/cast\((timestamp_trunc\([^)]*\)) as datetime\)/gi, '$1')
   q = q.replace(/\b(?:int64|float64)\b/gi, 'real').replace(/,\s*from\b/gi, ' from')
@@ -91,6 +95,7 @@ function execute(input: { sql: string; events: ReportEvent[] }) {
       postgres_logs: 'postgres_logs',
       realtime_logs: 'realtime_logs',
       storage_logs: 'storage_logs',
+      etl_replication_logs: 'etl_replication_logs',
     }))
       db.exec(`create view ${name} as select * from events where source='${source}'`)
     db.function(

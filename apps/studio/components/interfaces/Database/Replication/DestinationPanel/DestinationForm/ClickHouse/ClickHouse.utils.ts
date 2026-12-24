@@ -74,7 +74,11 @@ export const getClickHouseValidationIssues = (
       issues.push({ path: 'clickhouseUrl', message: 'ClickHouse URL must be a valid URL.' })
     }
 
-    if (parsed) {
+    const isLocalTest =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+      parsed?.origin === process.env.NEXT_PUBLIC_OPENSTEAD_ETL_TEST_ENDPOINT
+    if (parsed && !isLocalTest) {
       if (parsed.protocol !== 'https:') {
         issues.push({ path: 'clickhouseUrl', message: 'ClickHouse URL must use HTTPS.' })
       } else {

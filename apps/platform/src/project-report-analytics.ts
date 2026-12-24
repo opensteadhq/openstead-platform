@@ -63,14 +63,21 @@ projectReportAnalytics.on(
         })
       }
     }
-    if (/\b(?:edge_logs|storage_logs|postgres_logs|realtime_logs)\b/i.test(q.sql))
+    if (
+      /\b(?:edge_logs|storage_logs|postgres_logs|realtime_logs|etl_replication_logs)\b/i.test(q.sql)
+    )
       for (const row of reportServiceEvents(p.ref, start, end)) {
         const m = JSON.parse(String(row.metadata)),
           path = String(m.pathname ?? '').replace(`/project/${p.ref}`, '')
         events.push({
           id: String(row.id),
           timestamp: Number(row.timestamp),
-          source: row.log_type === 'edge' ? 'edge_logs' : String(row.log_type) + '_logs',
+          source:
+            row.log_type === 'edge'
+              ? 'edge_logs'
+              : row.log_type === 'pipelines'
+                ? 'etl_replication_logs'
+                : String(row.log_type) + '_logs',
           event_message: String(row.event_message),
           metadata: [
             {

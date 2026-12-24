@@ -1,3 +1,4 @@
+import { projectPipelines } from './project-pipelines.ts'
 import { projectHealthAdvisors } from './project-health-advisors.ts'
 import { projectReportAnalytics } from './project-report-analytics.ts'
 import { projectBranches } from './project-branches.ts'
@@ -288,6 +289,12 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
           ],
         },
       },
+      {
+        feature: { key: 'replication.etl', type: 'boolean' },
+        hasAccess: config.NODE_ENV !== 'production',
+        type: 'boolean',
+        config: { enabled: config.NODE_ENV !== 'production' },
+      },
       ...[
         'storage.max_file_size.configurable',
         'storage.image_transformations',
@@ -361,6 +368,7 @@ app.route('/', projectSigningKeys)
 app.route('/', marketplace)
 app.route('/', projectBranches)
 app.route('/', projectLogDrains)
+app.route('/', projectPipelines)
 app.route('/', projectAdvisors)
 app.route('/', projectHealthAdvisors)
 app.route('/', projectEdgeTelemetry)

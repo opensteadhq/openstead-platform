@@ -95,3 +95,25 @@ test('quoted report filters preserve comparisons and multiple predicates', async
     assert.equal(rows[0].count, expected)
   }
 })
+test('pipeline logs retain source and pipeline ID filters', async () => {
+  const rows = await runReportQuery(
+    "select id from etl_replication_logs t where json_value(to_json_string(t), '$.pipeline_id_v2')='pipeline_a'",
+    [
+      {
+        id: 'a',
+        timestamp: 1798113600000000,
+        source: 'etl_replication_logs',
+        event_message: 'copy',
+        metadata: [{ pipeline_id_v2: 'pipeline_a' }],
+      },
+      {
+        id: 'b',
+        timestamp: 1798113600000000,
+        source: 'etl_replication_logs',
+        event_message: 'copy',
+        metadata: [{ pipeline_id_v2: 'pipeline_b' }],
+      },
+    ]
+  )
+  assert.deepEqual(rows, [{ id: 'a' }])
+})

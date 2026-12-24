@@ -201,7 +201,14 @@ type EdgeLogsOperation = {
         id?: string
         before?: { timestamp: number; id: string }
         filters: {
-          column: 'level' | 'log_type' | 'method' | 'status' | 'pathname' | 'event_message'
+          column:
+            | 'level'
+            | 'log_type'
+            | 'method'
+            | 'status'
+            | 'pathname'
+            | 'event_message'
+            | 'pipeline_id'
           operator: 'eq' | 'in' | 'neq' | 'ilike' | 'not.ilike'
           value: string
         }[]

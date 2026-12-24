@@ -21,6 +21,7 @@ const isServiceSelection = (search: QuerySearchParamsType) =>
             'postgrest',
             'storage',
             'realtime',
+            'pipelines',
             'supavisor',
             'auth',
             'edge function',
@@ -33,7 +34,15 @@ export const isNativeEdgeLogSearch = (search: QuerySearchParamsType) =>
   process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
   (Boolean(getScopedFunctionId(search)) || isServiceSelection(search))
 const filterSchema = z.object({
-  column: z.enum(['level', 'log_type', 'method', 'status', 'pathname', 'event_message']),
+  column: z.enum([
+    'level',
+    'log_type',
+    'method',
+    'status',
+    'pathname',
+    'event_message',
+    'pipeline_id',
+  ]),
   operator: z.enum(['eq', 'in', 'neq', 'ilike', 'not.ilike']),
   value: z.string(),
 })

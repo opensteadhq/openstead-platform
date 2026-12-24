@@ -258,11 +258,11 @@ export const Destinations = () => {
   const handleAddPipeline = () => {
     if (!canCreate) return
     if (replicationNotEnabled) {
-      pendingCreationTypeRef.current = 'BigQuery'
+      pendingCreationTypeRef.current = bigQuery ? 'BigQuery' : 'ClickHouse'
       setShowEnablePipelinesDialog(true)
       return
     }
-    openCreation('BigQuery')
+    openCreation(bigQuery ? 'BigQuery' : 'ClickHouse')
   }
 
   const handleEnableDialogOpenChange = (open: boolean) => {
