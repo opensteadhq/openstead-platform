@@ -22,6 +22,10 @@ are installed separately with administrator privileges; the running connector
 uses the project replication role and a dedicated non-superuser state role. Manual
 stop preserves checkpoints. Deletion removes the runtime and its inactive
 replication slots, without deleting destination tables or the source publication.
+Disabling Pipelines after deleting its pipelines removes the managed `etl` schema,
+DDL trigger, service roles, and inactive service-owned slots. A schema owned by
+a customer role is preserved and blocks disabling with a clear error. Source
+publications, application tables and destination data are preserved.
 Project deletion removes associated pipeline containers. Project pause/resume
 preserves the requested running state.
 

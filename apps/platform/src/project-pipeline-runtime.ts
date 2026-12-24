@@ -253,3 +253,42 @@ export async function startPipelineRuntime(
     await rm(directory, { recursive: true, force: true })
   }
 }
+
+export async function removePipelineSourceRuntime(p: RuntimeProject) {
+  const containers = (
+    await docker(['ps', '-aq', '--filter', `label=openstead.pipeline.project=${p.ref}`])
+  )
+    .split('\n')
+    .filter(Boolean)
+  for (const container of containers) await docker(['rm', '--force', container])
+  const admin = projectAdmin(p)
+  try {
+    await admin.begin(async (tx) => {
+      const [schema] =
+        await tx`select r.rolname as owner from pg_namespace n join pg_roles r on r.oid=n.nspowner where n.nspname='etl'`
+      if (schema && schema.owner !== 'openstead_admin')
+        throw new HTTPException(409, {
+          message:
+            'The existing etl schema is not owned by Pipelines. Remove it explicitly before disabling Pipelines.',
+        })
+      const slots =
+        await tx`select slot_name,active from pg_replication_slots where slot_name ~ '^supabase_etl_(apply_[a-f0-9]{24}|table_sync_[a-f0-9]{24}_[0-9]+)$'`
+      if (slots.some((slot) => slot.active))
+        throw new HTTPException(409, {
+          message:
+            'A pipeline connection is still active. Wait for it to stop before disabling Pipelines.',
+        })
+      for (const slot of slots) await tx`select pg_drop_replication_slot(${slot.slot_name})`
+      if (schema) await tx`drop schema etl cascade`
+      const roles =
+        await tx`select rolname from pg_roles where rolname ~ '^openstead_etl_[a-f0-9]{24}$'`
+      for (const role of roles) {
+        await tx`reassign owned by ${tx(role.rolname)} to openstead_admin`
+        await tx`drop owned by ${tx(role.rolname)}`
+        await tx`drop role ${tx(role.rolname)}`
+      }
+    })
+  } finally {
+    await admin.end()
+  }
+}

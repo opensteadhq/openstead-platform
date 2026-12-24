@@ -109,6 +109,9 @@ try {
         `SELECT value FROM public_${table.replaceAll('_', '__')}__current WHERE id=1`
       )) === 'initial'
   )
+  const live = await api(base + `/pipelines/${pipeline.pipeline_id}/replication-status`)
+  assert.equal(live.apply_lag.active, true)
+  assert.equal(typeof live.apply_lag.confirmed_flush_lsn_bytes, 'number')
   await db.unsafe(`UPDATE public.${table} SET value='updated' WHERE id=1`)
   await db.unsafe(`INSERT INTO public.${table} VALUES(2,'inserted')`)
   await until(
@@ -140,7 +143,33 @@ try {
     )
   await db.unsafe(`DROP PUBLICATION IF EXISTS ${pub}`)
   await db.unsafe(`DROP TABLE IF EXISTS public.${table}`)
-  if (sourceCreated) await api(base + '/tenants', 'DELETE')
+  if (sourceCreated) {
+    await api(base + '/tenants', 'DELETE')
+    assert.equal((await db`select to_regnamespace('etl') is null as absent`)[0].absent, true)
+    assert.equal(
+      (
+        await db`select count(*)::int as total from pg_event_trigger where evtname='supabase_etl_ddl_message_trigger'`
+      )[0].total,
+      0
+    )
+    assert.equal(
+      (
+        await db`select count(*)::int as total from pg_roles where rolname ~ '^openstead_etl_[a-f0-9]{24}$'`
+      )[0].total,
+      0
+    )
+    await db`create schema etl`
+    await db`create table etl.f070_cleanup_guard(id integer primary key)`
+    await db`insert into etl.f070_cleanup_guard values(1)`
+    await api(base + '/tenants-sources', 'POST')
+    const blocked = await app.request(base + '/tenants', { method: 'DELETE', headers })
+    assert.equal(blocked.status, 409)
+    assert.equal((await db`select count(*)::int as total from etl.f070_cleanup_guard`)[0].total, 1)
+    await db`drop table etl.f070_cleanup_guard`
+    await db`drop schema etl`
+    await api(base + '/tenants', 'DELETE')
+    console.log('PASS source disable preserves a customer-owned etl schema and its rows')
+  }
   await db.end()
   await sql.end()
   console.log('Disposable pipeline, source publication, table, and slots cleaned up')

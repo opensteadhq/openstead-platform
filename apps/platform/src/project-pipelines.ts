@@ -23,6 +23,7 @@ import {
   startPipelineRuntime,
   stopPipelineRuntime,
   removePipelineRuntime,
+  removePipelineSourceRuntime,
   validateClickHouse,
 } from './project-pipeline-runtime.ts'
 
@@ -147,6 +148,7 @@ projectPipelines.delete(base + '/tenants', async (c) => {
     rows = await sql`select id from openstead.pipelines where project_ref=${p.ref}`
   if (rows.length)
     throw new HTTPException(409, { message: 'Delete all pipelines before disabling Pipelines.' })
+  await removePipelineSourceRuntime(p)
   await sql`delete from openstead.pipeline_sources where project_ref=${p.ref}`
   return c.json({})
 })

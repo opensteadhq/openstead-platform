@@ -17,3 +17,13 @@ test('unframed and invalid native timestamps never advance a log cursor', () => 
   assert.equal(parseServiceLog('c', 'arbitrary line', 'postgres'), null)
   assert.equal(parseServiceLog('c', '2026-99-99T00:00:00Z hi', 'postgres'), null)
 })
+
+test('pipeline console formatting never leaks terminal escape sequences', () => {
+  const row = parseServiceLog(
+    'pipeline',
+    '2026-12-24T10:00:00Z \u001b[32mINFO\u001b[0m streaming changes',
+    'pipelines'
+  )!
+  assert.equal(row.event_message, 'INFO streaming changes')
+  assert.equal(row.level, 'success')
+})
