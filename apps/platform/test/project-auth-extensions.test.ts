@@ -98,3 +98,21 @@ test('Auth log metadata excludes native credentials and distinct events have sta
   )
   assert.equal(parseAuthLog('not json'), null)
 })
+
+test('report ingestion retains audit dimensions without retaining private traits', () => {
+  const row = parseAuthLog(
+    JSON.stringify({
+      time: '2026-12-24T12:00:00Z',
+      duration: 123456,
+      auth_event: {
+        action: 'login',
+        actor_id: 'disposable-user',
+        traits: { provider: 'google', email: 'private@example.test' },
+      },
+    })
+  )
+  assert.equal(row?.log_attributes['auth_event.action'], 'login')
+  assert.equal(row?.log_attributes['auth_event.traits.provider'], 'google')
+  assert.equal(row?.log_attributes.duration, '123456')
+  assert.ok(!row?.event_message.includes('private@example.test'))
+})

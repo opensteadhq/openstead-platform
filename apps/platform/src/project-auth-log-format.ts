@@ -38,11 +38,27 @@ export function parseAuthLog(line: string) {
     const row = JSON.parse(line)
     if (typeof row.time !== 'string' || !Number.isFinite(Date.parse(row.time))) return null
     const attributes: Record<string, string> = {}
-    for (const key of ['level', 'status', 'path', 'method', 'msg', 'error_code'])
+    for (const key of [
+      'level',
+      'status',
+      'path',
+      'method',
+      'msg',
+      'error_code',
+      'duration',
+      'action',
+      'login_method',
+      'provider',
+      'metering',
+    ])
       if (['string', 'number'].includes(typeof row[key]))
         attributes[key] = String(row[key]).slice(0, 512)
     if (typeof row.auth_event?.actor_id === 'string')
       attributes['auth_event.actor_id'] = row.auth_event.actor_id
+    if (typeof row.auth_event?.action === 'string')
+      attributes['auth_event.action'] = row.auth_event.action.slice(0, 100)
+    if (typeof row.auth_event?.traits?.provider === 'string')
+      attributes['auth_event.traits.provider'] = row.auth_event.traits.provider.slice(0, 100)
     // Only request metadata is returned. Native error text may contain addresses or credentials.
     const message = JSON.stringify(attributes)
     return {
