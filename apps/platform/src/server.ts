@@ -1,4 +1,5 @@
 import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
+import { runGitHubBranches } from './github-branch-worker.ts'
 import { reconcileServiceLogs, stopServiceLogs } from './project-service-logs.ts'
 import { runStandaloneCompute } from './standalone-compute-runtime.ts'
 import { reconcileEdgeLogCollectors, stopEdgeLogCollectors } from './project-edge-log-collector.ts'
@@ -102,6 +103,7 @@ const projectTimer = setInterval(
       .then(() => runDiskResizing())
       .then(() => runReplicaJobs())
       .then(() => runProjectProvisioning())
+      .then(() => runGitHubBranches())
       .then(() => runProjectUpgrades())
       .then(() => runProjectBackups())
       .then(() => runProjectPitr())

@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { githubBranchEvent } from './github-branch-events.ts'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
@@ -302,6 +303,16 @@ githubIntegration.post('/integrations/github/webhook', async (c) => {
     const rows =
       await tx`insert into openstead.github_webhook_deliveries(id,event,payload) values(${delivery},${event},${tx.json(payload)}) on conflict(id) do nothing returning id`
     if (!rows.length) return rows
+    const branchEvent = githubBranchEvent(event, payload)
+    if (branchEvent && branchEvent.kind !== 'production') {
+      const connections =
+        await tx`select * from openstead.github_connections where installation_id=${branchEvent.installationId} and repository_id=${branchEvent.repositoryId} and new_branch_per_pr`
+      for (const connection of connections) {
+        if (branchEvent.base !== connection.default_branch) continue
+        await tx`update openstead.github_branch_jobs set status='superseded',updated_at=now() where connection_id=${connection.id} and pr_number=${branchEvent.pr} and status in ('pending','waiting')`
+        await tx`insert into openstead.github_branch_jobs(delivery_id,connection_id,commit_sha,pr_number,branch_name,action) values(${delivery},${connection.id},${branchEvent.sha},${branchEvent.pr},${branchEvent.branch},${branchEvent.kind}) on conflict do nothing`
+      }
+    }
     const installation = z
       .object({ id: z.number().int().positive() })
       .safeParse(payload.installation)
