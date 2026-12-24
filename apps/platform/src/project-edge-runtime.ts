@@ -223,7 +223,12 @@ export async function waitForEdgeDeployment(port: number) {
 export async function removeEdgeDeployment(ref: string, id: string) {
   if (!/^[a-f0-9]{20}$/.test(ref)) throw Error('Invalid project.')
   z.string().uuid().parse(id)
-  await drainEdgeLogs(ref, id, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+  try {
+    await drainEdgeLogs(ref, id, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
+  } catch (error) {
+    // Previous generations may already have been removed after a secret rotation.
+    if (!/No such (container|object)/i.test(String(error))) throw error
+  }
   try {
     await docker(['rm', '--force', `openstead-project-${ref}-edge-${id}`])
   } catch (error) {

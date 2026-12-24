@@ -7,6 +7,8 @@ import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
 export async function getMarketplaceCategories(signal?: AbortSignal) {
+  // Openstead exposes native integrations; no partner marketplace is configured yet.
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return []
   const marketplaceClient = createMarketplaceClient()
   let query = marketplaceClient.from('categories').select('*')
   if (signal) query = query.abortSignal(signal)

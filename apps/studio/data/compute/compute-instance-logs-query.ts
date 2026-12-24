@@ -82,7 +82,12 @@ async function getComputeInstanceLogs(
   const { data, error } = await get('/v2/projects/{ref}/compute/{name}/logs', {
     params: {
       path: { ref: projectRef, name },
-      query: { stream, start: iso_timestamp_start, end: iso_timestamp_end, message },
+      query: {
+        stream,
+        start: iso_timestamp_start,
+        end: iso_timestamp_end || new Date().toISOString(),
+        message,
+      },
     },
     signal,
   })

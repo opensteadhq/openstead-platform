@@ -10,6 +10,8 @@ import type { UseCustomQueryOptions } from '@/types'
 export type MarketplaceIntegration = MarketplaceListing
 
 export async function getMarketplaceIntegrations(signal?: AbortSignal) {
+  // Openstead exposes native integrations; no partner marketplace is configured yet.
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return []
   const marketplaceClient = createMarketplaceClient()
   let query = marketplaceClient
     .from('marketplace_listings')

@@ -127,7 +127,12 @@ try {
     'Function secrets: reserved-name protection, encryption, redaction, multiline runtime injection, update and delete reconciliation passed'
   )
 } finally {
-  await request('/functions/' + slug, 'DELETE')
+  const deleted = await request('/functions/' + slug, 'DELETE')
+  assert.equal(
+    deleted.status,
+    204,
+    'function deletion must tolerate removed generations after secret rotation'
+  )
   const list = await (await request('/secrets')).json()
   assert.ok(Array.isArray(list), JSON.stringify(list))
   if (list.some((s: { name: string }) => s.name === name))

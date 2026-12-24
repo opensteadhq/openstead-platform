@@ -45,7 +45,7 @@ const DeployComputeInstanceFormSchema = z.object({
   size: z.enum(COMPUTE_INSTANCE_SIZES),
   access: z.enum(['private', 'public']),
   instances: z
-    .union([z.literal(''), z.coerce.number().int().gte(1).lte(10)])
+    .union([z.literal(''), z.coerce.number().int().gte(1).lte(4)])
     .refine((value) => value !== '', 'Instances is required'),
 })
 
@@ -196,13 +196,13 @@ export const DeployComputeInstanceDialog = ({
                 control={form.control}
                 name="instances"
                 render={({ field }) => (
-                  <FormItemLayout label="Instances" description="1 to 10">
+                  <FormItemLayout label="Instances" description="1 to 4">
                     <FormControl>
                       <Input
                         {...field}
                         type="number"
                         min={1}
-                        max={10}
+                        max={4}
                         onChange={(e) =>
                           field.onChange(
                             Number.isNaN(e.target.valueAsNumber) ? '' : e.target.valueAsNumber

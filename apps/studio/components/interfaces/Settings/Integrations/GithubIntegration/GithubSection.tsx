@@ -102,8 +102,8 @@ export const GitHubSection = ({ isProjectScoped = false }: { isProjectScoped?: b
   })
 
   const description = isProjectScoped
-    ? 'Preview branches and production deploys from a connected GitHub repository.'
-    : 'Preview branches and production deploys from connected GitHub repositories.'
+    ? 'Connect a GitHub repository to this Openstead project.'
+    : 'Connect GitHub repositories to this Openstead project.'
 
   const onDeleteGitHubConnection = useCallback(
     async (connection: IntegrationProjectConnection) => {

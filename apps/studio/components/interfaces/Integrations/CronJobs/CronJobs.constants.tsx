@@ -33,8 +33,8 @@ export const CRONJOB_DEFINITIONS = [
   {
     value: 'edge_function',
     icon: <EdgeFunctions strokeWidth={1} />,
-    label: 'Supabase Edge Function',
-    description: 'Choose a Supabase edge function to run.',
+    label: 'Openstead Edge Function',
+    description: 'Choose an Openstead edge function to run.',
   },
 ]
 

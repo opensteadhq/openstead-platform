@@ -69,6 +69,7 @@ async function request(path: string, method = 'GET', body?: unknown) {
 const base = '/platform/integrations/github'
 let connectionId: number | undefined,
   delivery = randomUUID()
+const deliveries = new Set([delivery])
 try {
   assert.equal((await app.request('http://localhost:8083' + base + '/authorization')).status, 401)
   assert.equal((await request(base + '/authorization')).status, 404)
@@ -175,6 +176,50 @@ try {
   )
   assert.equal((await request(base + '/connections/' + connectionId, 'DELETE')).status, 200)
   connectionId = undefined
+  async function signedEvent(event: string, payload: Record<string, unknown>) {
+    const id = randomUUID()
+    deliveries.add(id)
+    const body = JSON.stringify(payload)
+    return app.request('http://localhost:8083/integrations/github/webhook', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-hub-signature-256':
+          'sha256=' +
+          createHmac('sha256', process.env.OPENSTEAD_GITHUB_WEBHOOK_SECRET!)
+            .update(body)
+            .digest('hex'),
+        'x-github-delivery': id,
+        'x-github-event': event,
+      },
+      body,
+    })
+  }
+  for (const event of ['installation_repositories', 'installation']) {
+    const created = await request(base + '/connections', 'POST', settings)
+    assert.equal(created.status, 201)
+    connectionId = Number((await created.json()).id)
+    const renamed = await signedEvent('repository', {
+      action: 'renamed',
+      installation: { id: 570060 },
+      repository: { id: 570061, full_name: 'openstead-test/renamed', default_branch: 'next' },
+    })
+    assert.equal(renamed.status, 202)
+    const [updated] =
+      await sql`select repository_name,default_branch from openstead.github_connections where id=${connectionId}`
+    assert.equal(updated.repository_name, 'openstead-test/renamed')
+    assert.equal(updated.default_branch, 'next')
+    const removed = await signedEvent(event, {
+      action: event === 'installation' ? 'deleted' : 'removed',
+      installation: { id: 570060 },
+      repositories_removed: [{ id: 570061 }],
+    })
+    assert.equal(removed.status, 202)
+    const remaining =
+      await sql`select id from openstead.github_connections where id=${connectionId}`
+    assert.equal(remaining.length, 0, 'revoked repository access disconnects the project')
+    connectionId = undefined
+  }
   assert.equal((await request(base + '/authorization', 'DELETE')).status, 200)
   assert.equal((await request(base + '/authorization')).status, 404)
   console.log(
@@ -185,6 +230,6 @@ try {
   if (connectionId)
     await sql`delete from openstead.github_connections where id=${connectionId} and project_ref=${fixture.ref}`
   await sql`delete from openstead.github_authorizations where user_id=${user.id} and sender_id=570060`
-  await sql`delete from openstead.github_webhook_deliveries where id=${delivery}`
+  await sql`delete from openstead.github_webhook_deliveries where id in ${sql([...deliveries])}`
   await sql.end()
 }

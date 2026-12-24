@@ -1,7 +1,14 @@
+import { QueryClient } from '@tanstack/react-query'
+import { HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import { computeInstanceLogsSql, parseComputeInstanceLogRows } from './compute-instance-logs-query'
+import {
+  computeInstanceLogsSql,
+  parseComputeInstanceLogRows,
+  computeInstanceLogsQueryOptions,
+} from './compute-instance-logs-query'
 import { computeKeys } from './keys'
+import { addAPIMock } from '@/tests/lib/msw'
 
 describe('computeInstanceLogsSql', () => {
   it('reads one instance stream, newest first', () => {
@@ -87,4 +94,31 @@ describe('parseComputeInstanceLogRows', () => {
       parseComputeInstanceLogRows([{ timestamp: '2026-08-24T10:00:00.000000' }])
     ).toThrow()
   })
+})
+
+it('resolves an open-ended relative log range to the current time before requesting the API', async () => {
+  const before = Date.now()
+  addAPIMock({
+    method: 'get',
+    path: '/v2/projects/:ref/compute/:name/logs',
+    response: ({ request }) => {
+      const end = new URL(request.url).searchParams.get('end')
+      expect(end).toBeTruthy()
+      expect(Date.parse(end!)).toBeGreaterThanOrEqual(before)
+      return HttpResponse.json({ result: [], error: null })
+    },
+  })
+  const client = new QueryClient()
+  await expect(
+    client.fetchQuery(
+      computeInstanceLogsQueryOptions({
+        projectRef: 'default',
+        name: 'test',
+        stream: 'output',
+        iso_timestamp_start: new Date(before - 86400000).toISOString(),
+        iso_timestamp_end: '',
+      })
+    )
+  ).resolves.toEqual([])
+  client.clear()
 })

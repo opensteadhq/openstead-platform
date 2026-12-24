@@ -90,7 +90,7 @@ export const RUNTIMES: Record<string, RuntimeMeta> = {
   },
   deno: {
     label: 'Deno 2',
-    baseImage: 'denoland/deno:latest',
+    baseImage: 'Pinned Openstead Edge Runtime',
     entrypoint: 'deno run main.ts',
     swatchClassName: 'bg-[#70FFAF]',
   },
