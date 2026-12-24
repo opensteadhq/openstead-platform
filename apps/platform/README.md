@@ -506,7 +506,6 @@ The guarded fixture must name a disposable local project `F046-F050 Browser Stor
 
 Browser acceptance covered original bucket creation/settings, TUS upload, version retention, previous-version restore, archive/restore, lifecycle details, S3 configuration save/restore and signing-key status. Native acceptance additionally covers S3 credential revocation, URL signing-key rotation/revocation, download options, image transformation, scoped RLS and persistence. SSO and Stripe partner onboarding remain pending.
 
-
 ### Building the Openstead Storage fork
 
 Storage source is pinned to a full commit in `src/project-storage-source.ts`. Build the exact fork before creating or restarting Storage runtimes:
@@ -519,9 +518,7 @@ This fetches only `https://github.com/opensteadhq/storage` at the pinned revisio
 
 The fork's `openstead` branch publishes `ghcr.io/opensteadhq/storage:sha-<commit>` through `.github/workflows/openstead-image.yml`. Build/publish is distinct from deploying production Storage. Existing project files, lifecycle state and credentials remain in their own persistent volumes when the application image is replaced. The integration suite checks the running container's source/revision labels and native version endpoint, as well as all native Storage flows.
 
-
 Fork acceptance verified the running image's `opensteadhq/storage` source/revision and version endpoint, all 15 native Storage integration checks, and the original browser upload, version restore, archive recovery, S3 endpoint and URL-signing-key screens. The fork's unit suite passed 5,134 tests (four skipped). Both platform and dashboard typechecks passed after repairing stale local dependency links from a removed comparison checkout. The preserved F025 project was not modified.
-
 
 ### F051–F055 native engine integration (acceptance in progress)
 
@@ -532,7 +529,6 @@ The development PostgreSQL image adds pgvector and wal2json to the existing Grap
 Verified native checks: analytics bucket/namespace/table create and list; vector bucket/index creation, vector insertion and similarity query; Realtime public broadcast, presence, RLS-protected private channel allow/deny, PostgreSQL INSERT delivery, configuration save/read/restore; Edge deployment, JWT enforcement, invocation, immutable versions, multipart source retrieval, original dashboard template invocation, and invalid-source rejection preserving the prior callable version. Temporary Realtime settings were restored.
 
 Browser checks so far: analytics bucket navigation, original function list/detail, Realtime settings persistence, and the original Edge tester returning HTTP 200 with the active version response. Full create/edit/delete browser acceptance, analytics/vector wrapper integration, restart/restore acceptance, and comprehensive scoped-token/isolation checks remain outstanding. Edge logs and performance collection belong to F057 and are not implemented here. Do not mark the five features fully accepted yet. SSO and Stripe partner onboarding remain pending.
-
 
 #### F051–F055 wrapper and lifecycle follow-up
 
@@ -556,3 +552,11 @@ OPENSTEAD_ENGINE_TEST_FIXTURE=/path/to/private-fixture.json node --env-file=.env
 Native checks cover Analytics foreign-schema import and SQL scan, Vector foreign-schema import and persisted vector reads, scoped-token read/write separation, cross-project denial, invalid-signature rejection, failed function deployment preserving the callable version, restart data/configuration preservation, and pause/resume recovery. Edge workers must pass readiness before the project returns healthy.
 
 In-app browser acceptance passed Realtime join/presence/broadcast/filter/listener stop, plus original Edge template creation, code editing, redeployment, HTTP 200 invocation, name save and confirmed deletion. The browser connection later became unavailable; the final Analytics/Vector wrapper UI acceptance remains pending. Non-empty Parquet append/read passed through the authenticated Iceberg/S3 gateways, followed by a native Iceberg FDW SQL scan returning the written row. All 15 standard Storage regression checks passed after the signing/TUS fixes. Do not mark the entire F051–F055 batch accepted on these partial checks. SSO and Stripe partner onboarding remain pending.
+
+#### Analytics and Vector browser follow-up
+
+The in-app browser verified native Vector wrapper installation, foreign-schema import, creating a three-dimensional index without metadata exclusions, generated SQL insertion of two vectors, SQL readback, and deleting the disposable index. Analytics wrapper installation and foreign-schema import also passed; the original SQL Editor returned the stored Parquet row (`id = 42`).
+
+These checks exposed and fixed empty metadata-list validation, missing bucket identity in index responses, normalized foreign-table name lookup, non-executable vector examples, and a deletion/refetch race. Project API keys now use the persisted project creation timestamp so repeated key reads do not falsely invalidate a newly installed catalog token. Existing JWT signature and project-scope validation remains in force.
+
+The browser tool became unavailable before visual rechecking of the final fixes and the remaining bucket/namespace controls. Those checks remain pending; this is not full browser acceptance of F051–F055. Native lifecycle and wrapper integration, focused UI tests, SQL-planner/provenance tests, and both typechecks passed. Disposable browser credentials, foreign schemas and saved SQL are cleaned separately without touching the preserved F025 project. SSO and Stripe partner onboarding remain pending.

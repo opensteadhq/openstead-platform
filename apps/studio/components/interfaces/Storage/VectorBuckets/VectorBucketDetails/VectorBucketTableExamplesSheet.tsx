@@ -27,6 +27,7 @@ import { CodeBlock } from 'ui-patterns/CodeBlock'
 
 import { useS3VectorsWrapperExtension } from '../useS3VectorsWrapper'
 import { useS3VectorsWrapperInstance } from '../useS3VectorsWrapperInstance'
+import { findVectorForeignTable, vectorDimensionExample } from '../VectorBuckets.utils'
 import { ApiKeysAccessNote } from '@/components/ui/ApiKeysAccessNote'
 import { DocsButton } from '@/components/ui/DocsButton'
 import { apiKeysQueryOptions, getKeys } from '@/data/api-keys/api-keys-query'
@@ -93,23 +94,10 @@ export const VectorBucketTableExamplesSheet = ({ index }: VectorBucketTableExamp
   )
 }
 
-const generateDimensionExample = (startValue: number, dimension: number) => {
-  if (dimension >= 3) {
-    // For 3+ dimensions, show only first 2 values with ellipsis
-    return `${startValue.toFixed(1)}, ${(startValue + 0.1).toFixed(1)}, ...`
-  } else if (dimension === 2) {
-    // For 2 dimensions, show both values
-    return `${startValue.toFixed(1)}, ${(startValue + 0.1).toFixed(1)}`
-  } else {
-    // For 1 dimension, show single value
-    return startValue.toFixed(1)
-  }
-}
-
 const generateDimensionComment = (dimension: number) => {
   // Only add comment for 3+ dimensions
   if (dimension >= 3) {
-    return ` // Data should match ${dimension} dimensions`
+    return ` /* Data should match ${dimension} dimensions */`
   }
   return ''
 }
@@ -152,7 +140,7 @@ function VectorBucketIndexExamples({
   const { secretKey } = apiKeysData ?? {}
 
   const { data: wrapperInstance } = useS3VectorsWrapperInstance({ bucketId })
-  const foreignTable = wrapperInstance?.tables?.find((x) => x.name === indexName)
+  const foreignTable = findVectorForeignTable(wrapperInstance?.tables, indexName)
 
   const { extension: wrappersExtension } = useS3VectorsWrapperExtension()
   const updatedImportForeignSchemaSyntax = !!wrappersExtension?.installed_version
@@ -162,8 +150,8 @@ function VectorBucketIndexExamples({
   const dimensionLabel = `Data should match ${dimension} dimension${dimension > 1 ? 's' : ''}`
   const startValue = 0.1
   const dimensionComment = generateDimensionComment(dimension)
-  const dimensionExample = generateDimensionExample(startValue, dimension)
-  const sqlComment = dimension >= 3 ? ` -- ${dimensionLabel}` : ''
+  const dimensionExample = vectorDimensionExample(startValue, dimension)
+  const sqlComment = dimension >= 3 ? ` /* ${dimensionLabel} */` : ''
 
   const sqlCode = `-- Insert multiple vectors
 insert into

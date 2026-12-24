@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ConfirmationModal } from 'ui-patterns/Dialogs/ConfirmationModal'
 
 import { useS3VectorsWrapperInstance } from './useS3VectorsWrapperInstance'
+import { findVectorForeignTable } from './VectorBuckets.utils'
 import { useFDWDropForeignTableMutation } from '@/data/fdw/fdw-drop-foreign-table-mutation'
 import { useVectorBucketIndexDeleteMutation } from '@/data/storage/vector-bucket-index-delete-mutation'
 import { useVectorBucketsIndexesQuery } from '@/data/storage/vector-buckets-indexes-query'
@@ -27,7 +28,7 @@ export const DeleteVectorTableModal = () => {
   const table = allIndexes.find((index) => index.indexName === selectedTableIdToDelete)
 
   const { data: wrapperInstance } = useS3VectorsWrapperInstance({ bucketId })
-  const foreignTable = wrapperInstance?.tables?.find((x) => x.name === table?.indexName)
+  const foreignTable = findVectorForeignTable(wrapperInstance?.tables, table?.indexName)
 
   const { mutateAsync: deleteForeignTable } = useFDWDropForeignTableMutation({
     onError: () => {},
@@ -38,10 +39,10 @@ export const DeleteVectorTableModal = () => {
     isPending: isDeleting,
     isSuccess: isSuccessDelete,
   } = useVectorBucketIndexDeleteMutation({
-    onSuccess: (_, vars) => {
+    onSuccess: async (_, vars) => {
       try {
         if (!!foreignTable) {
-          deleteForeignTable({
+          await deleteForeignTable({
             projectRef: project?.ref,
             connectionString: project?.connectionString,
             schemaName: foreignTable.schema,
@@ -70,7 +71,13 @@ export const DeleteVectorTableModal = () => {
   }
 
   useEffect(() => {
-    if (!!selectedTableIdToDelete && isSuccessIndexes && !table && !isSuccessDelete) {
+    if (
+      !!selectedTableIdToDelete &&
+      isSuccessIndexes &&
+      !table &&
+      !isSuccessDelete &&
+      !isDeleting
+    ) {
       toast(`Table ${selectedTableIdToDelete} cannot be found in your bucket`)
       setSelectedTableIdToDelete(null)
     }
@@ -80,6 +87,7 @@ export const DeleteVectorTableModal = () => {
     table,
     setSelectedTableIdToDelete,
     isSuccessDelete,
+    isDeleting,
   ])
 
   return (
@@ -87,7 +95,7 @@ export const DeleteVectorTableModal = () => {
       visible={!!table}
       loading={isDeleting}
       variant="destructive"
-      title={`Confirm to delete table "${table?.indexName}"`}
+      title={`Confirm to delete table "${table?.indexName ?? selectedTableIdToDelete}"`}
       onConfirm={onConfirmDelete}
       onCancel={() => setSelectedTableIdToDelete(null)}
     >

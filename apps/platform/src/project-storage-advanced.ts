@@ -58,7 +58,7 @@ projectStorageAdvanced.get(
       })
       if (!detail.ok) return relayStorage(detail)
       const result = z.object({ index: z.record(z.unknown()) }).parse(await detail.json())
-      indexes.push(result.index)
+      indexes.push({ ...result.index, vectorBucketName })
     }
     return c.json({ indexes, ...(list.nextToken ? { nextToken: list.nextToken } : {}) })
   }
@@ -83,7 +83,7 @@ projectStorageAdvanced.post(
       await storageUpstream(p, '/vector/CreateIndex', 'POST', {
         ...rest,
         vectorBucketName: name.parse(c.req.param('id')),
-        ...(metadataKeys
+        ...(metadataKeys?.length
           ? { metadataConfiguration: { nonFilterableMetadataKeys: metadataKeys } }
           : {}),
       })

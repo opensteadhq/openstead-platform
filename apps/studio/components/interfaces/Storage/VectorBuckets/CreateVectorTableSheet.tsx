@@ -22,7 +22,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from 'ui'
-import { Admonition } from 'ui-patterns/Admonition'
 import { FormItemLayout } from 'ui-patterns/form/FormItemLayout/FormItemLayout'
 import z from 'zod'
 
@@ -34,12 +33,9 @@ import { DocsButton } from '@/components/ui/DocsButton'
 import { useFDWImportForeignSchemaMutation } from '@/data/fdw/fdw-import-foreign-schema-mutation'
 import { useVectorBucketIndexCreateMutation } from '@/data/storage/vector-bucket-index-create-mutation'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
-import { useDeploymentMode } from '@/hooks/misc/useDeploymentMode'
 import { useSelectedProjectQuery } from '@/hooks/misc/useSelectedProject'
 import { DOCS_URL } from '@/lib/constants'
 import { isGreaterThanOrEqual } from '@/lib/semver'
-
-const isStagingLocal = process.env.NEXT_PUBLIC_ENVIRONMENT !== 'prod'
 
 const BUCKET_INDEX_NAME_REGEX = /^[a-z0-9](?:[a-z0-9.-]{1,61})?[a-z0-9]$/
 
@@ -106,7 +102,6 @@ interface CreateVectorTableSheetProps {
 
 export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetProps) => {
   const { data: project } = useSelectedProjectQuery()
-  const { isCli } = useDeploymentMode()
 
   const [visible, setVisible] = useQueryState(
     'newTable',
@@ -125,10 +120,6 @@ export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetPro
   const schema = (wrapperInstance?.server_options ?? [])
     .find((x) => x.startsWith('supabase_target_schema'))
     ?.split('supabase_target_schema=')[1]
-
-  // [Joshen] Can remove this once this restriction is removed
-  const showIndexCreationNotice =
-    isStagingLocal && !isCli && !!project && project?.region !== 'us-east-1'
 
   const defaultValues = {
     name: '',
@@ -233,15 +224,6 @@ export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetPro
           <SheetTitle>Create vector table</SheetTitle>
         </SheetHeader>
 
-        {showIndexCreationNotice && (
-          <Admonition
-            type="warning"
-            className="border-x-0 border-t-0 rounded-none"
-            title="Vector table creation is currently only supported for projects in us-east-1"
-            description={`This is only applicable to projects on local/staging (Project is currently in ${project.region})`}
-          />
-        )}
-
         <Form {...form}>
           <form
             id={formId}
@@ -285,7 +267,7 @@ export const CreateVectorTableSheet = ({ bucketName }: CreateVectorTableSheetPro
                   <FormItemLayout
                     name="dimension"
                     label="Dimension"
-                    description="Must be an integer between 1–4096."
+                    description="Must be an integer between 1–4000."
                     layout="horizontal"
                   >
                     <FormControl>

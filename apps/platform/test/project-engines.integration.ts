@@ -27,6 +27,10 @@ const service = await runtimeApiKey(
   openRuntimeSecrets(p.runtime_secrets).jwtSecret
 )
 const anon = await runtimeApiKey(p.ref, 'anon', openRuntimeSecrets(p.runtime_secrets).jwtSecret)
+assert.equal(
+  await runtimeApiKey(p.ref, 'service_role', openRuntimeSecrets(p.runtime_secrets).jwtSecret),
+  service
+)
 const base = 'http://127.0.0.1:8083',
   storage = `/platform/storage/${p.ref}`
 const bucket = `acceptance-${Date.now()}`,
@@ -136,6 +140,7 @@ try {
     dataType: 'float32',
     dimension: 3,
     distanceMetric: 'cosine',
+    metadataKeys: [],
   })
   await vector('PutVectors', {
     vectorBucketName: bucket,
@@ -144,6 +149,7 @@ try {
   })
   const indexes = await ok(storage + `/vector-buckets/${bucket}/indexes`)
   assert.equal(indexes.indexes[0].dimension, 3)
+  assert.equal(indexes.indexes[0].vectorBucketName, bucket)
   assert.equal(indexes.indexes[0].distanceMetric, 'cosine')
   console.log('Vector metadata and real vector persisted')
   const deployed = await deploy('Deno.serve(() => Response.json({preserved: true}))')
@@ -160,6 +166,10 @@ try {
   await ok(config, 'PATCH', { connection_pool: 3 })
   await ok(`/platform/projects/${p.ref}/restart`, 'POST', {})
   await waitForStatus('ACTIVE_HEALTHY')
+  assert.equal(
+    await runtimeApiKey(p.ref, 'service_role', openRuntimeSecrets(p.runtime_secrets).jwtSecret),
+    service
+  )
   assert.equal((await ok(config)).connection_pool, 3)
   const tables = await ok(storage + `/analytics-buckets/${bucket}/namespaces/acceptance/tables`)
   assert.ok(tables.data.some((t: { name: string }) => t.name === 'preserved'))

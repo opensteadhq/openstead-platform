@@ -11,10 +11,15 @@ import { projectAccess } from './projects.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 export const projectGateway = new Hono<Env>()
 export async function runtimeApiKey(ref: string, role: 'anon' | 'service_role', secret: string) {
+  const [project] = await sql<
+    { created_at: Date }[]
+  >`select created_at from openstead.projects where ref=${ref}`
+  // Project keys must remain identical across requests and process restarts.
+  const issuedAt = Math.floor(new Date(project?.created_at ?? Date.now()).getTime() / 1000)
   return new SignJWT({ role, ref, iss: 'openstead-project' })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setIssuedAt()
-    .setExpirationTime('10y')
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(issuedAt + 10 * 365 * 24 * 60 * 60)
     .sign(new TextEncoder().encode(secret))
 }
 projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
