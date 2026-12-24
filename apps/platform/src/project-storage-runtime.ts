@@ -1,3 +1,4 @@
+import { STORAGE_IMAGE, validateStorageImage } from './project-storage-source.ts'
 import { ensureStorageControl } from './project-storage-control.ts'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -8,7 +9,6 @@ import { sql } from './database.ts'
 import { docker, openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
 import { runtimeApiKey } from './project-gateway.ts'
 
-export const STORAGE_IMAGE = 'supabase/storage-api:v1.112.43'
 export const IMGPROXY_IMAGE = 'ghcr.io/imgproxy/imgproxy:v4.0.25'
 
 export async function ensureProjectStorage(project: RuntimeProject) {
@@ -17,6 +17,14 @@ export async function ensureProjectStorage(project: RuntimeProject) {
     .regex(/^[a-f0-9]{20}$/)
     .parse(project.ref)
   if (!project.runtime_secrets || !project.db_port) throw Error('Project database is unavailable.')
+  let imageId: string
+  try {
+    imageId = validateStorageImage(JSON.parse(await docker(['image', 'inspect', STORAGE_IMAGE])))
+  } catch {
+    throw Error(
+      'Build the pinned Openstead Storage fork with scripts/build-storage.ts before provisioning.'
+    )
+  }
   const secrets = openRuntimeSecrets(project.runtime_secrets)
   const base = `openstead-project-${ref}`
   const db = postgres({
@@ -196,7 +204,7 @@ export async function ensureProjectStorage(project: RuntimeProject) {
       '127.0.0.1::5000',
       '-p',
       '127.0.0.1::5001',
-      STORAGE_IMAGE,
+      imageId,
     ])
     const port = z.coerce
       .number()

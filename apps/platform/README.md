@@ -489,7 +489,7 @@ The integration fixture must name a disposable project `F041-F045 Browser Auth` 
 
 ### F046–F050: native Storage integration
 
-F046–F049 use the original bucket, object explorer, archive/version history, lifecycle, S3 and URL signing-key components. The local provisioner starts Storage API `v1.112.43`, imgproxy `v4.0.25`, an isolated object volume and an internal metadata database. The metadata database has no published port and keeps credentials/signing keys outside the customer database's backup/upgrade lifecycle. Runtime replacement preserves both volumes. Project deletion removes them; project pause stops the services.
+F046–F049 use the original bucket, object explorer, archive/version history, lifecycle, S3 and URL signing-key components. The local provisioner builds the pinned `opensteadhq/storage` fork (see `src/project-storage-source.ts`) and starts it with imgproxy `v4.0.25`, an isolated object volume and an internal metadata database. The metadata database has no published port and keeps credentials/signing keys outside the customer database's backup/upgrade lifecycle. Runtime replacement preserves both volumes. Project deletion removes them; project pause stops the services.
 
 Management requests enforce account membership, project roles, MFA and scoped-token permissions. Native Storage enforces object RLS, MIME/size limits, project JWT verification, signed URLs, resumable uploads and S3 signatures. Server credentials stay encrypted or in private temporary environment files. S3 secrets are returned only at creation. The project SQL owner can administer native Storage policies; application roles still require RLS policies.
 
@@ -505,3 +505,19 @@ pnpm --filter @openstead/platform typecheck
 The guarded fixture must name a disposable local project `F046-F050 Browser Storage` and contain its `ref` and the verified local account's `email` and `password`. The tests write/delete objects and policies, age disposable archived versions, exercise the real lifecycle worker and replace the Storage service. Never run them against a customer project or commit the fixture.
 
 Browser acceptance covered original bucket creation/settings, TUS upload, version retention, previous-version restore, archive/restore, lifecycle details, S3 configuration save/restore and signing-key status. Native acceptance additionally covers S3 credential revocation, URL signing-key rotation/revocation, download options, image transformation, scoped RLS and persistence. SSO and Stripe partner onboarding remain pending.
+
+
+### Building the Openstead Storage fork
+
+Storage source is pinned to a full commit in `src/project-storage-source.ts`. Build the exact fork before creating or restarting Storage runtimes:
+
+```sh
+pnpm --filter @openstead/platform exec node --env-file=.env scripts/build-storage.ts
+```
+
+This fetches only `https://github.com/opensteadhq/storage` at the pinned revision, builds its Dockerfile, and verifies OCI source/revision labels. It uses `OPENSTEAD_DOCKER_CONTEXT` from the platform environment. It neither publishes the image nor reads production credentials. The source checkout is temporary and removed afterward; the image remains in the selected Docker engine. Runtime startup checks provenance before changing project database state, then runs the inspected immutable image ID. Missing, upstream or stale images fail with build instructions. There is no upstream-image fallback.
+
+The fork's `openstead` branch publishes `ghcr.io/opensteadhq/storage:sha-<commit>` through `.github/workflows/openstead-image.yml`. Build/publish is distinct from deploying production Storage. Existing project files, lifecycle state and credentials remain in their own persistent volumes when the application image is replaced. The integration suite checks the running container's source/revision labels and native version endpoint, as well as all native Storage flows.
+
+
+Fork acceptance verified the running image's `opensteadhq/storage` source/revision and version endpoint, all 15 native Storage integration checks, and the original browser upload, version restore, archive recovery, S3 endpoint and URL-signing-key screens. The fork's unit suite passed 5,134 tests (four skipped). Both platform and dashboard typechecks passed after repairing stale local dependency links from a removed comparison checkout. The preserved F025 project was not modified.

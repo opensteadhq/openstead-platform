@@ -5,7 +5,8 @@ import { sql } from '../src/database.ts'
 import { runtimeApiKey } from '../src/project-gateway.ts'
 import postgres from 'postgres'
 import { ensureProjectStorage } from '../src/project-storage-runtime.ts'
-import { openRuntimeSecrets, type RuntimeProject } from '../src/project-runtime.ts'
+import { STORAGE_SOURCE, STORAGE_REVISION } from '../src/project-storage-source.ts'
+import { docker, openRuntimeSecrets, type RuntimeProject } from '../src/project-runtime.ts'
 
 const bucket = `native-checks-${Date.now().toString(36)}`
 const fixture = JSON.parse(await readFile(process.env.OPENSTEAD_STORAGE_FIXTURE!, 'utf8'))
@@ -55,6 +56,16 @@ async function ok(response: Response) {
 }
 after(async () => {
   await sql.end()
+})
+
+test('project runtime uses the pinned Openstead Storage fork', async () => {
+  const [container] = JSON.parse(
+    await docker(['inspect', `openstead-project-${fixture.ref}-storage`])
+  )
+  assert.equal(container.Config.Labels['org.opencontainers.image.source'], STORAGE_SOURCE)
+  assert.equal(container.Config.Labels['org.opencontainers.image.revision'], STORAGE_REVISION)
+  const response = await fetch(`http://127.0.0.1:${project.storage_admin_port}/version`)
+  assert.equal(await response.text(), `openstead-${STORAGE_REVISION}`)
 })
 
 test('native buckets enforce privacy, limits, MIME and object access', async () => {
