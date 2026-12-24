@@ -213,7 +213,7 @@ export const SupabaseProjectSelector = ({
                 </div>
               )}
               <span className="truncate">
-                {selectedSupabaseProject ? selectedSupabaseProject.name : 'Choose Supabase project'}
+                {selectedSupabaseProject ? selectedSupabaseProject.name : 'Choose Openstead project'}
               </span>
             </div>
           </Button>

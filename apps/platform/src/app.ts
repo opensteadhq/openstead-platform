@@ -1,4 +1,5 @@
 import { projectServiceLogs, captureGatewayLog } from './project-service-logs.ts'
+import { vercelIntegration } from './vercel-integration.ts'
 import { projectApiKeys, normalizeProjectKeys } from './project-api-keys.ts'
 import { standaloneCompute, standaloneComputeGateway } from './standalone-compute.ts'
 import { githubIntegration } from './github-integration.ts'
@@ -336,6 +337,7 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
 app.route('/', projectEdgeSecrets)
 app.route('/', standaloneComputeGateway)
 app.route('/', githubIntegration)
+app.route('/', vercelIntegration)
 app.route('/', projectEdgeTelemetry)
 app.route('/', projectDatabaseWebhooks)
 app.route('/', projectPitr)

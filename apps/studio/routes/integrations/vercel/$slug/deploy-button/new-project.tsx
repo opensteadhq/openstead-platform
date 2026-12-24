@@ -32,7 +32,7 @@ function VercelDeployButtonNewProjectRoute() {
 
 const PAGE_TITLE = buildStudioPageTitle({
   section: 'Create Vercel Project',
-  brand: 'Supabase',
+  brand: 'Openstead',
 })
 
 function VercelIntegration() {
@@ -233,7 +233,7 @@ function VercelIntegration() {
             <Admonition
               type="success"
               title="Project connected"
-              description="Your Supabase project is connected to Vercel."
+              description="Your Openstead project is connected to Vercel."
             />
             <Button asChild variant="primary" block>
               <Link to="/project/$ref" params={{ ref: newProjectRef }}>
@@ -291,7 +291,7 @@ function VercelConnectionError({
         <Admonition
           type="danger"
           title="Unable to connect to Vercel"
-          description={`Your Supabase project was still created. Error: ${message}`}
+          description={`Your Openstead project was still created. Error: ${message}`}
         />
       </div>
       <div className="flex h-12 items-center justify-end gap-x-2 border-t border-default bg-surface-100 px-card">

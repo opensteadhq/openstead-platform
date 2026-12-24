@@ -50,7 +50,7 @@ function VercelInstallRoute() {
 
 const PAGE_TITLE = buildStudioPageTitle({
   section: 'Install Vercel Integration',
-  brand: 'Supabase',
+  brand: 'Openstead',
 })
 
 function VercelIntegration() {
@@ -259,7 +259,7 @@ function VercelIntegration() {
       <InterstitialLayout
         logo={<VercelIntegrationLogo />}
         title="Install Vercel integration"
-        description="Choose the Supabase organization Vercel can connect to"
+        description="Choose the Openstead organization Vercel can connect to"
         footer={<VercelIntegrationFooter />}
       >
         <div className="px-6 pb-6">
@@ -299,10 +299,10 @@ function VercelIntegration() {
               {noOrganizations && (
                 <Admonition
                   type="warning"
-                  title="No Supabase organizations found"
+                  title="No Openstead organizations found"
                   description={
                     <>
-                      Create a Supabase organization before installing the Vercel integration. You
+                      Create a Openstead organization before installing the Vercel integration. You
                       can create a new organization{' '}
                       <a href="https://supabase.com/dashboard/new" target="_blank" rel="noreferrer">
                         here
@@ -380,7 +380,7 @@ function OrganizationSelect({
           if (org) onSelectedOrgChange(org)
         }}
       >
-        <SelectTrigger size="small" aria-label="Supabase organization to install Vercel into">
+        <SelectTrigger size="small" aria-label="Openstead organization to install Vercel into">
           <SelectValue placeholder="Choose an organization" />
         </SelectTrigger>
         <SelectContent>

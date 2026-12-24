@@ -44,7 +44,7 @@ function VercelChooseProjectRoute() {
 
 const PAGE_TITLE = buildStudioPageTitle({
   section: 'Connect Vercel Project',
-  brand: 'Supabase',
+  brand: 'Openstead',
 })
 
 function VercelChooseProjectPage() {

@@ -1,0 +1,88 @@
+import { z } from 'zod'
+import { HTTPException } from 'hono/http-exception'
+export const vercelSettings = z
+  .object({
+    OPENSTEAD_VERCEL_CLIENT_ID: z.string().optional(),
+    OPENSTEAD_VERCEL_CLIENT_SECRET: z.string().optional(),
+    OPENSTEAD_VERCEL_SLUG: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .default('openstead'),
+  })
+  .parse(process.env)
+export const vercelTokenSchema = z.object({
+  access_token: z.string().min(1),
+  installation_id: z.string().regex(/^icfg_[A-Za-z0-9]+$/),
+  user_id: z.string(),
+  team_id: z.string().nullish(),
+  expires_in: z.number().positive().optional(),
+})
+const cache = new Map<string, { token: string; expires: number }>()
+const pending = new Map<string, Promise<string>>()
+export async function vercelExchange(fields: Record<string, string>) {
+  const { OPENSTEAD_VERCEL_CLIENT_ID: id, OPENSTEAD_VERCEL_CLIENT_SECRET: secret } = vercelSettings
+  if (!id || !secret)
+    throw new HTTPException(503, {
+      message: 'Configure the Openstead Vercel integration credentials.',
+    })
+  const response = await fetch('https://api.vercel.com/v2/oauth/access_token', {
+    method: 'POST',
+    headers: {
+      authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64'),
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams(fields),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok)
+    throw new HTTPException(response.status === 429 ? 429 : 502, {
+      message: 'Vercel authorization failed. Reinstall the integration and try again.',
+    })
+  return vercelTokenSchema.parse(await response.json())
+}
+export async function vercelToken(installation: string) {
+  const entry = cache.get(installation)
+  if (entry && entry.expires > Date.now() + 120000) return entry.token
+  let promise = pending.get(installation)
+  if (!promise) {
+    promise = vercelExchange({ grant_type: 'client_credentials', installation_id: installation })
+      .then((value) => {
+        if (value.installation_id !== installation) throw new Error('Vercel installation mismatch')
+        cache.set(installation, {
+          token: value.access_token,
+          expires: Date.now() + (value.expires_in ?? 3600) * 1000,
+        })
+        return value.access_token
+      })
+      .finally(() => pending.delete(installation))
+    pending.set(installation, promise)
+  }
+  return promise
+}
+export async function vercelRequest(
+  installation: { configuration_id: string; team_id: string | null },
+  path: string,
+  method = 'GET',
+  body?: unknown
+) {
+  if (!path.startsWith('/') || path.startsWith('//')) throw Error('Invalid Vercel path')
+  const url = new URL(path, 'https://api.vercel.com')
+  if (installation.team_id) url.searchParams.set('teamId', installation.team_id)
+  const response = await fetch(url, {
+    method,
+    headers: {
+      authorization: 'Bearer ' + (await vercelToken(installation.configuration_id)),
+      'content-type': 'application/json',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok)
+    throw new HTTPException(response.status === 404 ? 404 : response.status === 429 ? 429 : 502, {
+      message:
+        'Vercel could not complete this operation. Check installation permissions and try again.',
+    })
+  return response.status === 204 ? null : response.json()
+}

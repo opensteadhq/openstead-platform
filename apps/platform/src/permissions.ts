@@ -103,7 +103,7 @@ permissionRoutes.get('/', async (c) => {
           {
             ...scope,
             actions: ['update', 'create', 'delete'],
-            resources: ['members', 'billing', 'projects'],
+            resources: ['members', 'billing', 'projects', 'integrations.vercel_connections'],
           },
         ]
       return [read]

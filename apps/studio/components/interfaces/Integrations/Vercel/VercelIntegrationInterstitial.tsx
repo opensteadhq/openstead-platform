@@ -30,7 +30,7 @@ export function VercelIntegrationLogo() {
 export function VercelIntegrationFooter() {
   return (
     <p className="text-xs text-foreground-lighter">
-      You can remove this integration at any time from Vercel or the Supabase dashboard.
+      You can remove this integration at any time from Vercel or the Openstead dashboard.
     </p>
   )
 }
@@ -61,7 +61,7 @@ export function VercelEnvVarsSyncDescription() {
           </div>
         </HoverCardContent>
       </HoverCard>{' '}
-      will be synced to your Vercel project.
+      can be synced to your Vercel project after connection.
     </>
   )
 }

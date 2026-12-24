@@ -120,12 +120,7 @@ export const VercelSection = ({ isProjectScoped = false }: { isProjectScoped?: b
     [deleteVercelConnection, org?.slug]
   )
 
-  const integrationUrl =
-    process.env.NEXT_PUBLIC_ENVIRONMENT === 'prod'
-      ? 'https://vercel.com/integrations/supabase'
-      : process.env.NEXT_PUBLIC_ENVIRONMENT === 'staging'
-        ? `https://vercel.com/integrations/supabase-staging`
-        : 'https://vercel.com/integrations/supabase-local'
+  const integrationUrl = 'https://vercel.com/integrations/openstead'
 
   let connections =
     (isProjectScoped
@@ -139,8 +134,8 @@ export const VercelSection = ({ isProjectScoped = false }: { isProjectScoped?: b
     'connection'
   )} `
   const description = isProjectScoped
-    ? 'Connect Vercel projects to this Supabase project. Supabase keeps environment variables up to date in each connected Vercel project.'
-    : 'Connect your Vercel teams to this Supabase organization. Supabase keeps environment variables up to date in each connected project. You can also link multiple Vercel projects to the same Supabase project.'
+    ? 'Connect Vercel projects to this Openstead project. Openstead synchronizes environment variables when you choose Sync in each connected Vercel project.'
+    : 'Connect your Vercel teams to this Openstead organization. Openstead synchronizes environment variables when you choose Sync in each connected project. You can also link multiple Vercel projects to the same Openstead project.'
 
   return (
     <PageSection id="vercel">
@@ -242,7 +237,7 @@ export const VercelSection = ({ isProjectScoped = false }: { isProjectScoped?: b
             {vercelProjectCount > 0 && vercelIntegration !== undefined && (
               <p className="text-sm text-foreground-light">
                 Your Vercel connection can access {vercelProjectCount} Vercel projects. To change
-                which projects Supabase may use, open your organization’s{' '}
+                which projects Openstead may use, open your organization’s{' '}
                 <InlineLink href={getIntegrationConfigurationUrl(vercelIntegration)}>
                   Vercel integration settings
                 </InlineLink>
