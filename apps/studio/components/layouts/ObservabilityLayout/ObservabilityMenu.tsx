@@ -14,7 +14,6 @@ import {
   useGenerateObservabilityMenu,
 } from './ObservabilityMenu.utils'
 import { ObservabilityMenuItem } from './ObservabilityMenuItem'
-import { CreateReportModal } from '@/components/interfaces/Reports/CreateReportModal'
 import { UpdateCustomReportModal } from '@/components/interfaces/Reports/UpdateModal'
 import { ButtonTooltip } from '@/components/ui/ButtonTooltip'
 import { ProductMenu } from '@/components/ui/ProductMenu'
@@ -50,7 +49,7 @@ export const ObservabilityMenu = () => {
   })
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
-  const [showNewReportModal, setShowNewReportModal] = useQueryState(
+  const [, setShowNewReportModal] = useQueryState(
     'newReport',
     parseAsBoolean.withDefault(false).withOptions({ history: 'push', clearOnDefault: true })
   )
@@ -212,12 +211,6 @@ export const ObservabilityMenu = () => {
               </div>
             </div>
           </ConfirmationModal>
-
-          <CreateReportModal
-            visible={showNewReportModal}
-            onCancel={() => setShowNewReportModal(false)}
-            afterSubmit={() => setShowNewReportModal(false)}
-          />
         </div>
       )}
     </div>
