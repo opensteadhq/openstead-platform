@@ -72,7 +72,12 @@ const RootLayout = ({ children }: { children: React.ReactNode }) => {
         <div
           className="sr-only"
           aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: LLMS_TXT_DIRECTIVE_HTML }}
+          dangerouslySetInnerHTML={{
+            __html: LLMS_TXT_DIRECTIVE_HTML.replaceAll(
+              'https://supabase.com/docs',
+              'https://openstead.tech/docs'
+            ),
+          }}
         />
         <SkipToContent href={`#${DOCS_CONTENT_CONTAINER_ID}`} />
         <TelemetryTagManager />

@@ -4,7 +4,9 @@
   "metadata:title": "Openstead Docs",
   "navigation:logo": {
     "light": "/docs/supabase-light.svg",
-    "dark": "/docs/supabase-dark.svg"
+    "dark": "/docs/supabase-dark.svg",
+    "width": 116,
+    "height": 20
   },
   "mcp:servers": {
     "local": "http://localhost:54321/mcp",

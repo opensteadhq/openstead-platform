@@ -2,7 +2,6 @@ import { passkeyCheckPlugin } from './tests/manual/passkey-check.plugin'
 /* eslint-disable no-restricted-exports */
 
 import fs from 'node:fs'
-import { request as httpRequest } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -349,27 +348,20 @@ export function sentryForFinalOutputs(
   })
 }
 
+// The original Next docs app owns its development asset graph and HMR server.
+// Redirect local docs requests there instead of mixing Next and Vite client runtimes.
 function opensteadDocsProxy(): Plugin {
   return {
-    name: 'openstead-docs-proxy',
+    name: 'openstead-docs-development',
     enforce: 'pre',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!/^\/docs(?:[/?]|$)/.test(req.url ?? '')) return next()
-        const upstream = httpRequest(
-          new URL(req.url!, 'http://127.0.0.1:3001'),
-          { method: req.method, headers: { ...req.headers, host: 'localhost:3001' } },
-          (response) => {
-            res.writeHead(response.statusCode ?? 502, response.headers)
-            response.pipe(res)
-          }
-        )
-        upstream.setTimeout(30000, () => upstream.destroy())
-        upstream.on('error', () => {
-          if (!res.headersSent) res.writeHead(503, { 'Content-Type': 'text/plain' })
-          res.end('Documentation is starting. Refresh shortly.')
+        res.writeHead(307, {
+          Location: new URL(req.url!, 'http://localhost:3001').href,
+          'Cache-Control': 'no-store',
         })
-        req.pipe(upstream)
+        res.end()
       })
     },
   }
@@ -481,13 +473,6 @@ export default defineConfig(({ command, mode }) => {
   return {
     server: {
       host: '127.0.0.1',
-      proxy: {
-        '/docs/_next/hmr': {
-          target: 'http://127.0.0.1:3001',
-          ws: true,
-          changeOrigin: true,
-        },
-      },
       port: 3000,
     },
     preview: {

@@ -107,7 +107,11 @@ const useDocsSearchV2 = ({ endpoint, reshape = reshapeResult }: UseDocsSearchV2O
 
       try {
         const params = new URLSearchParams({ q: query.trim() })
-        const response = await fetch(`${endpoint}?${params}`)
+        const response = await fetch(`${endpoint}?${params}`, {
+          signal: AbortSignal.timeout(15000),
+        })
+        if (!response.ok)
+          throw new Error(`Documentation search returned ${response.status}. Try again shortly.`)
         const data = await response.json()
         if (!Array.isArray(data)) {
           throw new Error(data?.error ?? "didn't get expected results array")
