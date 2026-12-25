@@ -1,3 +1,5 @@
+import { quotaUsageApi } from './quota-usage-api.ts'
+import { enforceGatewayQuota } from './quota-worker.ts'
 import Stripe from 'stripe'
 import { billingWebhooks } from './billing-webhooks.ts'
 import { billingApi } from './billing-api.ts'
@@ -201,6 +203,7 @@ app.use('*', async (c, next) => {
 })
 app.use('/project/*', captureGatewayLog)
 app.use('/project/*', normalizeProjectKeys)
+app.use('/project/*', enforceGatewayQuota)
 app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)
 app.route('/', projectDisk)
@@ -265,6 +268,7 @@ app.route('/platform/organizations', oauthApps)
 app.route('/platform/organizations', oauthSecrets)
 app.route('/', billingWebhooks)
 app.route('/', billingApi)
+app.route('/', quotaUsageApi)
 app.route('/', pipelineUsageApi)
 app.route('/platform/organizations', organizations)
 app.route('/platform/projects', sqlContent)

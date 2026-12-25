@@ -1,3 +1,4 @@
+import { requireQuota } from './quota-worker.ts'
 import { ensureEventTriggerManagement } from './project-event-triggers.ts'
 import { registerEditorJob, cancelEditorJob } from './sql-editor-jobs.ts'
 import { isTableQuery, planTableQuery } from './table-query-plan.ts'
@@ -105,6 +106,15 @@ export async function executeSettingsQuery(c: Context<Env>) {
     throw new HTTPException(403, { message: 'Your role cannot change database objects or rows.' })
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (
+    write &&
+    !cancellation &&
+    plan?.statements.some(
+      (statement) =>
+        !/^\s*(?:delete|drop|truncate|vacuum|reindex|grant|revoke|select)\b/i.test(statement.sql)
+    )
+  )
+    await requireQuota(p.ref, 'DATABASE_SIZE')
   if (cancellation) {
     await cancelEditorJob(executionId!, c.get('account').id, p.ref)
     return c.json([{ cancelled: true }])

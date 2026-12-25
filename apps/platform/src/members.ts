@@ -65,7 +65,7 @@ members.post('/:slug/members/invitations', async (c) => {
         if (exists.length)
           throw new HTTPException(409, { message: 'This user is already an organization member.' })
         await tx`insert into openstead.invitations(organization_id,email,role,token_hash,created_by,expires_at) values(${org.id},${email},${role},${tokenHash(token)},${c.get('account').id},now()+interval '7 days') on conflict(organization_id,email) do update set token_hash=excluded.token_hash,role=excluded.role,created_at=now(),expires_at=excluded.expires_at,created_by=excluded.created_by`
-        await sendInvitation(email, org.name, org.slug, token)
+        await sendInvitation(email, org.name, org.slug, token, tx)
         await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${org.id},'organization.invitation.sent',${tx.json({ email, role })})`
       })
       succeeded.push(email)

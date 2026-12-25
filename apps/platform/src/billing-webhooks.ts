@@ -1,3 +1,4 @@
+import { queueBillingNotification } from './billing-mail.ts'
 import { reconcileCreditRefund } from './billing-refunds.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -40,6 +41,7 @@ billingWebhooks.post('/platform/stripe/webhook', async (c) => {
     const customer = event.data.object.customer
     if (customer) await syncSubscription(typeof customer === 'string' ? customer : customer.id)
   }
+  await queueBillingNotification(event)
   await sql`insert into openstead.billing_events(id,type) values(${event.id},${event.type}) on conflict do nothing`
   return c.json({ received: true })
 })

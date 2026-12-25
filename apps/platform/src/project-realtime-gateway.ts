@@ -1,3 +1,4 @@
+import { requireQuota, recordQuotaUsage } from './quota-worker.ts'
 import { recordRealtimeGateway } from './project-service-logs.ts'
 import {
   isLegacyProjectKey,
@@ -62,6 +63,7 @@ export function attachRealtimeUpgrades(server: Server) {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
         return
       }
+      await requireQuota(p.ref, 'EGRESS')
       projectRef = p.ref
       const normalize = async (value: string) =>
         sql.begin(async (tx) => {
@@ -134,11 +136,24 @@ export function attachRealtimeUpgrades(server: Server) {
             14 * 60 * 1000
           )
           maxLifetime.unref()
+          let quotaBytes = 0
+          const flushQuota = async () => {
+            const bytes = quotaBytes
+            quotaBytes = 0
+            try {
+              await recordQuotaUsage(p.ref, 'EGRESS', bytes)
+            } catch (error) {
+              quotaBytes += bytes
+              throw error
+            }
+          }
           let checking = false
           const revocations = setInterval(async () => {
             if (checking) return
             checking = true
             try {
+              await flushQuota()
+              await requireQuota(p.ref, 'EGRESS')
               const [row] =
                 await sql`select runtime_secrets from openstead.projects where ref=${p.ref} and status='ACTIVE_HEALTHY'`
               if (!row?.runtime_secrets) {
@@ -204,10 +219,18 @@ export function attachRealtimeUpgrades(server: Server) {
           })
           upstream!.on('message', (data, binary) => {
             if (accepted.bufferedAmount > 4194304) accepted.close(1009, 'Message backlog exceeded')
-            else if (accepted.readyState === WebSocket.OPEN) accepted.send(data, { binary })
+            else if (accepted.readyState === WebSocket.OPEN) {
+              quotaBytes += Array.isArray(data)
+                ? data.reduce((sum, b) => sum + b.length, 0)
+                : data instanceof ArrayBuffer
+                  ? data.byteLength
+                  : data.length
+              accepted.send(data, { binary })
+            }
           })
           upstream!.on('close', () => accepted.close(1012, 'Realtime connection closed'))
           accepted.on('close', () => {
+            void flushQuota().catch(() => console.error('Realtime usage accounting failed.'))
             clearTimeout(maxLifetime)
             clearInterval(revocations)
             upstream?.close()

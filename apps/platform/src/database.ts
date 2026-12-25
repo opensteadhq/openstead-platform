@@ -1,3 +1,4 @@
+import { migrateServiceWorkers } from './service-worker-schema.ts'
 import { migrateBilling } from './billing-schema.ts'
 import { migratePipelines } from './project-pipeline-schema.ts'
 import { migrateMarketplace } from './marketplace-schema.ts'
@@ -133,5 +134,6 @@ export async function migrate() {
     await migrateStandaloneCompute(tx)
     await migrateSqlEditor(tx)
     await migrateBilling(tx)
+    await migrateServiceWorkers(tx)
   })
 }

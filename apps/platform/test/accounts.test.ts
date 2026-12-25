@@ -18,14 +18,19 @@ async function request(path: string, token?: string, method = 'GET', body?: obje
     body: body ? JSON.stringify(body) : undefined,
   })
 }
-async function messageFor(email: string, subject?: string) {
-  for (let attempt = 0; attempt < 40; attempt++) {
+async function messageFor(email: string, subject?: string, seen?: Set<string>) {
+  for (let attempt = 0; attempt < 100; attempt++) {
     const list = await (await fetch('http://localhost:8025/api/v1/messages')).json()
     const match = list.messages.find(
-      (m: { To: { Address: string }[]; Subject: string }) =>
-        m.To.some((t) => t.Address === email) && (!subject || m.Subject.includes(subject))
+      (m: { ID: string; To: { Address: string }[]; Subject: string }) =>
+        !seen?.has(m.ID) &&
+        m.To.some((t) => t.Address === email) &&
+        (!subject || m.Subject.includes(subject))
     )
-    if (match) return (await fetch('http://localhost:8025/api/v1/message/' + match.ID)).json()
+    if (match) {
+      seen?.add(match.ID)
+      return (await fetch('http://localhost:8025/api/v1/message/' + match.ID)).json()
+    }
     await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error('Expected account email was not delivered')
@@ -1100,11 +1105,12 @@ test('F007 invitations rotate on resend, cancel and expire safely, and original 
       role_id: 3,
     })
   assert.equal((await invite()).status, 201)
-  const firstMail = await messageFor(member.email, 'Join your team')
+  const seenInvitations = new Set<string>()
+  const firstMail = await messageFor(member.email, 'Join your team', seenInvitations)
   const firstURL = new URL(firstMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0])
   const first = firstURL.searchParams.get('token')!
   assert.equal((await invite()).status, 201)
-  const newMail = await messageFor(member.email, 'Join your team')
+  const newMail = await messageFor(member.email, 'Join your team', seenInvitations)
   const second = new URL(
     newMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
   ).searchParams.get('token')!
@@ -1129,7 +1135,7 @@ test('F007 invitations rotate on resend, cancel and expire safely, and original 
     403
   )
   await invite()
-  const thirdMail = await messageFor(member.email, 'Join your team')
+  const thirdMail = await messageFor(member.email, 'Join your team', seenInvitations)
   const third = new URL(
     thirdMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
   ).searchParams.get('token')!
@@ -1139,7 +1145,7 @@ test('F007 invitations rotate on resend, cancel and expire safely, and original 
     403
   )
   await invite()
-  const fourthMail = await messageFor(member.email, 'Join your team')
+  const fourthMail = await messageFor(member.email, 'Join your team', seenInvitations)
   const fourth = new URL(
     fourthMail.Text.match(/http:\/\/localhost:8082\/join[^\s<>]+/)[0]
   ).searchParams.get('token')!

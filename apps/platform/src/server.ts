@@ -1,3 +1,5 @@
+import { runMailDelivery } from './mail-worker.ts'
+import { runQuotaWorker } from './quota-worker.ts'
 import { runPipelineMetering } from './project-pipeline-metering.ts'
 import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
 import { runProjectLogDrains } from './project-log-drains.ts'
@@ -36,6 +38,36 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.POR
   console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
 )
 attachRealtimeUpgrades(server as Server)
+let quotaRunning = false
+const quotaPass = async () => {
+  if (quotaRunning) return
+  quotaRunning = true
+  try {
+    await runQuotaWorker()
+  } catch {
+    console.error('Quota worker failed; retrying.')
+  } finally {
+    quotaRunning = false
+  }
+}
+void quotaPass()
+const quotaTimer = setInterval(() => void quotaPass(), 60000)
+quotaTimer.unref()
+let mailRunning = false
+const mailPass = async () => {
+  if (mailRunning) return
+  mailRunning = true
+  try {
+    await runMailDelivery()
+  } catch {
+    console.error('Mail delivery worker failed; retrying.')
+  } finally {
+    mailRunning = false
+  }
+}
+void mailPass()
+const mailTimer = setInterval(() => void mailPass(), 5000)
+mailTimer.unref()
 let logsRunning = false
 const collectLogs = async () => {
   if (logsRunning) return
@@ -137,7 +169,15 @@ const pipelineMeterTimer = setInterval(
   5000
 )
 pipelineMeterTimer.unref()
+let shuttingDown = false
 async function shutdown() {
+  if (shuttingDown) return
+  shuttingDown = true
+  // Stream collectors must not leave a deployment or watch restart waiting indefinitely.
+  const deadline = setTimeout(() => process.exit(1), 15000)
+  deadline.unref()
+  clearInterval(quotaTimer)
+  clearInterval(mailTimer)
   clearInterval(pipelineMeterTimer)
   clearInterval(authLogsTimer)
   clearInterval(drainTimer)
@@ -149,7 +189,7 @@ async function shutdown() {
   await stopServiceLogs()
   await stopEdgeLogCollectors()
   await stopAuthLogCollectors()
-  await sql.end()
+  await sql.end({ timeout: 5 })
   process.exit(0)
 }
 process.once('SIGINT', shutdown)

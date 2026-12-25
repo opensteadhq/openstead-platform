@@ -2,7 +2,6 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
-import { sendAccountMail } from './mail.ts'
 import { authenticate, type Env } from './security.ts'
 
 export const accountDeletion = new Hono<Env>()
@@ -71,13 +70,4 @@ export async function runAccountMaintenance() {
       await tx`insert into openstead.account_mail(recipient,subject,body) values(${user.email},'Openstead account deleted',${'Your Openstead account and its personal data have been deleted. You can no longer sign in with this account.'})`
     })
   }
-  await sql.begin(async (tx) => {
-    const messages = await tx<
-      { id: string; recipient: string; subject: string; body: string }[]
-    >`select id,recipient,subject,body from openstead.account_mail order by id limit 20 for update skip locked`
-    for (const message of messages) {
-      await sendAccountMail(message.recipient, message.subject, message.body)
-      await tx`delete from openstead.account_mail where id=${message.id}`
-    }
-  })
 }

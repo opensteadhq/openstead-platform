@@ -182,6 +182,6 @@ export async function syncSubscription(customer: string) {
       message:
         'The subscription price is not mapped to an Openstead plan. Review billing configuration.',
     })
-  await sql`update openstead.billing_accounts set subscription_id=${sub?.id ?? null},subscription_status=${sub?.status ?? null},plan=${tier},updated_at=now() where organization_id=${a.organization_id}`
+  await sql`update openstead.billing_accounts set period_start=${sub?.items.data[0] ? new Date(sub.items.data[0].current_period_start * 1000) : null},period_end=${sub?.items.data[0] ? new Date(sub.items.data[0].current_period_end * 1000) : null},subscription_id=${sub?.id ?? null},subscription_status=${sub?.status ?? null},plan=${tier},updated_at=now() where organization_id=${a.organization_id}`
   return sub
 }
