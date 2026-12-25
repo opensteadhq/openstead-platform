@@ -30,16 +30,18 @@ function MaintenancePage() {
 
   const imgUrl = useMemo(
     () =>
-      isDarkMode ? `${BASE_PATH}/img/supabase-dark.svg` : `${BASE_PATH}/img/supabase-light.svg`,
+      isDarkMode
+        ? `${BASE_PATH}/img/openstead/wordmark-white.svg`
+        : `${BASE_PATH}/img/openstead/wordmark-black.svg`,
     [isDarkMode]
   )
 
   return (
     <>
-      <title>Supabase | Under Maintenance</title>
+      <title>Openstead | Under Maintenance</title>
       <div className="flex flex-col items-center gap-6 text-center">
         <div className="flex items-center justify-center mb-4">
-          <img src={imgUrl} alt="Supabase" className="h-8" />
+          <img src={imgUrl} alt="Openstead" className="h-8" />
         </div>
         <div className="space-y-1">
           <h1 className="text-2xl font-medium text-foreground">Under Maintenance</h1>
@@ -50,10 +52,10 @@ function MaintenancePage() {
         <p className="text-sm text-foreground-lighter max-w-xs mx-auto">
           If you need support while the dashboard is inaccessible, you can email us at{' '}
           <a
-            href="mailto:support+maintenance@supabase.io"
+            href="mailto:support@openstead.tech"
             className="text-foreground-light underline hover:text-foreground"
           >
-            support+maintenance@supabase.io
+            support@openstead.tech
           </a>
         </p>
         <div className="flex flex-col items-center gap-2 mt-4">

@@ -45,7 +45,7 @@ function RealtimeSettingsPage() {
               <Admonition
                 type="default"
                 title="Realtime settings are not available for self-hosted projects"
-                description="Realtime settings are only available for Supabase Platform projects."
+                description="Realtime settings are only available for Openstead Platform projects."
               />
             ) : (
               <RealtimeSettings />

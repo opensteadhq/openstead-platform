@@ -25,7 +25,7 @@ export const PARTNER_TO_NAME = {
   [MANAGED_BY.VERCEL_MARKETPLACE]: 'Vercel Marketplace',
   [MANAGED_BY.AWS_MARKETPLACE]: 'AWS Marketplace',
   [MANAGED_BY.STRIPE_PROJECTS]: 'Stripe Projects',
-  [MANAGED_BY.SUPABASE]: 'Supabase',
+  [MANAGED_BY.SUPABASE]: 'Openstead',
 } as const
 
 function PartnerManagedResource({

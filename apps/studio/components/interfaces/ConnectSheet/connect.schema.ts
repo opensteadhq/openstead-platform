@@ -33,7 +33,7 @@ export const INSTALL_COMMANDS: Record<string, string> = {
   supabaseflutter: 'flutter pub add supabase_flutter',
   supabaseswift: 'swift package add-dependency https://github.com/supabase/supabase-swift',
   supabasekt: 'implementation("io.github.jan-tennert.supabase:supabase-kt:VERSION")',
-  supabasedotnet: 'dotnet add package Supabase',
+  supabasedotnet: 'dotnet add package Openstead',
 }
 
 /**
@@ -78,7 +78,7 @@ const frameworkConfigureStep: StepDefinition = {
 const dotnetUnityInstallStep: StepDefinition = {
   id: 'install',
   title: 'Install package',
-  description: 'Add the Supabase SDK to your Unity project.',
+  description: 'Add the Openstead SDK to your Unity project.',
   content: 'dotnet/unity/install',
 }
 
@@ -151,7 +151,7 @@ const mcpConfigureStep: StepDefinition = {
 // Codex-specific MCP steps
 const codexAddServerStep: StepDefinition = {
   id: 'codex-add-server',
-  title: 'Add the Supabase MCP server to Codex',
+  title: 'Add the Openstead MCP server to Codex',
   description: 'Run this command to add the server.',
   content: 'steps/mcp/codex/add-server',
 }
@@ -219,13 +219,13 @@ const skillsInstallStep: StepDefinition = {
   title: 'Install Agent Skills',
   optional: true,
   description:
-    'Agent Skills give AI coding tools ready-made instructions, scripts, and resources for working with Supabase more accurately and efficiently.',
+    'Agent Skills give AI coding tools ready-made instructions, scripts, and resources for working with Openstead more accurately and efficiently.',
   content: 'steps/skills-install',
 }
 
 const serverSkillsInstallStep: StepDefinition = {
   id: 'install-skills',
-  title: 'Install the Supabase Server skill',
+  title: 'Install the Openstead Server skill',
   optional: true,
   description: 'Give AI coding tools instructions for building APIs with @supabase/server.',
   content: 'steps/skills-install',

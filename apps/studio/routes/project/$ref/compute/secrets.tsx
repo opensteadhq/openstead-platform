@@ -44,14 +44,14 @@ function ComputeSecretsPage() {
             {isCli && (
               <Admonition
                 type="default"
-                title="Local development with the Supabase CLI"
-                description={<p>Add custom secrets from the Supabase CLI.</p>}
+                title="Local development with the Openstead CLI"
+                description={<p>Add custom secrets from the Openstead CLI.</p>}
               />
             )}
             {isSelfHosted && (
               <Admonition
                 type="default"
-                title="Self-hosted Supabase"
+                title="Self-hosted Openstead"
                 description={<p>Set custom secrets via environment variables.</p>}
               />
             )}

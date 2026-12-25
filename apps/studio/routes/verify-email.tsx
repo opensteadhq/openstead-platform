@@ -7,7 +7,7 @@ export const Route = createFileRoute('/verify-email')({
   component: VerifyEmailPage,
 })
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Email Verification', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Email Verification', brand: 'Openstead' })
 
 function VerifyEmailPage() {
   return (

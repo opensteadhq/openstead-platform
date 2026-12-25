@@ -78,7 +78,7 @@ export function LogUser({
     return (
       <div className="py-2">
         <p className="px-4 py-2 text-sm text-foreground-lighter">
-          This subject isn&apos;t a Supabase Auth user, so it may come from a third-party auth
+          This subject isn&apos;t a Openstead Auth user, so it may come from a third-party auth
           provider.
         </p>
         <UserIdRow label="Subject" userId={requestUser.userId} />

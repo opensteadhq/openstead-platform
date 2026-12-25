@@ -37,7 +37,7 @@ export const HomeIcon = ({ className }: { className?: string }) => {
         >
           <img
             alt="Openstead"
-            src={`${BASE_PATH}/img/supabase-logo.svg`}
+            src={`${BASE_PATH}/img/openstead/favicon.svg`}
             className={largeLogo ? 'h-[20px]' : 'h-[18px]'}
           />
           <span className="sr-only">Back to organization home</span>

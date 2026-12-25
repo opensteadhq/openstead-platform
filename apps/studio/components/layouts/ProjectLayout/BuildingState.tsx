@@ -92,7 +92,7 @@ const BuildingState = () => {
                 <ChecklistItem
                   description={
                     <p className="text-sm text-foreground-light">
-                      Browse the Supabase{' '}
+                      Browse the Openstead{' '}
                       <a
                         href={`${DOCS_URL}`}
                         className="mb-0 text-primary transition-colors hover:text-primary-hover"

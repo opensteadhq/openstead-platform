@@ -115,13 +115,13 @@ const LibrarySuggestions = ({ library }: LibrarySuggestionsProps) => {
           )}
         >
           <div className="space-y-1">
-            <p className="text-sm">supabase</p>
+            <p className="text-sm">Openstead</p>
             <p className="text-sm text-foreground-light">For any issues about our API</p>
           </div>
           <div>
             <Button asChild icon={<ExternalLinkIcon size={14} strokeWidth={1.5} />}>
               <a
-                href="https://github.com/supabase/supabase"
+                href="https://github.com/opensteadhq/openstead-platform/issues"
                 target="_blank"
                 rel="noreferrer noopener"
               >

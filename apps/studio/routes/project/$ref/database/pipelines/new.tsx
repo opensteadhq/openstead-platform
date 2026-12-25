@@ -115,7 +115,7 @@ function PipelineCreationPage() {
       <>
         {status}
         <div className="flex min-h-screen flex-col bg-dash-sidebar">
-          <title>New Pipeline | Supabase</title>
+          <title>New Pipeline | Openstead</title>
           <PipelineCreationHeader onClose={handleClose} onNavigate={handleNavigate} />
           <main className="flex-1">
             {isAccessLoading && <PipelineCreationSkeleton />}
@@ -144,7 +144,7 @@ function PipelineCreationPage() {
   return (
     <>
       {status}
-      <title>New Pipeline | Supabase</title>
+      <title>New Pipeline | Openstead</title>
       <PipelineCreationFlow
         key={ref}
         availableDestinations={[

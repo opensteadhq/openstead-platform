@@ -12,7 +12,7 @@ function RedeemRoute() {
   return <RedeemCreditsPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Redeem Credits', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Redeem Credits', brand: 'Openstead' })
 
 function RedeemCreditsPage() {
   return (

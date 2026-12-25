@@ -67,8 +67,8 @@ export const NewAwsMarketplaceOrgForm = ({ onSubmit }: Props) => {
             )}
           />
           <CollapsibleCardSection
-            title="Help improve Supabase"
-            description="Optional questions to help improve the Supabase experience"
+            title="Help improve Openstead"
+            description="Optional questions to help improve the Openstead experience"
             defaultOpen
           >
             <OnboardingSurveyFields control={form.control} />

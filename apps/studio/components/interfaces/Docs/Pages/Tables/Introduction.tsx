@@ -121,7 +121,7 @@ const { loading, error, data } = useQuery(gql\`
     },
   }),
   withSupabase: () => ({
-    title: 'With Supabase',
+    title: 'With Openstead',
     bash: {
       language: 'js',
       code: `

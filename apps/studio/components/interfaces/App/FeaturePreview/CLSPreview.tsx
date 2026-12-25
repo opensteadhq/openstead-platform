@@ -27,7 +27,7 @@ export const CLSPreview = () => {
             <code>supabase db diff</code>.
           </AlertTitle>
           <AlertDescription>
-            Column privileges are not supported in the current version of the Supabase CLI.
+            Column privileges are not supported in the current version of the Openstead CLI.
             <br />
             You will need to manually apply these changes to your database.
           </AlertDescription>

@@ -46,7 +46,7 @@ export function RlsSection({
           type="default"
           title="Row Level Security for queues is only relevant if exposure through PostgREST has been enabled"
         >
-          <Markdown className="[&>p]:leading-normal!">{`You may opt to manage your queues via any Supabase client libraries or PostgREST
+          <Markdown className="[&>p]:leading-normal!">{`You may opt to manage your queues via any Openstead client libraries or PostgREST
                       endpoints by enabling this in the [queues settings](/project/${projectRef}/integrations/queues/settings).`}</Markdown>
         </Admonition>
       ) : (

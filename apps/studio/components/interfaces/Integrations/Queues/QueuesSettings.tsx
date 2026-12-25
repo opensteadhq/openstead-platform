@@ -254,7 +254,7 @@ export const QueuesSettings = () => {
                             <p className="max-w-2xl">
                               When enabled, you will be able to use the following functions from the{' '}
                               <code>{QUEUES_SCHEMA}</code> schema to manage your queues via any
-                              Supabase client library or PostgREST endpoints:
+                              Openstead client library or PostgREST endpoints:
                             </p>
                             <p className="mt-2">
                               <code>send</code>, <code>send_batch</code>, <code>read</code>,{' '}
@@ -262,7 +262,7 @@ export const QueuesSettings = () => {
                             </p>
                             {!IS_PLATFORM ? (
                               <div className="mt-6 max-w-2xl">
-                                When running Supabase locally with the CLI or self-hosting using
+                                When running Openstead locally with the CLI or self-hosting using
                                 Docker Compose, you also need to update your configuration to expose
                                 the <code>{QUEUES_SCHEMA}</code> schema.
                                 <br />
@@ -328,7 +328,7 @@ export const QueuesSettings = () => {
                           </p>
                           <p className="text-foreground-light">
                             Database functions will be created in the <code>{QUEUES_SCHEMA}</code>{' '}
-                            schema upon enabling. Call these functions via any Supabase client
+                            schema upon enabling. Call these functions via any Openstead client
                             library or PostgREST endpoint to manage your queues. Permissions on
                             individual queues can also be further managed through privileges and row
                             level security (RLS).

@@ -211,7 +211,7 @@ export const ValidationErrorsWarning = ({
 
 export const COLLATION_WARNING_TITLE = "Your database's collation will change with this upgrade"
 export const COLLATION_WARNING_DESCRIPTION =
-  'After the upgrade, Supabase will try to fix affected indexes automatically. If the automatic fix fails, or your database is too large to fix automatically, you will need to come back and reindex them yourself.'
+  'After the upgrade, Openstead will try to fix affected indexes automatically. If the automatic fix fails, or your database is too large to fix automatically, you will need to come back and reindex them yourself.'
 
 // The API can return warning types this bundle doesn't know about yet, regardless of the
 // generated types, so each helper below needs a default case. With the collation flag off,

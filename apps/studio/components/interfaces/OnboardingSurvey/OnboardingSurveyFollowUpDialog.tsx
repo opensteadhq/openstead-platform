@@ -86,7 +86,7 @@ export function OnboardingSurveyFollowUpDialog({
           <form id={FORM_ID} onSubmit={form.handleSubmit(onSubmit)}>
             <DialogSection className="flex flex-col gap-y-5 pt-4.5 pb-5">
               <p className="text-sm text-foreground-light">
-                All questions are optional. Your answers help us improve Supabase.
+                All questions are optional. Your answers help us improve Openstead.
               </p>
 
               <div>

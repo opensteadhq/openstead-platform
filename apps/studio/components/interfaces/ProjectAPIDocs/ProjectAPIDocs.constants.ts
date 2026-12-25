@@ -65,11 +65,11 @@ const supabase = createClient(SUPABASE_URL, process.env.SUPABASE_KEY);`,
     key: 'user-management',
     category: API_DOCS_CATEGORIES.USER_MANAGEMENT,
     title: `Introduction`,
-    description: `Supabase makes it easy to manage your users.
+    description: `Openstead makes it easy to manage your users.
 
-  Supabase assigns each user a unique ID. You can reference this ID anywhere in your database. For example, you might create a \`profiles\` table references the user using a \`user_id\` field.
+  Openstead assigns each user a unique ID. You can reference this ID anywhere in your database. For example, you might create a \`profiles\` table references the user using a \`user_id\` field.
 
-  Supabase already has built in the routes to sign up, login, and log out for managing users in your apps and websites.`,
+  Openstead already has built in the routes to sign up, login, and log out for managing users in your apps and websites.`,
     js: undefined,
     bash: undefined,
   },
@@ -79,7 +79,7 @@ const supabase = createClient(SUPABASE_URL, process.env.SUPABASE_KEY);`,
     title: `Sign up`,
     description: `Allow your users to sign up and create a new account
 
-  After they have signed up, all interactions using the Supabase client will be performed as "that user".`,
+  After they have signed up, all interactions using the Openstead client will be performed as "that user".`,
     js: (_apikey?: string, _endpoint?: string) => `
 const { data, error } = await supabase.auth.signUp({
   email: 'someone@email.com',
@@ -101,7 +101,7 @@ curl -X POST '${endpoint}/auth/v1/signup' \\
     description: `
 If an account is created, users can login to your app.
 
-After they have logged in, all interactions using the Supabase JS client will be performed as "that user".`,
+After they have logged in, all interactions using the Openstead JS client will be performed as "that user".`,
     js: (_apikey?: string, _endpoint?: string) => `
 const { data, error } = await supabase.auth.signInWithPassword({
   email: 'someone@email.com',
@@ -125,7 +125,7 @@ curl -X POST '${endpoint}/auth/v1/token?grant_type=password' \\
     description: `
 Send a user a passwordless link which they can use to redeem an access_token.
 
-After they have clicked the link, all interactions using the Supabase JS client will be performed as "that user".`,
+After they have clicked the link, all interactions using the Openstead JS client will be performed as "that user".`,
     js: (_apikey?: string, _endpoint?: string) => `
 const { data, error } = await supabase.auth.signInWithOtp({
   email: 'someone@email.com'
@@ -294,7 +294,7 @@ curl -X PUT '${endpoint}/auth/v1/user' \\
     key: 'log-out',
     category: API_DOCS_CATEGORIES.USER_MANAGEMENT,
     title: `Log out`,
-    description: `After calling log out, all interactions using the Supabase JS client will be "anonymous".`,
+    description: `After calling log out, all interactions using the Openstead JS client will be "anonymous".`,
     js: (_apikey?: string, _endpoint?: string) => `
 const { error } = await supabase.auth.signOut()
     `,
@@ -312,7 +312,7 @@ curl -X POST '${endpoint}/auth/v1/logout' \\
     description: `
 Send a user a passwordless link which they can use to sign up and log in.
 
-After they have clicked the link, all interactions using the Supabase JS client will be performed as "that user".
+After they have clicked the link, all interactions using the Openstead JS client will be performed as "that user".
 
 This endpoint requires you use the \`service_role_key\` when initializing the client, and should only be invoked from the server, never from the client.`,
     js: (_apikey?: string, _endpoint?: string) => `
@@ -333,9 +333,9 @@ curl -X POST '${endpoint}/auth/v1/invite' \\
     key: 'storage',
     category: API_DOCS_CATEGORIES.STORAGE,
     title: `Introduction`,
-    description: `Supabase Storage makes it simple to upload and serve files of any size, providing a robust framework for file access controls.
+    description: `Openstead Storage makes it simple to upload and serve files of any size, providing a robust framework for file access controls.
 
-You can use Supabase Storage to store images, videos, documents, and any other file type. Serve your assets with a global CDN to reduce latency from over 285 cities globally. Supabase Storage includes a built-in image optimizer, so you can resize and compress your media files on the fly.`,
+You can use Openstead Storage to store images, videos, documents, and any other file type. Serve your assets with a global CDN to reduce latency from over 285 cities globally. Openstead Storage includes a built-in image optimizer, so you can resize and compress your media files on the fly.`,
     js: undefined,
     bash: undefined,
   },
@@ -345,7 +345,7 @@ You can use Supabase Storage to store images, videos, documents, and any other f
     category: API_DOCS_CATEGORIES.EDGE_FUNCTIONS,
     title: 'Introduction',
     description: `
-Edge Functions are server-side TypeScript functions, distributed globally at the edge—close to your users. They can be used for listening to webhooks or integrating your Supabase project with third-parties like Stripe. Edge Functions are developed using Deno, which offers a few benefits to you as a developer:
+Edge Functions are server-side TypeScript functions, distributed globally at the edge—close to your users. They can be used for listening to webhooks or integrating your Openstead project with third-parties like Stripe. Edge Functions are developed using Deno, which offers a few benefits to you as a developer:
 `,
     js: undefined,
     bash: undefined,
@@ -355,11 +355,11 @@ Edge Functions are server-side TypeScript functions, distributed globally at the
     category: API_DOCS_CATEGORIES.EDGE_FUNCTIONS,
     title: 'Pre-requisites',
     description: `
-Follow the steps to prepare your Supabase project on your local machine.
+Follow the steps to prepare your Openstead project on your local machine.
 
-- Install the Supabase [CLI](${DOCS_URL}/guides/cli).
+- Install the Openstead [CLI](${DOCS_URL}/guides/cli).
 - [Login to the CLI](${DOCS_URL}/reference/cli/usage#supabase-login) using the command: \`supabase login\`..
-- [Initialize Supabase](${DOCS_URL}/guides/getting-started/local-development#getting-started) inside your project using the command: \`supabase init\`..
+- [Initialize Openstead](${DOCS_URL}/guides/getting-started/local-development#getting-started) inside your project using the command: \`supabase init\`..
 - [Link to your Remote Project](${DOCS_URL}/reference/cli/usage#supabase-link) using the command \`supabase link --project-ref [ref]\`..
 - Setup your environment: Follow the steps [here](${DOCS_URL}/guides/functions/quickstart#setting-up-your-environment).
 `,
@@ -371,9 +371,9 @@ Follow the steps to prepare your Supabase project on your local machine.
     category: API_DOCS_CATEGORIES.EDGE_FUNCTIONS,
     title: 'Create an Edge Function',
     description: `
-Create a Supabase Edge Function locally via the Supabase CLI.
+Create a Openstead Edge Function locally via the Openstead CLI.
 `,
-    js: () => `// Create an edge function via the Supabase CLI`,
+    js: () => `// Create an edge function via the Openstead CLI`,
     bash: () => `
 supabase functions new hello-world
 `,
@@ -383,9 +383,9 @@ supabase functions new hello-world
     category: API_DOCS_CATEGORIES.EDGE_FUNCTIONS,
     title: 'Deploy an Edge Function',
     description: `
-Deploy a Supabase Edge Function to your Supabase project via the Supabase CLI.
+Deploy a Openstead Edge Function to your Openstead project via the Openstead CLI.
 `,
-    js: () => `// Deploy an edge function via the Supabase CLI`,
+    js: () => `// Deploy an edge function via the Openstead CLI`,
     bash: () => `supabase functions deploy hello-world --project-ref [ref]
 `,
   },
@@ -407,9 +407,9 @@ If you don't want to expose tables in your API, simply add them to a different s
     category: API_DOCS_CATEGORIES.ENTITIES,
     title: 'Generating Types',
     description: `
-Supabase APIs are generated from your database, which means that we can use database introspection to generate type-safe API definitions.
+Openstead APIs are generated from your database, which means that we can use database introspection to generate type-safe API definitions.
 
-You can generate types from your database either through the [Supabase CLI](${DOCS_URL}/guides/database/api/generating-types), or by downloading the types file via the button on the right and importing it in your application within \`src/index.ts\`.
+You can generate types from your database either through the [Openstead CLI](${DOCS_URL}/guides/database/api/generating-types), or by downloading the types file via the button on the right and importing it in your application within \`src/index.ts\`.
 `,
     js: undefined,
     bash: undefined,
@@ -419,10 +419,10 @@ You can generate types from your database either through the [Supabase CLI](${DO
     category: API_DOCS_CATEGORIES.ENTITIES,
     title: 'GraphQL vs PostgREST',
     description: `
-If you have a GraphQL background, you might be wondering if you can fetch your data in a single round-trip. The answer is yes! The syntax is very similar. This example shows how you might achieve the same thing with Apollo GraphQL and Supabase.
+If you have a GraphQL background, you might be wondering if you can fetch your data in a single round-trip. The answer is yes! The syntax is very similar. This example shows how you might achieve the same thing with Apollo GraphQL and Openstead.
 
 Still want GraphQL?
-If you still want to use GraphQL, you can. Supabase provides you with a full Postgres database, so as long as your middleware can connect to the database then you can still use the tools you love. You can find the database connection details [in the settings](/project/[ref]/database/settings).
+If you still want to use GraphQL, you can. Openstead provides you with a full Postgres database, so as long as your middleware can connect to the database then you can still use the tools you love. You can find the database connection details [in the settings](/project/[ref]/database/settings).
 `,
     js: (_apikey?: string, _endpoint?: string) => `
 // With Apollo GraphQL
@@ -439,7 +439,7 @@ const { loading, error, data } = useQuery(gql\`
   }
     \`)
 
-// With Supabase
+// With Openstead
 const { data, error } = await supabase
   .from('dogs')
   .select(\`
@@ -462,7 +462,7 @@ const { loading, error, data } = useQuery(gql\`
   }
     \`)
 
-// With Supabase
+// With Openstead
 const { data, error } = await supabase
   .from('dogs')
   .select(\`
@@ -490,7 +490,7 @@ The API endpoint supports POST (and in some cases GET) to execute the function.
     category: API_DOCS_CATEGORIES.REALTIME,
     title: 'Introduction',
     description: `
-Supabase provides a globally distributed cluster of Realtime servers that enable the following functionality:
+Openstead provides a globally distributed cluster of Realtime servers that enable the following functionality:
 
 - [Broadcast](${DOCS_URL}/guides/realtime/broadcast): Send ephemeral messages from client to clients with low latency.
 - [Presence](${DOCS_URL}/guides/realtime/presence): Track and synchronize shared state between clients.
@@ -536,7 +536,7 @@ supabase
     description: `
 Unsubscribes and removes Realtime channel from Realtime client.
 
-Removing a channel is a great way to maintain the performance of your project's Realtime service as well as your database if you're listening to Postgres changes. Supabase will automatically handle cleanup 30 seconds after a client is disconnected, but unused channels may cause degradation as more clients are simultaneously subscribed.
+Removing a channel is a great way to maintain the performance of your project's Realtime service as well as your database if you're listening to Postgres changes. Openstead will automatically handle cleanup 30 seconds after a client is disconnected, but unused channels may cause degradation as more clients are simultaneously subscribed.
 `,
     js: () => `supabase.removeChannel(myChannel)`,
     bash: () => `# Realtime streams are only supported by our client libraries`,
@@ -548,7 +548,7 @@ Removing a channel is a great way to maintain the performance of your project's 
     description: `
 Unsubscribes and removes all Realtime channels from Realtime client.
 
-Removing a channel is a great way to maintain the performance of your project's Realtime service as well as your database if you're listening to Postgres changes. Supabase will automatically handle cleanup 30 seconds after a client is disconnected, but unused channels may cause degradation as more clients are simultaneously subscribed.
+Removing a channel is a great way to maintain the performance of your project's Realtime service as well as your database if you're listening to Postgres changes. Openstead will automatically handle cleanup 30 seconds after a client is disconnected, but unused channels may cause degradation as more clients are simultaneously subscribed.
 `,
     js: () => `supabase.removeChannels()`,
     bash: () => `# Realtime streams are only supported by our client libraries`,
@@ -718,7 +718,7 @@ let { data: ${resourceId}, error } = await supabase
     key: 'filter-rows',
     category: API_DOCS_CATEGORIES.ENTITIES,
     title: 'Filtering',
-    description: `Supabase provides a wide range of filters`,
+    description: `Openstead provides a wide range of filters`,
     docsUrl: `${DOCS_URL}/reference/javascript/using-filters`,
     code: ({
       resourceId,
@@ -953,7 +953,7 @@ const { error } = await supabase
     category: API_DOCS_CATEGORIES.ENTITIES,
     title: 'Subscribe to changes',
     description: `
-Supabase provides realtime functionality and broadcasts database changes to authorized users depending on Row Level Security (RLS) policies.
+Openstead provides realtime functionality and broadcasts database changes to authorized users depending on Row Level Security (RLS) policies.
 `,
     docsUrl: `${DOCS_URL}/reference/javascript/subscribe`,
     code: ({ resourceId }: { resourceId: string }) => {

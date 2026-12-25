@@ -41,12 +41,12 @@ export const ForgotPasswordLayout = ({
                 aria-label="Openstead"
               >
                 <img
-                  src={`${BASE_PATH}/img/supabase-light.svg`}
+                  src={`${BASE_PATH}/img/openstead/wordmark-black.svg`}
                   alt=""
                   className="h-[24px] dark:hidden"
                 />
                 <img
-                  src={`${BASE_PATH}/img/supabase-dark.svg`}
+                  src={`${BASE_PATH}/img/openstead/wordmark-white.svg`}
                   alt=""
                   className="hidden h-[24px] dark:block"
                 />

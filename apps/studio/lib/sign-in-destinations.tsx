@@ -20,7 +20,7 @@ export type SignInDestination = {
 
 const CLI_DESTINATION: SignInDestination = {
   id: 'cli',
-  displayName: 'Supabase CLI',
+  displayName: 'Openstead CLI',
   icon: <TerminalIcon className="size-6 text-foreground" strokeWidth={2} />,
 }
 

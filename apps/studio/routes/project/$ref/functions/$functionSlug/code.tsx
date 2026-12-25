@@ -204,7 +204,7 @@ function CodePage() {
             >
               <p className="mb-0!">To resolve this issue:</p>
               <ol className="mt-0!">
-                <li>Update to the latest Supabase CLI version</li>
+                <li>Update to the latest Openstead CLI version</li>
                 <li>
                   Download your function using either:
                   <ul className="list-disc! mt-0!">
@@ -228,7 +228,7 @@ function CodePage() {
             >
               <p className="mb-0!">To resolve this issue:</p>
               <ol className="mt-0!">
-                <li>Update to the latest Supabase CLI version</li>
+                <li>Update to the latest Openstead CLI version</li>
                 <li>
                   Redeploy your function using either:
                   <ul className="list-disc! mt-0!">

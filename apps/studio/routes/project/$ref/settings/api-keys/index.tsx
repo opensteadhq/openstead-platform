@@ -42,10 +42,10 @@ function ApiKeysNewPage() {
         {isCli && (
           <Admonition
             type="default"
-            title="Local development with the Supabase CLI"
+            title="Local development with the Openstead CLI"
             description={
               <p>
-                The API keys are automatically managed by the Supabase CLI and are not manually
+                The API keys are automatically managed by the Openstead CLI and are not manually
                 configurable.
               </p>
             }
@@ -55,7 +55,7 @@ function ApiKeysNewPage() {
         {isSelfHosted && (
           <Admonition
             type="default"
-            title="Self-hosted Supabase"
+            title="Self-hosted Openstead"
             description={
               <p>
                 <code>SUPABASE_PUBLISHABLE_KEY</code> and <code>SUPABASE_SECRET_KEY</code> are set

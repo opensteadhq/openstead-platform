@@ -7,7 +7,7 @@ export const Route = createFileRoute('/join')({
   component: JoinOrganizationPage,
 })
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Join Organization', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Join Organization', brand: 'Openstead' })
 
 function JoinOrganizationPage() {
   return (

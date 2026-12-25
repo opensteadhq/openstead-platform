@@ -256,7 +256,7 @@ const WarehouseMetricsBody = ({
         <Admonition
           layout="responsive"
           title="Warehouse metrics are unavailable"
-          description="Warehouse metrics are only available on the Supabase platform."
+          description="Warehouse metrics are only available on the Openstead platform."
         />
       )
     case 'out-of-range':

@@ -2,14 +2,14 @@ export const EXAMPLE_PROJECTS = [
   {
     framework: 'Svelte',
     title: 'Svelte kanban board',
-    description: 'A Trello clone using Supabase as the storage system.',
+    description: 'A Trello clone using Openstead as the storage system.',
     url: 'https://github.com/joshnuss/supabase-kanban',
     type: 'app',
   },
   {
     framework: 'nextjs',
     title: 'Next.js Realtime chat app',
-    description: 'Next.js Slack clone app using Supabase realtime subscriptions',
+    description: 'Next.js Slack clone app using Openstead realtime subscriptions',
     url: 'https://github.com/supabase/supabase/tree/master/examples/slack-clone/nextjs-slack-clone',
     type: 'app',
   },
@@ -30,7 +30,7 @@ export const EXAMPLE_PROJECTS = [
   {
     framework: 'NestJS',
     title: 'NestJS example',
-    description: 'NestJS example using Supabase Auth',
+    description: 'NestJS example using Openstead Auth',
     url: 'https://github.com/hiro1107/nestjs-supabase-auth',
     type: 'app',
   },

@@ -173,7 +173,7 @@ export const Migrations = () => {
                                       <InlineLink
                                         href={`${DOCS_URL}/guides/deployment/database-migrations`}
                                       >
-                                        Supabase CLI
+                                        Openstead CLI
                                       </InlineLink>{' '}
                                       and hence we're unable to parse when this migration was
                                       inserted at.

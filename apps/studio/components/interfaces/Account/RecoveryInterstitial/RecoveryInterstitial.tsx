@@ -236,7 +236,7 @@ export const RecoveryReminder = ({
         />
       }
       title="Secure your account"
-      description="Complete the following tasks to reduce the risk of being locked out of your Supabase account."
+      description="Complete the following tasks to reduce the risk of being locked out of your Openstead account."
       widthClassName="max-w-md"
       containerClassName="relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-64 before:bg-gradient-to-b before:from-warning-600/10 before:to-transparent"
       cardClassName="relative"

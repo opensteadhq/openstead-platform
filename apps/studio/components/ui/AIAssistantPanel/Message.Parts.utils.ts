@@ -76,7 +76,7 @@ function forAdvisorType(input: unknown) {
 const TOOL_LABELS: Record<string, ToolLabels> = {
   search_docs: { running: 'Searching docs', done: 'Searched docs', detail: forDocsQuery },
   load_knowledge: { running: 'Reading up', done: 'Read up', detail: onKnowledgeTopic },
-  get_active_incidents: { running: 'Checking Supabase status', done: 'Checked Supabase status' },
+  get_active_incidents: { running: 'Checking Openstead status', done: 'Checked Openstead status' },
   list_policies: { running: 'Checking policies', done: 'Checked policies', detail: inSchemas },
   list_tables: { running: 'Listing tables', done: 'Listed tables', detail: inSchemas },
   list_functions: {

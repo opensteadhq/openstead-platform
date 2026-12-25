@@ -193,12 +193,12 @@ export const SignInLayout = ({
               <div className="flex items-center justify-between w-full md:w-auto">
                 <DynamicLink href={logoLinkToMarketingSite ? marketingSiteUrl : '/organizations'}>
                   <img
-                    src={`${BASE_PATH}/img/supabase-light.svg`}
+                    src={`${BASE_PATH}/img/openstead/wordmark-black.svg`}
                     alt="Openstead Logo"
                     className={cn('dark:hidden', largeLogo ? 'h-[48px]' : 'h-[24px]')}
                   />
                   <img
-                    src={`${BASE_PATH}/img/supabase-dark.svg`}
+                    src={`${BASE_PATH}/img/openstead/wordmark-white.svg`}
                     alt="Openstead Logo"
                     className={cn('hidden dark:block', largeLogo ? 'h-[48px]' : 'h-[24px]')}
                   />

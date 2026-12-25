@@ -74,9 +74,10 @@ export const BannerTermsDpaUpdate = () => {
                 </InlineLink>{' '}
                 (“DPA”). The latest version of the ToS is Version 5 - December 7, 2026 and the
                 latest version of the DPA is Version 2.1 - December 7, 2026. Unless you have
-                otherwise agreed in writing with Supabase, including by entering into a signed Order
-                with us, the new ToS and DPA will apply for all new users who have joined us since
-                December 7, 2026, and will apply for our existing users, beginning January 1, 2027.
+                otherwise agreed in writing with Openstead, including by entering into a signed
+                Order with us, the new ToS and DPA will apply for all new users who have joined us
+                since December 7, 2026, and will apply for our existing users, beginning January 1,
+                2027.
               </DialogDescription>
             </DialogSection>
             <DialogSectionSeparator />
@@ -96,13 +97,13 @@ export const BannerTermsDpaUpdate = () => {
                   <ul className="list-disc pl-5 flex flex-col gap-y-1">
                     <li>
                       <strong>Turso is covered.</strong> The Terms now expressly cover the Turso
-                      database services alongside the Supabase platform, so it’s clear which terms
-                      apply to all of the Supabase services.
+                      database services alongside the Openstead platform, so it’s clear which terms
+                      apply to all of the Openstead services.
                     </li>
                     <li>
                       <strong>Reseller purchases are contemplated.</strong> Once we enable
                       purchasing via a reseller, if you buy through a reseller authorized by
-                      Supabase, the payment structure is made clear in the ToS.
+                      Openstead, the payment structure is made clear in the ToS.
                     </li>
                     <li>
                       <strong>Sanctions compliance.</strong> We now include language relevant to
@@ -164,7 +165,7 @@ export const BannerTermsDpaUpdate = () => {
                   <ul className="list-disc pl-5 flex flex-col gap-y-1">
                     <li>
                       <strong>What the DPA covers.</strong> The DPA covers the data you store in
-                      Supabase. Account and billing information are handled in accordance with our{' '}
+                      Openstead. Account and billing information are handled in accordance with our{' '}
                       <InlineLink href="https://supabase.com/privacy">Privacy Policy</InlineLink>.
                     </li>
                     <li>

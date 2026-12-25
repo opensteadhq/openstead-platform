@@ -154,7 +154,7 @@ export function SupportFormStatusButton() {
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="center">
-          Check the Supabase status page
+          Check the Openstead status page
         </TooltipContent>
       </Tooltip>
       <span role="status" className="sr-only">

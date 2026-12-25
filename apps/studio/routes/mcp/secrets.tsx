@@ -12,7 +12,7 @@ function McpSecretsRoute() {
   return <McpSecretsPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Store an API key', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Store an API key', brand: 'Openstead' })
 
 function McpSecretsPage() {
   return (

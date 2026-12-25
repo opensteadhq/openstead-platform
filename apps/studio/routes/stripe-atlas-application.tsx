@@ -9,7 +9,7 @@ export const Route = createFileRoute('/stripe-atlas-application')({
   component: StripeAtlasApplicationPage,
 })
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Stripe Atlas Application', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Stripe Atlas Application', brand: 'Openstead' })
 
 /**
  * Page needs to be pre-auth – customers will be redirected here from the

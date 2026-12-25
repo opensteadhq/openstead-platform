@@ -11,7 +11,7 @@ export const Route = createFileRoute('/support/csat')({
 
 const PAGE_TITLE = buildStudioPageTitle({
   section: 'Customer Satisfaction Survey',
-  brand: 'Supabase',
+  brand: 'Openstead',
 })
 
 /**

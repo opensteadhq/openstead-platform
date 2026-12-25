@@ -38,7 +38,7 @@ export const ErrorCodeTooltip = ({ errorCode, service, children }: ErrorCodeTool
   const docsUrl = sharedDocsUrl
 
   const buildPrompt = () => {
-    const servicePart = service ? ` in Supabase ${service}` : ''
+    const servicePart = service ? ` in Openstead ${service}` : ''
     const descriptionPart = description ? `\n\nError description: ${description}` : ''
     return `I'm encountering error code \`${errorCode}\`${servicePart}.${descriptionPart}\n\nCan you explain what this error means and suggest steps to fix it?`
   }
@@ -94,10 +94,10 @@ export const ErrorCodeTooltip = ({ errorCode, service, children }: ErrorCodeTool
                 <img
                   src={
                     resolvedTheme?.includes('dark')
-                      ? `${BASE_PATH}/img/supabase-dark.svg`
-                      : `${BASE_PATH}/img/supabase-light.svg`
+                      ? `${BASE_PATH}/img/openstead/wordmark-white.svg`
+                      : `${BASE_PATH}/img/openstead/wordmark-black.svg`
                   }
-                  alt="Supabase"
+                  alt="Openstead"
                   height={14}
                   width={72}
                 />

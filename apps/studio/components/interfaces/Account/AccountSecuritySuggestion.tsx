@@ -53,7 +53,7 @@ export const AccountSecuritySuggestion = ({
         />
       }
       title={ACCOUNT_SECURITY_SUGGESTION_TITLE}
-      description={`Keep access to your Supabase account if you lose access to ${provider ? getProviderDisplay(provider).displayName : 'your sign-in provider'}.`}
+      description={`Keep access to your Openstead account if you lose access to ${provider ? getProviderDisplay(provider).displayName : 'your sign-in provider'}.`}
       widthClassName="max-w-md"
       containerClassName={cn(
         'relative',

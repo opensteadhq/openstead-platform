@@ -209,8 +209,8 @@ export const FeedbackWidget = ({ onClose, onSwitchToIssueOptions }: FeedbackWidg
     <>
       <div className="p-4">
         <TextArea
-          aria-label="Your idea for improving Supabase"
-          placeholder="My idea for improving Supabase is..."
+          aria-label="Your idea for improving Openstead"
+          placeholder="My idea for improving Openstead is..."
           rows={6}
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}

@@ -44,7 +44,7 @@ function SecretsPage() {
             {isCli && (
               <Admonition
                 type="default"
-                title="Local development with the Supabase CLI"
+                title="Local development with the Openstead CLI"
                 description={
                   <p>
                     Add custom secrets to <code>supabase/functions/.env</code>, or pass{' '}
@@ -57,7 +57,7 @@ function SecretsPage() {
             {isSelfHosted && (
               <Admonition
                 type="default"
-                title="Self-hosted Supabase"
+                title="Self-hosted Openstead"
                 description={<p>Set custom secrets via environment variables.</p>}
                 actions={
                   <DocsButton

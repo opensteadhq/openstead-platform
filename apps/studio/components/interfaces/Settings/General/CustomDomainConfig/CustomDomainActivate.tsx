@@ -124,7 +124,7 @@ export const CustomDomainActivate = ({ projectRef, customDomain }: CustomDomainA
       >
         <p className="text-sm">
           Activating <code className="break-normal!">{customDomain.hostname}</code> will make it
-          visible to users in place of your project’s Supabase domain. The Supabase domain will
+          visible to users in place of your project’s Openstead domain. The Openstead domain will
           continue to work too.
         </p>
       </ConfirmationModal>

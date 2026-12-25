@@ -35,14 +35,14 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
         title="User Management"
         content={
           <>
-            <p>Supabase makes it easy to manage your users.</p>
+            <p>Openstead makes it easy to manage your users.</p>
             <p>
-              Supabase assigns each user a unique ID. You can reference this ID anywhere in your
+              Openstead assigns each user a unique ID. You can reference this ID anywhere in your
               database. For example, you might create a <code>profiles</code> table that references
               the user using a <code>user_id</code> field.
             </p>
             <p>
-              Supabase already has built in the routes to sign up, sign in, and sign out for
+              Openstead already has built in the routes to sign up, sign in, and sign out for
               managing users in your apps and websites.
             </p>
           </>
@@ -55,7 +55,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
           <>
             <p>Allow your users to sign up and create a new account.</p>
             <p>
-              After they have signed up, all interactions using the Supabase JS client will be
+              After they have signed up, all interactions using the Openstead JS client will be
               performed as "that user".
             </p>
           </>
@@ -74,7 +74,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
           <>
             <p>If an account is created, users can sign in to your app.</p>
             <p>
-              After they have signed in, all interactions using the Supabase JS client will be
+              After they have signed in, all interactions using the Openstead JS client will be
               performed as "that user".
             </p>
           </>
@@ -93,7 +93,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
           <>
             <p>Send a user a passwordless link which they can use to redeem an access_token.</p>
             <p>
-              After they have clicked the link, all interactions using the Supabase JS client will
+              After they have clicked the link, all interactions using the Openstead JS client will
               be performed as "that user".
             </p>
           </>
@@ -198,7 +198,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
                 </InlineLink>
               </p>
               <p>
-                After they have signed in, all interactions using the Supabase JS client will be
+                After they have signed in, all interactions using the Openstead JS client will be
                 performed as "that user".
               </p>
               <p>
@@ -274,7 +274,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
         title="Sign out"
         content={
           <p>
-            After calling sign out, all interactions using the Supabase JS client will be
+            After calling sign out, all interactions using the Openstead JS client will be
             "anonymous".
           </p>
         }
@@ -292,7 +292,7 @@ export const UserManagement = ({ selectedLang, showApiKey }: UserManagementProps
           <>
             <p>Send a user a passwordless link which they can use to sign up and sign in.</p>
             <p>
-              After they have clicked the link, all interactions using the Supabase JS client will
+              After they have clicked the link, all interactions using the Openstead JS client will
               be performed as "that user".
             </p>
             <p>

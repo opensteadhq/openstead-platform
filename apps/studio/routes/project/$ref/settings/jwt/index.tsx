@@ -42,8 +42,8 @@ function JWTSigningKeysPage() {
             variant="cli"
             body={
               <p>
-                The asymmetric key pair used to sign user session JWTs is configured by the Supabase
-                CLI.
+                The asymmetric key pair used to sign user session JWTs is configured by the
+                Openstead CLI.
               </p>
             }
             docsHref={`${DOCS_URL}/guides/local-development`}

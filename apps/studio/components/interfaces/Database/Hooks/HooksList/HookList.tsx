@@ -69,7 +69,7 @@ export const HookList = ({ schema, filterString }: HookListProps) => {
       {filteredHooks.map((x) => {
         const [url, method] = x.function_args
         const isEdgeFunction = isEdgeFunctionUrl(url, ref ?? '', restUrl)
-        const hookTypeLabel = isEdgeFunction ? 'Supabase Edge Function' : 'HTTP Request'
+        const hookTypeLabel = isEdgeFunction ? 'Openstead Edge Function' : 'HTTP Request'
 
         return (
           <TableRow key={x.id}>
@@ -79,7 +79,7 @@ export const HookList = ({ schema, filterString }: HookListProps) => {
                   <img
                     src={
                       isEdgeFunction
-                        ? `${BASE_PATH}/img/function-providers/supabase-severless-function.png`
+                        ? `${BASE_PATH}/img/openstead/favicon.svg`
                         : `${BASE_PATH}/img/function-providers/http-request.png`
                     }
                     alt={hookTypeLabel}

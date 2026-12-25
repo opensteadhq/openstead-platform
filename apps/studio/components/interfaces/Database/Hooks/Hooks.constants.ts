@@ -30,8 +30,8 @@ export const AVAILABLE_WEBHOOK_TYPES = [
         {
           value: 'supabase_function',
           icon: `${BASE_PATH}/img/function-providers/supabase-severless-function.png`,
-          label: 'Supabase Edge Functions',
-          description: 'Choose a Supabase edge function to run.',
+          label: 'Openstead Edge Functions',
+          description: 'Choose a Openstead edge function to run.',
         },
       ]
     : []),

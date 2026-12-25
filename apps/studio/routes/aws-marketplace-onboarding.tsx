@@ -19,7 +19,7 @@ function AwsMarketplaceOnboardingRoute() {
   return <AwsMarketplaceOnboardingPageWithAuth />
 }
 
-const PAGE_TITLE = buildStudioPageTitle({ section: 'Link AWS Marketplace', brand: 'Supabase' })
+const PAGE_TITLE = buildStudioPageTitle({ section: 'Link AWS Marketplace', brand: 'Openstead' })
 
 function AwsMarketplaceOnboardingPage() {
   const { buyer_id: buyerId } = Route.useSearch()

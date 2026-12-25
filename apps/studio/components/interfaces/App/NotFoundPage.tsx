@@ -25,8 +25,8 @@ export function NotFoundPage() {
                 <img
                   src={
                     resolvedTheme?.includes('dark')
-                      ? `${BASE_PATH}/img/supabase-dark.svg`
-                      : `${BASE_PATH}/img/supabase-light.svg`
+                      ? `${BASE_PATH}/img/openstead/wordmark-white.svg`
+                      : `${BASE_PATH}/img/openstead/wordmark-black.svg`
                   }
                   alt="supabase"
                   height={24}

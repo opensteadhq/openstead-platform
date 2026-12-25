@@ -88,7 +88,7 @@ function StripeProjectsLoginPage() {
   const showAuthorizationState = isSuccess && !isConfirmed
   const interstitialDescription = isConfirmed
     ? undefined
-    : 'This will create an organization on your behalf in Supabase'
+    : 'This will create an organization on your behalf in Openstead'
 
   return (
     <>

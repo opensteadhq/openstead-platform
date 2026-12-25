@@ -915,7 +915,7 @@ create policy "Users can insert their own profile." on profiles
 create policy "Users can update own profile." on profiles
   for update using ((select auth.uid()) = id);
 
--- This trigger automatically creates a profile entry when a new user signs up via Supabase Auth.
+-- This trigger automatically creates a profile entry when a new user signs up via Openstead Auth.
 -- See ${DOCS_URL}/guides/auth/managing-user-data#using-triggers for more details.
 create function public.handle_new_user()
 returns trigger
@@ -948,7 +948,7 @@ create policy "Signed-in users can upload an avatar." on storage.objects
     id: 16,
     type: 'quickstart',
     title: 'NextAuth Schema Setup',
-    description: 'Sets up a the Schema and Tables for the NextAuth Supabase Adapter.',
+    description: 'Sets up a the Schema and Tables for the NextAuth Openstead Adapter.',
     sql: `
 --
 -- Name: next_auth; Type: SCHEMA;
@@ -1431,7 +1431,7 @@ as $$
       on conflict do update
         set last_refreshed_at = now();
 
-    -- finally let Supabase Auth do the default behavior for a failed attempt
+    -- finally let Openstead Auth do the default behavior for a failed attempt
     return jsonb_build_object('decision', 'continue');
   end;
 $$;
@@ -1503,7 +1503,7 @@ as $$
       on conflict do update
         set last_failed_at = now();
 
-    -- finally let Supabase Auth do the default behavior for a failed attempt
+    -- finally let Openstead Auth do the default behavior for a failed attempt
     return jsonb_build_object('decision', 'continue');
   end;
 $$;

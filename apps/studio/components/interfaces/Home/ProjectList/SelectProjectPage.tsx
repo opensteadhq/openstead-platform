@@ -130,7 +130,7 @@ function SelectProject() {
             ) : isErrorOrganizations ? (
               <Alert variant="warning">
                 <AlertTriangleIcon />
-                <AlertTitle>Failed to load your Supabase organizations</AlertTitle>
+                <AlertTitle>Failed to load your Openstead organizations</AlertTitle>
                 <AlertDescription>Try refreshing the page</AlertDescription>
               </Alert>
             ) : organizations.length === 0 ? (

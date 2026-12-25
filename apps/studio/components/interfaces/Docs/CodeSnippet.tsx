@@ -27,7 +27,7 @@ const CodeSnippet = ({ selectedLang, snippet }: CodeSnippetProps) => {
   return (
     <div>
       <h4 className="heading-default mb-2">
-        {isOpenstead ? snippet.title?.replaceAll('Supabase', 'Openstead') : snippet.title}
+        {isOpenstead ? snippet.title?.replaceAll('Openstead', 'Openstead') : snippet.title}
       </h4>
       <div className="[&_.codeBlock]:p-0 [&_.token-line]:text-sm">
         <SimpleCodeBlock className={snippet[selectedLang]?.language} onCopy={handleCopy}>

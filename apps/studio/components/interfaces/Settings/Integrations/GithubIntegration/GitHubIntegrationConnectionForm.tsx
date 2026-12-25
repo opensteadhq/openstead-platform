@@ -835,7 +835,7 @@ export const GitHubIntegrationConnectionForm = ({
         <div className="space-y-3">
           <p className="text-sm text-foreground-light">
             This will disconnect your current repository and create a new connection with the
-            selected repository. All existing Supabase branches that are connected to the old
+            selected repository. All existing Openstead branches that are connected to the old
             repository will no longer be synced.
           </p>
         </div>

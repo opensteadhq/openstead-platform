@@ -23,7 +23,7 @@ function ClaimProject() {
 
   return (
     <>
-      <title>{`Claim project | ${appTitle ?? 'Supabase'}`}</title>
+      <title>{`Claim project | ${appTitle ?? 'Openstead'}`}</title>
       <main className="flex flex-col w-full min-h-screen overflow-y-auto">
         <ClaimProjectPageWithAuth />
       </main>

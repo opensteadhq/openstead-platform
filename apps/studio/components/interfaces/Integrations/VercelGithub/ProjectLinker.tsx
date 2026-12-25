@@ -94,8 +94,8 @@ export const ProjectLinker = ({
 
   const noSupabaseProjects = numProjects === 0
   const noForeignProjects = foreignProjects.length === 0
-  const missingEntity = noSupabaseProjects ? 'Supabase' : mode
-  const oppositeMissingEntity = noSupabaseProjects ? mode : 'Supabase'
+  const missingEntity = noSupabaseProjects ? 'Openstead' : mode
+  const oppositeMissingEntity = noSupabaseProjects ? mode : 'Openstead'
 
   const connectDisabled =
     loadingForeignProjects ||
@@ -227,7 +227,11 @@ export const ProjectLinker = ({
           <div className="flex justify-center gap-0 w-full relative">
             <Panel>
               <div className="bg-white shadow-sm border rounded-sm p-1 w-12 h-12 flex justify-center items-center">
-                <img src={`${BASE_PATH}/img/supabase-logo.svg`} alt="Supabase" className="w-6" />
+                <img
+                  src={`${BASE_PATH}/img/openstead/favicon.svg`}
+                  alt="Openstead"
+                  className="w-6"
+                />
               </div>
 
               <SupabaseProjectSelector

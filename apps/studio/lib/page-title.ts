@@ -58,4 +58,4 @@ export const buildStudioPageTitle = (parts: StudioPageTitleParts) => {
 // Customers name the entity, project and org, so analytics gets the title without them. A title
 // this file did not build may hold any of the three and resolves to the brand alone.
 export const toTelemetryPageTitle = (pageTitle: string) =>
-  telemetryTitlesByPageTitle.get(pageTitle) ?? 'Supabase'
+  telemetryTitlesByPageTitle.get(pageTitle) ?? 'Openstead'

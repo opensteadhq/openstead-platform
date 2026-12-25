@@ -92,15 +92,16 @@ export const AIOptInLevelSelector = ({
       description={
         <div className="flex flex-col gap-y-4 my-4 max-w-xl">
           <p>
-            Supabase AI can provide more relevant answers if you choose to share different levels of
-            data. This feature is powered by third-party AI providers. This is an organization-wide
-            setting, so please select the level of data you are comfortable sharing.
+            Openstead AI can provide more relevant answers if you choose to share different levels
+            of data. This feature is powered by third-party AI providers. This is an
+            organization-wide setting, so please select the level of data you are comfortable
+            sharing.
           </p>
           <p>
-            For organizations with HIPAA compliance enabled in their Supabase configuration, any
+            For organizations with HIPAA compliance enabled in their Openstead configuration, any
             consented information will only be shared with third-party AI providers with whom
-            Supabase has established a Business Associate Agreement (BAA). Don't input personal data
-            unless you've{' '}
+            Openstead has established a Business Associate Agreement (BAA). Don't input personal
+            data unless you've{' '}
             <InlineLink href={`${DOCS_URL}/guides/deployment/shared-responsibility-model`}>
               obtained consent
             </InlineLink>{' '}

@@ -78,7 +78,7 @@ export const HelpOptionsList = ({
   const options: Record<HelpOptionId, HelpOption> = {
     assistant: {
       media: <AiIconAnimation allowHoverEffect size={14} />,
-      title: 'Supabase Assistant',
+      title: 'Openstead Assistant',
       description: 'Get guided help with your project directly in Studio.',
       onClick: onAssistantClick,
     },
@@ -102,7 +102,7 @@ export const HelpOptionsList = ({
     },
     status: {
       media: <ActivityIcon strokeWidth={1.5} size={14} />,
-      title: 'Supabase status',
+      title: 'Openstead status',
       description: 'Check incidents, maintenance, and uptime updates.',
       href: STATUS_URL,
     },

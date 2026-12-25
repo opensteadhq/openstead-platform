@@ -128,7 +128,7 @@ export const General = () => {
           {isCli && (
             <Admonition
               type="default"
-              title="Local development with the Supabase CLI"
+              title="Local development with the Openstead CLI"
               description={
                 <p>
                   Project settings are configured in <code>supabase/config.toml</code> — applied on{' '}
@@ -141,7 +141,7 @@ export const General = () => {
           {isSelfHosted && (
             <Admonition
               type="default"
-              title="Self-hosted Supabase"
+              title="Self-hosted Openstead"
               description={<p>Project settings are configured via environment variables.</p>}
               actions={<DocsButton href={`${DOCS_URL}/guides/self-hosting`} />}
             />

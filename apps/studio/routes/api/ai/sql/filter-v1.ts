@@ -87,7 +87,7 @@ async function handlePost({ request }: ApiHandlerContext) {
         return Response.json(
           {
             error:
-              'Your filter prompt is too large for Supabase Assistant to ingest. Try splitting it into smaller prompts.',
+              'Your filter prompt is too large for Openstead Assistant to ingest. Try splitting it into smaller prompts.',
           },
           { status: 400 }
         )

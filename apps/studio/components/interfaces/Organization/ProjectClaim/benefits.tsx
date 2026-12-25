@@ -25,7 +25,7 @@ export const ProjectClaimBenefits = ({
     >
       <div className="space-y-8 text-sm flex flex-col items-center">
         <div className="space-y-4 mt-6">
-          <h3 className="">Managing this project in Supabase</h3>
+          <h3 className="">Managing this project in Openstead</h3>
           <ul className="space-y-3">
             <li className="flex space-x-2">
               <div>
@@ -44,7 +44,7 @@ export const ProjectClaimBenefits = ({
               <span>
                 <span className="text-foreground-light">Direct access to your data</span>
                 <span className="block text-foreground-lighter">
-                  Browse, query, and export your data in the Supabase dashboard.
+                  Browse, query, and export your data in the Openstead dashboard.
                 </span>
               </span>
             </li>
@@ -53,7 +53,7 @@ export const ProjectClaimBenefits = ({
               <span>
                 <span className="text-foreground-light">Support</span>
                 <span className="block text-foreground-lighter">
-                  Access to Supabase support, based on your plan.
+                  Access to Openstead support, based on your plan.
                 </span>
               </span>
             </li>
@@ -62,7 +62,7 @@ export const ProjectClaimBenefits = ({
               <span>
                 <span className="text-foreground-light">Usage limits</span>
                 <span className="block text-foreground-lighter">
-                  Usage limits are set by your Supabase plan. You can review them and change plans
+                  Usage limits are set by your Openstead plan. You can review them and change plans
                   at any time.
                 </span>
               </span>
@@ -72,7 +72,7 @@ export const ProjectClaimBenefits = ({
               <span>
                 <span className="text-foreground-light">Logs and reports</span>
                 <span className="block text-foreground-lighter">
-                  View database logs and usage reports in the Supabase dashboard.
+                  View database logs and usage reports in the Openstead dashboard.
                 </span>
               </span>
             </li>

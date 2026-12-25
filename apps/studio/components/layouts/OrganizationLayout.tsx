@@ -100,7 +100,7 @@ const OrganizationLayoutContent = ({
     section: title,
     surface: isSettingsSurface ? 'Organization Settings' : undefined,
     org: selectedOrganization?.name,
-    brand: appTitle || 'Supabase',
+    brand: appTitle || 'Openstead',
   })
 
   const vercelQuery = useVercelRedirectQuery(
@@ -133,7 +133,7 @@ const OrganizationLayoutContent = ({
       {pageTitle && (
         <>
           <title>{pageTitle}</title>
-          <meta name="description" content="Supabase Studio" />
+          <meta name="description" content="Openstead" />
         </>
       )}
       {selectedOrganization && bannerConfig && !isBannerDismissed && (
