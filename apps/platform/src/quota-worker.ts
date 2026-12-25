@@ -1,3 +1,4 @@
+import { notifyOrganization } from './notifications.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import postgres from 'postgres'
 import { randomUUID } from 'node:crypto'
@@ -193,6 +194,13 @@ export async function notifyQuotaProject(ref: string) {
   for (const metric of quotaMetric.options) {
     const state = await quotaState(ref, metric)
     if (!state.threshold) continue
+    await notifyOrganization(
+      state.organizationId,
+      `quota:${metric}:${state.period.toISOString()}:${state.threshold}`,
+      state.threshold === 100 ? 'Critical' : 'Warning',
+      'Usage allowance ' + state.threshold + '% reached',
+      `Review your ${metric.toLowerCase().replaceAll('_', ' ')} usage and billing plan.`
+    )
     const [org] =
       await sql`select o.slug,o.billing_email,b.additional_emails from openstead.organizations o left join openstead.billing_accounts b on b.organization_id=o.id where o.id=${state.organizationId}`
     if (!org) continue

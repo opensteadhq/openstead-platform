@@ -89,5 +89,5 @@ export function buildNavTree(name: string, menus: Record<string, unknown>): NavT
     ]
   })
 
-  return { name, root: { label: 'Supabase Docs', children } }
+  return { name, root: { label: 'Openstead Docs', children } }
 }

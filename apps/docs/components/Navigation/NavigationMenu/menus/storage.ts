@@ -122,7 +122,7 @@ export const storage: NavMenuConstant = {
     { name: 'Storage pricing', url: '/guides/storage/pricing', enabled: billingEnabled },
     {
       name: 'Migrate from Firebase',
-      url: 'https://supabase.com/kb/guides/migrate-from-firebase-storage',
+      url: 'https://openstead.tech/kb/guides/migrate-from-firebase-storage',
     },
   ],
 }

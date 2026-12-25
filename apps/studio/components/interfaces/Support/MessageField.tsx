@@ -11,7 +11,7 @@ import type { SupportFormValues } from './SupportForm.schema'
 import { InlineLink } from '@/components/ui/InlineLink'
 
 const SUPPORT_REQUEST_TIPS_URL =
-  'https://supabase.com/kb/troubleshooting/formatting-support-requests-for-faster-resolution'
+  'https://openstead.tech/kb/troubleshooting/formatting-support-requests-for-faster-resolution'
 
 const MESSAGE_MAX_LENGTH = 2500
 

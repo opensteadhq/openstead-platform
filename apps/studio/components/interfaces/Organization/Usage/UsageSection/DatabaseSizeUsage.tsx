@@ -138,7 +138,7 @@ const DatabaseSizeUsage = ({
                         </span>
                         <InfoTooltip side="top">
                           <p>
-                            {formatBytes(project.usage)} GB database size as reported by Postgres.
+                            {formatBytes(project.usage)} database size as reported by Postgres.
                           </p>
                         </InfoTooltip>
                       </div>

@@ -11,7 +11,7 @@ const HomeLayout = ({ children }: PropsWithChildren) => {
     <SidebarSkeleton hideSideNav>
       <article className="@container">
         <HomePageCover
-          title="Supabase Documentation"
+          title="Openstead Documentation"
           cliCode={
             <CodeBlock
               contents={setupCommands}

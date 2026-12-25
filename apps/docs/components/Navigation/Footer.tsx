@@ -1,6 +1,6 @@
 import { linkCells, secondaryLinks } from '~/data/footer'
 import Link from 'next/link'
-import { IconDiscord, IconGitHubSolid, IconTwitterX, IconYoutubeSolid } from 'ui'
+import { IconGitHubSolid, IconTwitterX } from 'ui'
 import { PrivacySettings, PrivacySettingsLabel } from 'ui-patterns/PrivacySettings'
 
 interface FooterProps {
@@ -45,8 +45,8 @@ export const Footer = ({ className }: FooterProps) => {
 export const FooterBottomRow = () => (
   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
-      <Link href="https://supabase.com/" className="text-xs text-foreground-lighter">
-        &copy; Supabase Inc
+      <Link href="https://openstead.tech/" className="text-xs text-foreground-lighter">
+        &copy; Openstead
       </Link>
       <span aria-hidden className="size-1 shrink-0 bg-foreground-muted" />
       <PrivacySettings className="text-left text-xs text-foreground-lighter hover:underline">
@@ -64,7 +64,7 @@ export const FooterBottomRow = () => (
     </div>
     <div className="flex items-center gap-4">
       <a
-        href="https://twitter.com/supabase"
+        href="https://twitter.com/opensteadhq"
         className="text-foreground-muted transition hover:text-foreground"
       >
         <span className="sr-only">Twitter</span>
@@ -72,27 +72,11 @@ export const FooterBottomRow = () => (
       </a>
 
       <a
-        href="https://github.com/supabase"
+        href="https://github.com/opensteadhq"
         className="text-foreground-muted transition hover:text-foreground"
       >
         <span className="sr-only">GitHub</span>
         <IconGitHubSolid size={14} />
-      </a>
-
-      <a
-        href="https://discord.supabase.com/"
-        className="text-foreground-muted transition hover:text-foreground"
-      >
-        <span className="sr-only">Discord</span>
-        <IconDiscord size={14} />
-      </a>
-
-      <a
-        href="https://youtube.com/c/supabase"
-        className="text-foreground-muted transition hover:text-foreground"
-      >
-        <span className="sr-only">Youtube</span>
-        <IconYoutubeSolid size={14} />
       </a>
     </div>
   </div>

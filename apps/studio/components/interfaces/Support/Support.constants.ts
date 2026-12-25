@@ -24,7 +24,7 @@ export const CATEGORY_OPTIONS: {
   {
     value: SupportCategories.DASHBOARD_BUG,
     label: 'Dashboard bug',
-    description: 'Issues with the Supabase dashboard',
+    description: 'Issues with the Openstead dashboard',
     query: undefined,
   },
   {
@@ -42,7 +42,7 @@ export const CATEGORY_OPTIONS: {
   {
     value: SupportCategories.ABUSE,
     label: 'Abuse report',
-    description: 'Report abuse of a Supabase project or Supabase brand',
+    description: 'Report abuse of an Openstead project or Openstead brand',
     query: undefined,
   },
   {

@@ -61,7 +61,7 @@ export const HomePageCover = ({ title, cliCode }: { title: string; cliCode: Reac
                 {homepageHeading || title}
               </h1>
               <p className="m-0 mt-2 text-base leading-7 text-foreground-light sm:mt-3 sm:text-lg">
-                Learn how to get up and running with Supabase through tutorials, APIs and platform
+                Learn how to get up and running with Openstead through tutorials, APIs and platform
                 resources.
               </p>
             </div>

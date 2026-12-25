@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { constructHeaders } from '@/data/fetchers'
-import { BASE_PATH } from '@/lib/constants'
+import { constructHeaders, fetchHandler, handleError } from '@/data/fetchers'
+import { API_URL } from '@/lib/constants'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -15,30 +15,18 @@ export async function generateAttachmentURLs({
   bucket,
   filenames,
 }: GenerateAttachmentURLsVariables) {
-  const headers = await constructHeaders()
+  const headers = await constructHeaders({ 'Content-Type': 'application/json' })
 
   const body = bucket ? JSON.stringify({ filenames, bucket }) : JSON.stringify({ filenames })
 
-  try {
-    const response = await fetch(`${BASE_PATH}/api/generate-attachment-url`, {
-      method: 'POST',
-      headers,
-      body,
-    })
-
-    if (!response.ok) {
-      const status = response.status
-      const message = await response.text()
-      throw new Error(`Failed to generate attachment URLs at endpoint: ${status} ${message}`)
-    }
-
-    const signedUrls = await response.json()
-    return signedUrls as string[]
-  } catch (error) {
-    // [Joshen] Should throw an error i think but doing so causes some errors in the unit tests which i'm not exactly sure how to resolve
-    // [MSW] Cannot bypass a request when using the "error" strategy for the "onUnhandledRequest" option.
-    return []
-  }
+  const response = await fetchHandler(`${API_URL}/support/attachment-urls`, {
+    method: 'POST',
+    headers,
+    body,
+  })
+  const result = await response.json()
+  if (!response.ok) handleError({ ...result, code: response.status })
+  return result as string[]
 }
 
 export type GenerateAttachmentURLsData = Awaited<ReturnType<typeof generateAttachmentURLs>>

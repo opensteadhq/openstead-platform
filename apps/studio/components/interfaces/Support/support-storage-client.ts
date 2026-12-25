@@ -1,21 +1,26 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { constructHeaders, fetchHandler } from '@/data/fetchers'
+import { API_URL } from '@/lib/constants'
 
-export const createSupportStorageClient = (): SupabaseClient => {
-  const SUPPORT_API_URL = process.env.NEXT_PUBLIC_SUPPORT_API_URL || ''
-  const SUPPORT_API_KEY = process.env.NEXT_PUBLIC_SUPPORT_ANON_KEY || ''
-
-  return createClient(SUPPORT_API_URL, SUPPORT_API_KEY, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      // @ts-expect-error
-      multiTab: false,
-      detectSessionInUrl: false,
-      localStorage: {
-        getItem: (_key: string) => undefined,
-        setItem: (_key: string, _value: string) => {},
-        removeItem: (_key: string) => {},
+// Keep the original upload component's storage contract while using the account backend.
+export const createSupportStorageClient = () => ({
+  storage: {
+    from: (bucket: string) => ({
+      async upload(
+        path: string,
+        body: Blob,
+        _options?: { cacheControl?: string; contentType?: string; upsert?: boolean }
+      ) {
+        const headers = await constructHeaders({
+          'Content-Type': body.type || 'application/octet-stream',
+        })
+        const response = await fetchHandler(
+          `${API_URL}/support/attachments/${encodeURIComponent(bucket)}/${path.split('/').map(encodeURIComponent).join('/')}`,
+          { method: 'POST', headers, body }
+        )
+        const result = await response.json()
+        if (!response.ok) return { data: null, error: result }
+        return { data: { path }, error: null }
       },
-    },
-  })
-}
+    }),
+  },
+})

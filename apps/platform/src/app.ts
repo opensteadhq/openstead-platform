@@ -1,3 +1,7 @@
+import { attachCliCompatibility } from './cli-compatibility.ts'
+import { experienceStatus } from './experience-status.ts'
+import { support } from './support.ts'
+import { notifications } from './notifications.ts'
 import { quotaUsageApi } from './quota-usage-api.ts'
 import { enforceGatewayQuota } from './quota-worker.ts'
 import Stripe from 'stripe'
@@ -254,6 +258,7 @@ app.route('/platform/cli', cli)
 app.route('/platform', accounts)
 app.route('/platform', tokens)
 app.route('/platform', accountAudit)
+app.route('/', support)
 app.route('/platform', accountDeletion)
 app.route('/platform', oauthConsent)
 app.route('/v1/oauth', oauthProtocol)
@@ -273,8 +278,8 @@ app.route('/', pipelineUsageApi)
 app.route('/platform/organizations', organizations)
 app.route('/platform/projects', sqlContent)
 app.route('/platform/projects', projects)
-app.get('/platform/projects-resource-warnings', authenticate, (c) => c.json([]))
-app.get('/platform/notifications', authenticate, (c) => c.json([]))
+app.route('/', experienceStatus)
+app.route('/', notifications)
 app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) => {
   await membership(c.get('account').id, c.req.param('slug'))
   return c.json({
@@ -396,6 +401,10 @@ app.route('/', projectBackups)
 app.route('/', projectMigrations)
 app.route('/', projectReportAnalytics)
 app.route('/', projectUpgrade)
+app.route(
+  '/',
+  attachCliCompatibility(async (request) => app.fetch(request))
+)
 app.notFound((c) => c.json({ message: 'This Openstead operation is not available yet.' }, 404))
 app.onError((error, c) => {
   if (error instanceof SyntaxError) return c.json({ message: 'Send a valid JSON request.' }, 400)

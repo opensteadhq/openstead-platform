@@ -1,3 +1,4 @@
+import { localDocsSearch } from './local-search'
 import * as Sentry from '@sentry/nextjs'
 import { createSupabaseClient, SEARCH_FUNCTION } from '~/scripts/search_v2/supabase'
 import { type NextRequest } from 'next/server'
@@ -5,7 +6,7 @@ import { type NextRequest } from 'next/server'
 import { fetchMarkdown, resolveDocsBaseUrl } from './content'
 import { corsHeaders } from './cors'
 
-export const runtime = 'edge'
+export const runtime = 'nodejs'
 
 export async function OPTIONS() {
   return new Response(null, { headers: corsHeaders })
@@ -15,13 +16,22 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')?.trim()
-    const limit = Number(searchParams.get('limit')) || 10
+    const limit = Math.floor(Math.min(50, Math.max(1, Number(searchParams.get('limit')) || 10)))
     const includeContent = searchParams.get('content') === 'true'
 
     if (!query) {
       return Response.json({ error: 'Missing q parameter' }, { status: 400, headers: corsHeaders })
     }
 
+    if (query.length > 400)
+      return Response.json(
+        { error: 'Search up to 400 characters.' },
+        { status: 400, headers: corsHeaders }
+      )
+    if (process.env.OPENSTEAD_DOCS_LOCAL_SEARCH !== 'false')
+      return Response.json(await localDocsSearch(query, limit, includeContent), {
+        headers: corsHeaders,
+      })
     const { data, error } = await createSupabaseClient().rpc(SEARCH_FUNCTION, {
       query_text: query,
       match_limit: limit,

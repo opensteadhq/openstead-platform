@@ -393,7 +393,7 @@ export const USAGE_CATEGORIES: (subscription?: OrgSubscription) => CategoryMeta[
           description:
             subscription?.plan.id === 'platform'
               ? "Total volume of log data that Openstead ingests across all your project's services (Postgres, API gateway, Auth, Storage, Realtime, Edge Functions, and others) during the billing cycle."
-              : "Total volume of log data that Openstead ingests across all your project's services (Postgres, API gateway, Auth, Storage, Realtime, Edge Functions, and others) during the billing cycle.\nBilling starts after the grace period ends in early 2027.",
+              : "Total volume of log data that Openstead ingests across all your project's services (Postgres, API gateway, Auth, Storage, Realtime, Edge Functions, and others) during the billing cycle.",
           chartDescription: 'The data refreshes every hour.',
           links: [
             {
@@ -422,7 +422,7 @@ export const USAGE_CATEGORIES: (subscription?: OrgSubscription) => CategoryMeta[
               ? [
                   {
                     name: 'Share feedback on GitHub',
-                    url: 'https://github.com/orgs/supabase/discussions/50925',
+                    url: 'https://github.com/opensteadhq/openstead-platform/discussions',
                   },
                 ]
               : []),

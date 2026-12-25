@@ -1,17 +1,13 @@
-import { AGENT_SETUP_COMMANDS } from 'common/agent-setup-prompt'
-
-// Shared with the getting started prompt and Studio's project home prompt
+// These commands use the fork sources until versioned Openstead packages are published.
 export const setupCommand = {
-  installCli: AGENT_SETUP_COMMANDS.installCli,
-  installPlugin: AGENT_SETUP_COMMANDS.installPlugin,
-  initialize: AGENT_SETUP_COMMANDS.initialize,
-  start: AGENT_SETUP_COMMANDS.start,
+  installCli: 'git clone https://github.com/opensteadhq/studio-cli.git openstead-cli',
+  installPlugin: 'git clone https://github.com/opensteadhq/openstead-js.git openstead-js',
+  initialize: 'bun apps/cli/src/main.ts init',
+  start: 'bun apps/cli/src/main.ts start',
 } as const
-
 export const setupCommands = [setupCommand.installCli, setupCommand.installPlugin].join('\n')
-
-export const setupPrompt = `Help me get set up with Supabase. Do the following:
-1. Install the Supabase CLI as a project dev dependency with \`${setupCommand.installCli}\`, so the version is pinned per project.
-2. Install the Supabase Plugin with \`${setupCommand.installPlugin}\`.
-3. Review my project and determine whether Supabase is already initialized. If it is not initialized, run \`${setupCommand.initialize}\`.
-4. Suggest the most relevant next steps.`
+export const setupPrompt = `Help me get set up with Openstead. Do the following:
+1. Use the Openstead CLI fork at https://github.com/opensteadhq/studio-cli and the SDK fork at https://github.com/opensteadhq/openstead-js. Follow their source setup instructions.
+2. Configure the CLI profile with my Openstead management API and dashboard URLs.
+3. Review whether my project already has a compatible local configuration. Preserve it when it exists.
+4. Use my project's Connection panel for its actual API URL and publishable key, then suggest the relevant next steps.`

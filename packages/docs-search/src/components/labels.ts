@@ -2,9 +2,9 @@ import type { SearchLabels } from './types'
 
 export const DEFAULT_SEARCH_LABELS: SearchLabels = {
   dialogTitle: 'Search docs',
-  dialogDescription: 'Search the Supabase documentation',
+  dialogDescription: 'Search the Openstead documentation',
   inputPlaceholder: 'Search docs',
-  inputLabel: 'Search the Supabase documentation',
+  inputLabel: 'Search the Openstead documentation',
   resultsLabel: 'Search results',
   clear: 'Clear',
   searching: 'Searching the docs…',

@@ -68,7 +68,7 @@ export function SupportAccessToggle({ form, align = 'left', className }: Support
                     <p>
                       We are committed to maintaining strict data privacy and security standards in
                       all support activities.{' '}
-                      <InlineLink href="https://supabase.com/privacy">Privacy Policy</InlineLink>
+                      <InlineLink href="https://openstead.tech/privacy">Privacy Policy</InlineLink>
                     </p>
                   </CollapsibleContent>
                 </Collapsible>

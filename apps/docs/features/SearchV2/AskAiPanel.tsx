@@ -50,8 +50,8 @@ interface AiSourcesProps {
 }
 
 export const ASK_AI_DIALOG_LABELS: SearchDialogProps['labels'] = {
-  dialogTitle: 'Ask Supabase AI',
-  dialogDescription: 'Ask about the Supabase docs',
+  dialogTitle: 'Ask Openstead AI',
+  dialogDescription: 'Ask about the Openstead docs',
 }
 
 export function AskAiPanel({ initialQuestion }: AskAiPanelProps) {
@@ -138,7 +138,7 @@ export function AskAiPanel({ initialQuestion }: AskAiPanelProps) {
   // focus stays in the input while the answer renders, so this tells a screen reader what changed.
   // it never reads the streamed text
   const getStatusMessage = (): string => {
-    if (hasError) return 'No answer from Supabase AI. Try again in a moment.'
+    if (hasError) return 'No answer from Openstead AI. Try again in a moment.'
     if (isLoading) return 'Searching the docs…'
     if (isResponding) return 'Writing the answer…'
     if (messages.at(-1)?.status === MessageStatus.Complete) return 'Answer ready.'
@@ -170,7 +170,7 @@ export function AskAiPanel({ initialQuestion }: AskAiPanelProps) {
               <AiMessages messages={messages} hasError={hasError} />
               {hasAnswer && !isBusy ? (
                 <p className="px-4 pt-4 pb-3 text-center text-xs text-foreground-lighter">
-                  Supabase AI can make mistakes. Verify answers before you run them.
+                  Openstead AI can make mistakes. Verify answers before you run them.
                 </p>
               ) : null}
             </div>
@@ -199,8 +199,8 @@ export function AskAiPanel({ initialQuestion }: AskAiPanelProps) {
               value={question}
               onChange={handleQuestionChange}
               onKeyDown={handleKeyDown}
-              placeholder={isBusy ? undefined : 'Ask Supabase AI a question'}
-              aria-label="Ask Supabase AI a question"
+              placeholder={isBusy ? undefined : 'Ask Openstead AI a question'}
+              aria-label="Ask Openstead AI a question"
               className="size-full border-none bg-transparent p-0 text-search-dialog outline-hidden placeholder:text-foreground-lighter focus:ring-0"
             />
             {isLoading && !question ? (
@@ -267,7 +267,7 @@ function AiMessages({ messages, hasError }: AiMessagesProps) {
             )}
             {isFailedAnswer(message, index) ? (
               <p className="text-search-dialog text-foreground-lighter">
-                No answer from Supabase AI. Try again in a moment.
+                No answer from Openstead AI. Try again in a moment.
               </p>
             ) : null}
             {message.sources?.length ? (

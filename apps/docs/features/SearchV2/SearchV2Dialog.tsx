@@ -102,7 +102,7 @@ export function SearchV2Panel({
                   icon={<AskAiIcon isThinking={false} className="size-3.5" />}
                   onSelect={() => onAskAi({ triggerType: 'no_results_item', question: query })}
                 >
-                  Ask Supabase AI
+                  Ask Openstead AI
                 </SearchActionItem>
               </>
             )
@@ -117,7 +117,7 @@ export function SearchV2Panel({
                 onClick={() => onAskAi({ triggerType: 'results_footer_button', question: query })}
                 className="relative -mx-2 cursor-pointer rounded-md px-2 py-1 text-foreground-light transition-colors duration-150 hover:bg-overlay-hover hover:text-foreground focus-ring"
               >
-                Ask Supabase AI
+                Ask Openstead AI
               </button>
             )
           : undefined

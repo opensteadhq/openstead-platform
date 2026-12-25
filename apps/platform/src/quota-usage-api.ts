@@ -82,7 +82,7 @@ for (const daily of [false, true])
                   project_allocations: allocations.map((r) => ({
                     ref: r.project_ref,
                     name: r.name ?? 'Deleted project',
-                    usage: r.quantity / unit,
+                    usage: metric === 'DATABASE_SIZE' ? r.quantity : r.quantity / unit,
                   })),
                 }),
           }

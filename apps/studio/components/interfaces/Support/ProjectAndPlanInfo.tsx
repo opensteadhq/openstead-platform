@@ -207,7 +207,7 @@ export const PlanExpectationInfoContent = ({
             </Link>
           </Button>
           <Button asChild size="tiny" icon={<ExternalLinkIcon />}>
-            <a href="https://supabase.com/contact/enterprise" target="_blank" rel="noreferrer">
+            <a href="https://forms.openstead.tech/enterprise" target="_blank" rel="noreferrer">
               Enquire about Enterprise
             </a>
           </Button>

@@ -1,3 +1,4 @@
+import { migrateExperience } from './experience-schema.ts'
 import { migrateServiceWorkers } from './service-worker-schema.ts'
 import { migrateBilling } from './billing-schema.ts'
 import { migratePipelines } from './project-pipeline-schema.ts'
@@ -135,5 +136,6 @@ export async function migrate() {
     await migrateSqlEditor(tx)
     await migrateBilling(tx)
     await migrateServiceWorkers(tx)
+    await migrateExperience(tx)
   })
 }

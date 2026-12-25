@@ -275,9 +275,9 @@ export const auth: NavMenuConstant = {
           items: [
             {
               name: 'From Firebase Auth',
-              url: 'https://supabase.com/kb/guides/migrate-from-firebase-auth',
+              url: 'https://openstead.tech/kb/guides/migrate-from-firebase-auth',
             },
-            { name: 'From Auth0', url: 'https://supabase.com/kb/guides/migrate-from-auth0' },
+            { name: 'From Auth0', url: 'https://openstead.tech/kb/guides/migrate-from-auth0' },
           ],
         },
       ],

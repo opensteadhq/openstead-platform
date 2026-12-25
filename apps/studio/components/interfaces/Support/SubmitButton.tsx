@@ -33,7 +33,7 @@ export function SubmitButton({
       </Button>
       <p className={cn('text-xs text-foreground-lighter text-balance pr-4', descriptionClassName)}>
         We will contact you at <span className="text-foreground font-medium">{userEmail}</span>.
-        Please ensure emails from supabase.com are allowed.
+        Please ensure emails from openstead.tech are allowed.
       </p>
     </div>
   )

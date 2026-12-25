@@ -8,6 +8,8 @@ import {
   type ResponseIncident,
   type ResponseIncidentFlags,
 } from '@/lib/api/status-page.utils'
+import { API_URL } from '@/lib/constants'
+import { StatusPageResponseSchema } from '@/lib/status-page/status-page.schema'
 import {
   WidgetResponseSchema,
   type StatusPageResponse,
@@ -157,6 +159,11 @@ async function fetchResponseIncident(apiKey: string, id: string): Promise<Respon
 }
 
 export async function getStatusPage(): Promise<StatusPageResult> {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+    const response = await fetch(`${API_URL}/status`, { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) throw new Error('Openstead service status is unavailable.')
+    return { data: StatusPageResponseSchema.parse(await response.json()), isDegraded: false }
+  }
   // Missing incident.io config is expected in local dev, so only treat it as an error in production
   const isProduction = process.env.NODE_ENV === 'production'
 

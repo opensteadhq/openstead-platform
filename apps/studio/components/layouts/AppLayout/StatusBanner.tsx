@@ -85,8 +85,7 @@ export const StatusBanner = ({ signedOut = false }: { signedOut?: boolean } = {}
         title={OVERRIDE_TITLE}
         description={
           <>
-            Follow the <InlineLink href="https://status.supabase.com">status page</InlineLink> for
-            updates
+            Follow the <InlineLink href="/api/status-page">status page</InlineLink> for updates
           </>
         }
       />

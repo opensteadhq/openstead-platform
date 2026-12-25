@@ -61,7 +61,7 @@ export const DesktopTopNavBar = ({ headingSlotRef, updatedAtSlotRef }: DesktopTo
         <div className="flex w-(--docs-side-column-width) shrink-0 items-center pl-5.75 pr-4 border-r">
           <Link
             href="/"
-            aria-label="Supabase docs"
+            aria-label="Openstead docs"
             className="flex shrink-0 items-center gap-1.5 rounded-md focus-ring"
           >
             <HeaderLogoContent hasDocsLabel={false} />
@@ -84,7 +84,9 @@ export const DesktopTopNavBar = ({ headingSlotRef, updatedAtSlotRef }: DesktopTo
             signedOut={
               <Button variant="primary" asChild>
                 <a
-                  href="/dashboard"
+                  href={
+                    process.env.NEXT_PUBLIC_OPENSTEAD_DASHBOARD_URL ?? 'https://app.openstead.tech'
+                  }
                   className="h-[30px]"
                   target="_blank"
                   rel="noreferrer noopener"
@@ -161,7 +163,7 @@ const HeaderLogoContent = ({ hasDocsLabel = true }: HeaderLogoProps) => {
         loading="eager"
         width={navigationLogo?.width ?? 96}
         height={navigationLogo?.height ?? 18}
-        alt="Supabase wordmark"
+        alt="Openstead wordmark"
       />
       <Image
         className={cn('block dark:hidden m-0!', largeLogo && 'h-[36px]')}
@@ -170,7 +172,7 @@ const HeaderLogoContent = ({ hasDocsLabel = true }: HeaderLogoProps) => {
         loading="eager"
         width={navigationLogo?.width ?? 96}
         height={navigationLogo?.height ?? 18}
-        alt="Supabase wordmark"
+        alt="Openstead wordmark"
       />
       {hasDocsLabel ? (
         <span className="font-mono text-sm font-medium text-primary mb-px">DOCS</span>
@@ -186,7 +188,7 @@ const MobileHeaderLogo = ({ scrolledTitle }: { scrolledTitle?: string | null }) 
   return (
     <Link
       href="/"
-      aria-label={scrolledTitle ? `${scrolledTitle}, Supabase docs` : 'Supabase docs'}
+      aria-label={scrolledTitle ? `${scrolledTitle}, Openstead docs` : 'Openstead docs'}
       className="flex h-11 min-w-0 items-center text-sm font-medium text-foreground"
     >
       <HeadingReel id={scrolledTitle ?? 'logo'} index={scrolledTitle ? 1 : 0}>

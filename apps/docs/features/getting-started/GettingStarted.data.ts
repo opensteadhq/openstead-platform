@@ -30,8 +30,8 @@ interface NextStep {
 type Start = (typeof START_OPTIONS)[number]['id']
 
 export const START_OPTIONS = [
-  { id: 'agent', label: 'Agent', description: 'Your AI agent sets up Supabase for you.' },
-  { id: 'cli', label: 'CLI', description: 'Run Supabase on your machine.' },
+  { id: 'agent', label: 'Agent', description: 'Your AI agent sets up Openstead for you.' },
+  { id: 'cli', label: 'CLI', description: 'Run Openstead on your machine.' },
   {
     id: 'dashboard',
     label: 'Dashboard',
@@ -52,7 +52,7 @@ export const EXPLORE_ITEMS: ExploreItem[] = [
     id: 'ai-tools',
     name: 'Connect your AI agent',
     feature: 'AI tools',
-    description: 'Install the Supabase plugin, which bundles the MCP server and agent skills.',
+    description: 'Connect your AI tools using the Openstead project settings.',
     href: '/guides/ai-tools',
     shape: 'Platform',
     shapeClassName: 'origin-left scale-90',
@@ -92,10 +92,11 @@ export const parseChoices = (params: { get: (key: string) => string | null }): C
   ).map((item) => item.id),
 })
 
-export { CREATE_PROJECT_URL } from 'common/agent-setup-prompt'
+export const CREATE_PROJECT_URL = `${process.env.NEXT_PUBLIC_OPENSTEAD_DASHBOARD_URL ?? 'https://app.openstead.tech'}/new`
 
 export const LOCAL_COMMANDS = [
   setupCommand.installCli,
+  'cd openstead-cli && pnpm install',
   setupCommand.initialize,
   setupCommand.start,
 ].join('\n')

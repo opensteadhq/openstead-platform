@@ -1,0 +1,5 @@
+name: openstead-local
+api_url: http://localhost:8083
+dashboard_url: http://localhost:8082
+project_host: localhost
+pooler_host: localhost

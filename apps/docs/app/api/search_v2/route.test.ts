@@ -23,6 +23,7 @@ const search = (params: string) =>
 
 describe('GET /api/search_v2', () => {
   beforeEach(() => {
+    vi.stubEnv('OPENSTEAD_DOCS_LOCAL_SEARCH', 'false')
     rpc.mockReset()
     vi.unstubAllGlobals()
   })

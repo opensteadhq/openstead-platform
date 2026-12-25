@@ -1,6 +1,6 @@
 import { IMPACT_RANK, type StatusItem } from '@/lib/status-page/status-page.utils'
 
-export const DEFAULT_STATUS_PAGE_URL = 'https://status.supabase.com/'
+export const DEFAULT_STATUS_PAGE_URL = '/api/status-page'
 
 const STATUS_DESCRIPTION_SIGN_OFF = 'Follow the status page for updates.'
 

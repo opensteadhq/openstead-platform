@@ -29,6 +29,11 @@ export function canAllowSupportAccess(
   category: ExtendedSupportCategories | undefined,
   projectRef: string
 ): boolean {
+  if (
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+    process.env.NEXT_PUBLIC_OPENSTEAD_SUPPORT_ACCESS_ENABLED !== 'true'
+  )
+    return false
   return (
     !!category &&
     !DISABLE_SUPPORT_ACCESS_CATEGORIES.includes(category) &&

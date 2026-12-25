@@ -259,13 +259,13 @@ export const GettingStartedStepperClient = ({
   return (
     <div className="not-prose @container flex flex-col gap-12">
       <p className="m-0 text-lg text-foreground-light">
-        Create a Supabase project and connect it to your app.
+        Create a Openstead project and connect it to your app.
       </p>
       <StepHikeCompact title="Get started">
         <StepHikeCompact.Step step={1} title="Choose how to start">
           <StepHikeCompact.Details title="Choose how to start">
             <p className="m-0 text-sm text-foreground-light">
-              Let your AI agent set up Supabase, run Supabase locally, or create a hosted project.
+              Let your AI agent set up Openstead, run Openstead locally, or create a hosted project.
             </p>
           </StepHikeCompact.Details>
           <StepHikeCompact.Code>
@@ -273,10 +273,10 @@ export const GettingStartedStepperClient = ({
           </StepHikeCompact.Code>
         </StepHikeCompact.Step>
         {choices.start === 'cli' ? (
-          <StepHikeCompact.Step step={2} title="Run Supabase locally">
-            <StepHikeCompact.Details title="Run Supabase locally">
+          <StepHikeCompact.Step step={2} title="Run Openstead locally">
+            <StepHikeCompact.Details title="Run Openstead locally">
               <p className="m-0 text-sm text-foreground-light">
-                Install the Supabase CLI, initialize your project, then start the local stack. The
+                Install the Openstead CLI, initialize your project, then start the local stack. The
                 CLI needs Node.js 20 or later, and the local stack needs Docker or another container
                 runtime. Without a Node.js project,{' '}
                 <Link
@@ -294,7 +294,7 @@ export const GettingStartedStepperClient = ({
           <StepHikeCompact.Step step={2} title="Create a project">
             <StepHikeCompact.Details title="Create a project">
               <p className="m-0 text-sm text-foreground-light">
-                Create a hosted project in the Supabase Dashboard, then return here to connect your
+                Create a hosted project in the Openstead Dashboard, then return here to connect your
                 app.
               </p>
             </StepHikeCompact.Details>
@@ -377,7 +377,7 @@ export const GettingStartedStepperClient = ({
                 {framework.install
                   ? `Install the client library, then follow the ${framework.name} quickstart.`
                   : framework.sdk === 'postgres'
-                    ? `The ${framework.name} quickstart connects your app to Supabase with a Postgres connection string.`
+                    ? `The ${framework.name} quickstart connects your app to Openstead with a Postgres connection string.`
                     : `The ${framework.name} quickstart covers installing the client library.`}
               </p>
             </StepHikeCompact.Details>
@@ -403,7 +403,7 @@ export const GettingStartedStepperClient = ({
             </StepHikeCompact.Details>
             <StepHikeCompact.Code>
               <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 @lg:grid-cols-2 @3xl:grid-cols-3">
-                {/* the prompt already installs the Supabase plugin, so agent mode skips that card */}
+                {/* the prompt already installs the Openstead plugin, so agent mode skips that card */}
                 {EXPLORE_ITEMS.filter((item) => item.id !== 'ai-tools').map((item) => (
                   <li key={item.id}>
                     <FeatureToggleCard
@@ -421,8 +421,8 @@ export const GettingStartedStepperClient = ({
           <StepHikeCompact.Step step={3} title="Copy the prompt into your agent">
             <StepHikeCompact.Details title="Copy the prompt into your agent">
               <p className="m-0 text-sm text-foreground-light">
-                Your agent finds your framework, installs the Supabase CLI and the Supabase plugin,
-                sets up a project, connects your app, then checks that your app reads data.
+                Your agent finds your framework, installs the Openstead CLI and the Openstead
+                plugin, sets up a project, connects your app, then checks that your app reads data.
               </p>
             </StepHikeCompact.Details>
             <StepHikeCompact.Code>

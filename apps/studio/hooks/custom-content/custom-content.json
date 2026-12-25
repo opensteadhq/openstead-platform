@@ -4,7 +4,7 @@
   "dashboard_auth:custom_provider": null,
   "dashboard_auth:custom_providers": null,
   "dashboard_auth:logo_link_url": "https://openstead.tech",
-  "docs:row_level_security_guide_path": "/guides/auth/row-level-security",
+  "docs:row_level_security_guide_path": "/guides/database/postgres/row-level-security",
   "organization:legal_documents": [
     {
       "id": "terms",

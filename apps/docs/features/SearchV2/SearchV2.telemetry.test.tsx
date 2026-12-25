@@ -490,7 +490,7 @@ describe('Ask AI telemetry', () => {
   it('sends the length of a typed question and no question text', () => {
     render(<TriggerWithProvider />)
     fireEvent.keyDown(window, { key: 'i', metaKey: true })
-    const input = screen.getByRole('textbox', { name: 'Ask Supabase AI a question' })
+    const input = screen.getByRole('textbox', { name: 'Ask Openstead AI a question' })
 
     fireEvent.change(input, { target: { value: '  my secret question  ' } })
     fireEvent.submit(input.closest('form')!)

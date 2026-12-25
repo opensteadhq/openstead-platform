@@ -296,7 +296,7 @@ describe('DocsSidebarNav', () => {
     render(<DocsSidebarResources />)
 
     const footerLinks = screen.getAllByRole('link')
-    expect(footerLinks[0].getAttribute('href')).toBe('https://supabase.com/kb')
+    expect(footerLinks[0].getAttribute('href')).toBe('https://openstead.tech/kb')
     expect(footerLinks.map((link) => link.textContent)).not.toContain('Changelog')
   })
 

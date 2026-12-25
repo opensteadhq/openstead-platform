@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { CheckIcon } from 'lucide-react'
-import { Button, IconDiscord } from 'ui'
+import { Button, GithubIcon } from 'ui'
 
 import { NO_PROJECT_MARKER } from './SupportForm.utils'
 import { useProjectDetailQuery } from '@/data/projects/project-detail-query'
@@ -61,9 +61,13 @@ export const Success = ({
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {finishAction}
-        <Button asChild icon={<IconDiscord size={16} fill="var(--background-default)" />}>
-          <a href="https://discord.supabase.com/" target="_blank" rel="noreferrer noopener">
-            Join Discord
+        <Button asChild icon={<GithubIcon size={16} fill="var(--background-default)" />}>
+          <a
+            href="https://github.com/opensteadhq/openstead-platform/issues"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            View community issues
           </a>
         </Button>
       </div>

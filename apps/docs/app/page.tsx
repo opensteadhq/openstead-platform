@@ -43,7 +43,7 @@ const products = [
     hasLightIcon: true,
     href: '/guides/database/overview',
     description:
-      'Supabase provides a full Postgres database for every project with Realtime functionality, database backups, extensions, and more.',
+      'Openstead provides a full Postgres database for every project with Realtime functionality, database backups, extensions, and more.',
     span: 'col-span-12',
   },
   {
@@ -173,25 +173,25 @@ const clientLibraries = [
 const additionalResources = [
   {
     title: 'AI tools',
-    description: 'Develop with Supabase AI-first using plugins, MCP, and skills.',
+    description: 'Develop with Openstead AI-first using plugins, MCP, and skills.',
     icon: 'ai-tools',
     href: '/guides/ai-tools',
   },
   {
     title: 'Platform guides',
-    description: 'Learn more about the tools and services powering Supabase.',
+    description: 'Learn more about the tools and services powering Openstead.',
     icon: 'platform',
     href: '/guides/platform',
   },
   {
-    title: 'Supabase CLI',
+    title: 'Openstead CLI',
     description: 'Use the CLI to develop, manage and deploy your projects.',
     icon: 'reference-cli',
     href: '/reference/cli/introduction',
   },
   {
     title: 'Management API',
-    description: 'Manage your Supabase projects and organizations.',
+    description: 'Manage your Openstead projects and organizations.',
     icon: 'reference-api',
     href: '/reference/api/introduction',
   },
@@ -203,22 +203,22 @@ const additionalResources = [
   },
   {
     title: 'Integrations',
-    description: 'Explore a variety of integrations from Supabase partners.',
+    description: 'Explore a variety of integrations from Openstead partners.',
     icon: 'integrations',
     href: '/guides/integrations',
   },
   {
-    title: 'Supabase Library',
-    description: 'A collection of pre-built Supabase components to speed up your project.',
+    title: 'Openstead Library',
+    description: 'A collection of pre-built Openstead components to speed up your project.',
     icon: 'ui',
-    href: 'https://supabase.com/library',
+    href: 'https://openstead.tech/library',
     external: true,
   },
   {
     title: 'Troubleshooting',
-    description: 'Our troubleshooting guide for solutions to common Supabase issues.',
+    description: 'Our troubleshooting guide for solutions to common Openstead issues.',
     icon: 'troubleshooting',
-    href: 'https://supabase.com/kb/topics/troubleshooting',
+    href: 'https://openstead.tech/kb/topics/troubleshooting',
   },
 ]
 
@@ -309,7 +309,7 @@ const HomePage = () => (
             Use a client library
           </h2>
           <p className="m-0 p-0 text-sm text-foreground-light">
-            Use Supabase from the language and framework your application is built with.
+            Use Openstead from the language and framework your application is built with.
           </p>
         </div>
 
@@ -329,10 +329,11 @@ const HomePage = () => (
         <div className={cn(SECTION_CLASS_NAME, 'border-b')}>
           <div className="col-span-4 flex flex-col gap-1 [&_h2]:m-0">
             <h2 id="migrate-to-supabase" className="group scroll-mt-24">
-              Migrate to Supabase
+              Migrate to Openstead
             </h2>
             <p className="text-foreground-light text-sm p-0 m-0">
-              Bring your existing data, auth and storage to Supabase following our migration guides.
+              Bring your existing data, auth and storage to Openstead following our migration
+              guides.
             </p>
             <TextLink
               label="Explore more resources"
@@ -355,7 +356,7 @@ const HomePage = () => (
             Explore more
           </h2>
           <p className="m-0 p-0 text-sm text-foreground-light">
-            Explore the tools, integrations, and guides that help you get more from Supabase.
+            Explore the tools, integrations, and guides that help you get more from Openstead.
           </p>
         </div>
 
@@ -386,11 +387,11 @@ const HomePage = () => (
             <div className="md:max-w-xs 2xl:max-w-none">
               <div className="flex items-center gap-3 mb-3 text-brand-600">
                 <h2 id="self-hosting" className="group scroll-mt-24 m-0">
-                  Self-host Supabase
+                  Self-host Openstead
                 </h2>
               </div>
               <p className="text-foreground-light text-sm m-0 p-0">
-                Get started with self-hosting Supabase.
+                Get started with self-hosting Openstead.
               </p>
               <TextLink
                 label="More on self-hosting"

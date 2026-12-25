@@ -11,7 +11,6 @@ import { getCustomContent } from '~/lib/custom-content/getCustomContent'
 import { TelemetryTagManager } from 'common'
 import { SIGNED_IN_HINT_SCRIPT } from 'common/gotrue'
 import { LLMS_TXT_DIRECTIVE_HTML } from 'common/markdown-affordance'
-import { genFaviconData } from 'common/MetaFavicons/app-router'
 import type { Metadata, Viewport } from 'next'
 import { SkipToContent } from 'ui-patterns/SkipToContent'
 
@@ -29,9 +28,9 @@ const metadata: Metadata = {
   applicationName: metadataApplicationName,
   title: metadataTitle,
   description:
-    'Supabase is the Postgres development platform providing all the backend features you need to build a product.',
-  metadataBase: new URL('https://supabase.com'),
-  icons: genFaviconData(BASE_PATH, FAVICON_ROUTE),
+    'Openstead is the Postgres development platform providing all the backend features you need to build a product.',
+  metadataBase: new URL('https://openstead.tech'),
+  icons: [{ rel: 'icon', url: `${BASE_PATH}/openstead-favicon.svg`, type: 'image/svg+xml' }],
   manifest: `${BASE_PATH}${FAVICON_ROUTE}/manifest.json`,
   robots: {
     index: IS_PRODUCTION,
@@ -39,7 +38,7 @@ const metadata: Metadata = {
   },
   openGraph: {
     type: 'article',
-    authors: 'Supabase',
+    authors: 'Openstead',
     url: `${BASE_PATH}`,
     images: `${BASE_PATH}/img/supabase-og-image.png`,
     publishedTime: new Date().toISOString(),
@@ -47,8 +46,8 @@ const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    site: '@supabase',
-    creator: '@supabase',
+    site: '@opensteadhq',
+    creator: '@opensteadhq',
     images: `${BASE_PATH}/img/supabase-og-image.png`,
   },
 }

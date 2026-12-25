@@ -32,6 +32,10 @@ const nextConfig = {
   // reactStrictMode: true,
   // swcMinify: true,
   basePath: process.env.NEXT_PUBLIC_BASE_PATH || '/docs',
+  allowedDevOrigins: ['localhost', '127.0.0.1'],
+  outputFileTracingIncludes: {
+    '/api/search_v2': ['./content/guides/**/*.mdx'],
+  },
   images: {
     dangerouslyAllowSVG: false,
     // Some guides add `?v=N` to local image paths for cache busting, which Next.js rejects unless

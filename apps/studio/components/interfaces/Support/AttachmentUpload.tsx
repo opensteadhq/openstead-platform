@@ -60,7 +60,7 @@ const uploadAttachments = async ({ userId, files }: { userId: string; files: Fil
         .from('support-attachments')
         .upload(prefix, file, options)
 
-      if (error) console.error('Failed to upload:', file.name, error)
+      if (error) throw new Error(error.message ?? 'Unable to upload attachment.')
       return data
     })
   )
@@ -148,9 +148,9 @@ export function useAttachmentUpload() {
       const filenames = await uploadAttachments({ userId: profile.gotrue_id, files: uploadedFiles })
       const urls = await generateAttachmentURLs({ bucket: 'support-attachments', filenames })
       return urls
-    } catch {
-      // Ignore attachments upload errors, images are additional context and support can ask for more if needed
-      return
+    } catch (error) {
+      toast.error('Unable to attach files. Try again before sending your request.')
+      throw error
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, uploadedFiles])
@@ -206,7 +206,7 @@ export function AttachmentUploadDisplay({
         <p className="text-sm text-foreground">Attachments</p>
         <p className="text-sm text-foreground-lighter">
           Optionally upload up to {MAX_ATTACHMENTS} relevant images or{' '}
-          <InlineLink href="https://github.com/orgs/supabase/discussions/36540">
+          <InlineLink href="https://openstead.tech/docs/guides/troubleshooting">
             HAR files
           </InlineLink>
         </p>

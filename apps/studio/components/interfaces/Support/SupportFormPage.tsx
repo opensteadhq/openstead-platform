@@ -137,7 +137,7 @@ function SupportFormHeader() {
     <div className="flex flex-col items-start justify-between gap-y-2 sm:flex-row sm:items-center">
       <div className="flex items-center space-x-3">
         <SVG src={`${BASE_PATH}/img/supabase-logo.svg`} className="h-4 w-4" />
-        <h3 className="m-0 text-lg">Supabase support</h3>
+        <h3 className="m-0 text-lg">Openstead support</h3>
       </div>
 
       <div className="flex items-center gap-x-3">
@@ -173,7 +173,7 @@ function SupportFormHeader() {
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" align="center">
-            Check the Supabase status page
+            Check the Openstead status page
           </TooltipContent>
         </Tooltip>
         <span role="status" className="sr-only">
@@ -204,16 +204,16 @@ function SupportFormDirectEmailInfo({ projectRef }: SupportFormDirectEmailInfoPr
             Email:{' '}
             <span className="inline-flex items-center gap-x-1">
               <a
-                href={`mailto:support@supabase.com?subject=${encodeURIComponent('Support Request')}${hasProjectRef ? `${encodeURIComponent(' for Project ID: ')}${encodeURIComponent(projectRef)}` : ''}&body=${encodeURIComponent('Here is a detailed description of the problem I am experiencing and any other information that might be helpful...')}`}
+                href={`mailto:support@openstead.tech?subject=${encodeURIComponent('Support Request')}${hasProjectRef ? `${encodeURIComponent(' for Project ID: ')}${encodeURIComponent(projectRef)}` : ''}&body=${encodeURIComponent('Here is a detailed description of the problem I am experiencing and any other information that might be helpful...')}`}
                 className="hover:text-foreground transition-colors duration-100"
               >
                 <code className="text-foreground-light! underline decoration-foreground-lighter/50 hover:decoration-foreground-lighter/80 transition-colors duration-100">
-                  support@supabase.com
+                  support@openstead.tech
                 </code>
               </a>
               <CopyButton
                 variant="text"
-                text="support@supabase.com"
+                text="support@openstead.tech"
                 iconOnly
                 onClick={() => toast.success('Copied email address to clipboard')}
               />

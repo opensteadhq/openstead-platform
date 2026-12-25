@@ -2,6 +2,7 @@ import { passkeyCheckPlugin } from './tests/manual/passkey-check.plugin'
 /* eslint-disable no-restricted-exports */
 
 import fs from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -348,6 +349,32 @@ export function sentryForFinalOutputs(
   })
 }
 
+function opensteadDocsProxy(): Plugin {
+  return {
+    name: 'openstead-docs-proxy',
+    enforce: 'pre',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!/^\/docs(?:[/?]|$)/.test(req.url ?? '')) return next()
+        const upstream = httpRequest(
+          new URL(req.url!, 'http://127.0.0.1:3001'),
+          { method: req.method, headers: { ...req.headers, host: 'localhost:3001' } },
+          (response) => {
+            res.writeHead(response.statusCode ?? 502, response.headers)
+            response.pipe(res)
+          }
+        )
+        upstream.setTimeout(30000, () => upstream.destroy())
+        upstream.on('error', () => {
+          if (!res.headersSent) res.writeHead(503, { 'Content-Type': 'text/plain' })
+          res.end('Documentation is starting. Refresh shortly.')
+        })
+        req.pipe(upstream)
+      })
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   // `pnpm dev:studio-local` needs the `.env.test` cascade (self-hosted mode
   // plus the supabase-cli keys that generateLocalEnv.js writes) — `build`
@@ -453,6 +480,14 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     server: {
+      host: '127.0.0.1',
+      proxy: {
+        '/docs/_next/hmr': {
+          target: 'http://127.0.0.1:3001',
+          ws: true,
+          changeOrigin: true,
+        },
+      },
       port: 3000,
     },
     preview: {
@@ -553,6 +588,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      opensteadDocsProxy(),
       passkeyCheckPlugin(rootDir),
       rawTextLoader(),
       ssrStubGraphiql(),
@@ -590,7 +626,13 @@ export default defineConfig(({ command, mode }) => {
         // Documents from the static shell; only /api/* and /_serverFn/*
         // invoke the function.
         modules: [vercelSpaRoutes({ basePath, prerenderedRoutes })],
-        ...(!process.env.VERCEL && { routeRules: { '/**': { headers: securityHeaders } } }),
+        routeRules: {
+          ...(!process.env.VERCEL && { '/**': { headers: securityHeaders } }),
+          ...(process.env.OPENSTEAD_DOCS_ORIGIN && {
+            '/docs': { proxy: `${new URL(process.env.OPENSTEAD_DOCS_ORIGIN).origin}/docs` },
+            '/docs/**': { proxy: `${new URL(process.env.OPENSTEAD_DOCS_ORIGIN).origin}/docs/**` },
+          }),
+        },
       }),
       tanstackStart({
         srcDirectory: './',

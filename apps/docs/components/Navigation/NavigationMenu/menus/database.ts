@@ -97,7 +97,7 @@ export const database: NavMenuConstant = {
             { name: 'Importing data', url: '/guides/database/import-data' },
             {
               name: 'Migrate data from Firestore',
-              url: 'https://supabase.com/kb/guides/migrate-from-firestore-data',
+              url: 'https://openstead.tech/kb/guides/migrate-from-firestore-data',
             },
             {
               name: 'Implementing cascade deletes',

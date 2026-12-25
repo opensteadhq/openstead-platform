@@ -50,4 +50,5 @@ export async function runMailDelivery(
     if (!found) break
   }
   await sql`delete from openstead.account_mail where sent_at<now()-interval '30 days'`
+  await sql`delete from openstead.support_attachments where created_at<now()-interval '30 days'`
 }

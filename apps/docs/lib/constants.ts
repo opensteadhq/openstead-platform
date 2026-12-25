@@ -21,4 +21,4 @@ export const METRICS_ENVIRONMENT: 'production' | 'staging' | undefined = (() => 
 export const LOGFLARE_INGESTION_API_KEY = process.env.LOGFLARE_INGESTION_API_KEY
 export const LOGFLARE_SOURCE_TOKEN = process.env.LOGFLARE_SOURCE_TOKEN
 export const MISC_URL = process.env.NEXT_PUBLIC_MISC_URL ?? ''
-export const PROD_URL = `https://supabase.com${BASE_PATH}`
+export const PROD_URL = `https://openstead.tech${BASE_PATH}`
