@@ -156,7 +156,7 @@ auditDrains.post(base + '/:token/test', async (c) => {
       })
     }
   })
-  return c.json({})
+  return c.json({ 'connected?': true })
 })
 
 export async function runAuditDrainDelivery() {

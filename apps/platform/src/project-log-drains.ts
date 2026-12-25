@@ -91,7 +91,7 @@ projectLogDrains.post(base + '/:token/test', authenticate, async (c) => {
     ],
     crypto.randomUUID()
   )
-  return c.json({ success: true })
+  return c.json({ success: true, 'connected?': true })
 })
 let running = false
 export async function runProjectLogDrains() {
