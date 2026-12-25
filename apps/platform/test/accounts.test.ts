@@ -1841,10 +1841,13 @@ test('F012 audit drains encrypt credentials, isolate owners, retry delivery and 
       (await request(path + '/' + drain.token + '/test', reader.access_token, 'POST')).status,
       403
     )
-    assert.equal(
-      (await request(path + '/' + drain.token + '/test', owner.access_token, 'POST')).status,
-      200
+    const connectionTest = await request(
+      path + '/' + drain.token + '/test',
+      owner.access_token,
+      'POST'
     )
+    assert.equal(connectionTest.status, 200)
+    assert.deepEqual(await connectionTest.json(), { 'connected?': true })
     await sql`update openstead.audit_drain_deliveries set next_attempt_at=now() where drain_id=${drain.id}`
     await runAuditDrainDelivery()
     const delivered =
