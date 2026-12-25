@@ -102,7 +102,6 @@ export async function startEdgeDeployment(
         '/tmp/function.eszip',
         '--timeout',
         '20',
-        ...(importMap ? ['--import-map', `/functions/source/${importMap}`] : []),
       ])
     } catch {
       throw Error('Function source did not pass runtime validation.')

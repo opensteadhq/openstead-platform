@@ -11,7 +11,7 @@ Deno.serve(async (request: Request) => {
       ...(Deno.env.get('FUNCTION_IMPORT_MAP')
         ? {
             context: {
-              importMapPath: 'file:///functions/source/' + Deno.env.get('FUNCTION_IMPORT_MAP'),
+              importMapPath: '/functions/source/' + Deno.env.get('FUNCTION_IMPORT_MAP'),
             },
           }
         : {}),
