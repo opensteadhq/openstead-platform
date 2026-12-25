@@ -18,6 +18,17 @@ services:
       retries: 30
   mail:
     image: axllent/mailpit:v1.27.8
+    environment:
+      MP_SMTP_RELAY_HOST: ${OPENSTEAD_MAIL_RELAY_HOST:-}
+      MP_SMTP_RELAY_PORT: 465
+      MP_SMTP_RELAY_TLS: 'true'
+      MP_SMTP_RELAY_AUTH: plain
+      MP_SMTP_RELAY_USERNAME: resend
+      MP_SMTP_RELAY_PASSWORD: ${RESEND_API_KEY:-}
+      MP_SMTP_RELAY_ALL: ${OPENSTEAD_MAIL_RELAY_ENABLED:-false}
+      MP_SMTP_RELAY_BLOCKED_RECIPIENTS: '(?i)@(example\.test|example\.com|example\.org|example\.net|[^@]*\.invalid|[^@]*\.local|[^@]*\.test)$'
+      MP_SMTP_RELAY_PRESERVE_MESSAGE_IDS: 'true'
+      MP_SMTP_RELAY_FWD_SMTP_ERRORS: 'true'
     ports: ['127.0.0.1:8025:8025', '127.0.0.1:1025:1025']
     restart: unless-stopped
   auth:
@@ -63,9 +74,11 @@ services:
       GOTRUE_MFA_RECOVERY_CODES_LOCKOUT_DURATION: 15m
       GOTRUE_PASSWORD_MIN_LENGTH: 8
       GOTRUE_PASSWORD_REQUIRED_CHARACTERS: 'abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789:!@#$%^&*()_+-=[]{};.,<>/?'
-      GOTRUE_SMTP_HOST: mail
-      GOTRUE_SMTP_PORT: 1025
-      GOTRUE_SMTP_ADMIN_EMAIL: accounts@openstead.local
+      GOTRUE_SMTP_HOST: ${AUTH_SMTP_HOST:-mail}
+      GOTRUE_SMTP_PORT: ${AUTH_SMTP_PORT:-1025}
+      GOTRUE_SMTP_USER: ${AUTH_SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${AUTH_SMTP_PASSWORD:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${AUTH_SMTP_FROM:-accounts@openstead.local}
       GOTRUE_SMTP_SENDER_NAME: Openstead
       GOTRUE_SMTP_MAX_FREQUENCY: 1s
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 200

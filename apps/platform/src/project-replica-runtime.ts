@@ -203,6 +203,8 @@ export async function startReplica(r: Replica, p: RuntimeProject) {
         String(compute.memory),
         '--cpus',
         String(compute.cpus),
+        '--pids-limit',
+        '128',
         '--env-file',
         env,
         '-v',

@@ -5,7 +5,7 @@ import {
   listReplicaRecords,
   replicaPorts,
 } from './project-replica-runtime.ts'
-import { COMPUTE_SIZES, sizeSchema } from './project-compute-catalog.ts'
+import { resourceLimits } from './project-resource-limits.ts'
 import { z } from 'zod'
 import { sql } from './database.ts'
 import {
@@ -111,7 +111,7 @@ export async function runProjectLifecycle() {
           await (await import('./project-engine-lifecycle.ts')).stopProjectEngines(p)
         if (job.action === 'restart')
           await docker(['stop', '--time', '5', base + '-rest', base + '-db'])
-        const compute = COMPUTE_SIZES[sizeSchema.parse(p.compute_size ?? 'nano')]
+        const compute = resourceLimits(p.compute_size ?? 'nano', p.high_availability)
         await docker([
           'update',
           '--memory',
@@ -120,6 +120,8 @@ export async function runProjectLifecycle() {
           String(compute.memory * 2),
           '--cpus',
           String(compute.cpus),
+          '--pids-limit',
+          String(compute.pids),
           base + '-db',
         ])
         await docker(['start', base + '-db', base + '-rest'])

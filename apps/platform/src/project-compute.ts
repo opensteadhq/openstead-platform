@@ -177,6 +177,8 @@ async function apply(ref: string, size: ComputeSize) {
     String(s.memory * 2),
     '--cpus',
     String(s.cpus),
+    '--pids-limit',
+    '128',
     base + '-db',
   ])
   for (const r of await listReplicaRecords(ref)) {
@@ -189,6 +191,8 @@ async function apply(ref: string, size: ComputeSize) {
       String(s.memory * 2),
       '--cpus',
       String(s.cpus),
+      '--pids-limit',
+      '128',
       'openstead-project-' + r.identifier + '-db',
     ])
   }

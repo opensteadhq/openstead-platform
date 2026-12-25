@@ -1,3 +1,4 @@
+import { reserveFunctionInvocation } from './quota-worker.ts'
 import { verifyProjectAuthToken } from './project-signing-token.ts'
 import { recordEdgeInvocation } from './project-edge-telemetry.ts'
 import { Hono } from 'hono'
@@ -47,6 +48,7 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
       }
     }
   }
+  if (c.req.method !== 'OPTIONS') await reserveFunctionInvocation(ref)
   const headers = new Headers(c.req.raw.headers)
   for (const key of [...headers.keys()])
     if (

@@ -1,3 +1,4 @@
+import { consumeQuota } from './quota-consumption.ts'
 import postgres from 'postgres'
 import { randomUUID } from 'node:crypto'
 import { HTTPException } from 'hono/http-exception'
@@ -78,25 +79,7 @@ export async function requireQuota(ref: string, metric: QuotaMetric) {
     })
 }
 export async function reserveFunctionInvocation(ref: string) {
-  await sql.begin(async (tx) => {
-    const [p] =
-      await tx`select p.organization_id,b.period_start,b.period_end,coalesce(b.plan,'free') as plan,coalesce(b.spend_cap,true) as cap from openstead.projects p join openstead.organizations o on o.id=p.organization_id left join openstead.billing_accounts b on b.organization_id=o.id where p.ref=${ref} and p.status<>'REMOVED' for update of o`
-    if (!p) throw new HTTPException(404, { message: 'Project not found.' })
-    const now = new Date(),
-      period =
-        p.period_start && new Date(p.period_start) <= now && new Date(p.period_end) > now
-          ? new Date(p.period_start)
-          : quotaPeriod(now)
-    const [usage] =
-      await tx`select coalesce(sum(quantity),0)::float8 as quantity from openstead.quota_usage where organization_id=${p.organization_id} and metric='FUNCTION_INVOCATIONS' and period_start=${period}`
-    if (quotaDecision(p.plan, p.cap, 'FUNCTION_INVOCATIONS', usage.quantity).blocked)
-      throw new HTTPException(402, {
-        message:
-          'The function invocation quota is reached. Review usage or update the billing plan.',
-      })
-    await tx`insert into openstead.quota_usage_events(id,organization_id,project_ref,metric,quantity,occurred_at) values(${randomUUID()},${p.organization_id},${ref},'FUNCTION_INVOCATIONS',1,${now})`
-    await tx`insert into openstead.quota_usage(organization_id,project_ref,metric,period_start,quantity) values(${p.organization_id},${ref},'FUNCTION_INVOCATIONS',${period},1) on conflict(organization_id,project_ref,metric,period_start) do update set quantity=quota_usage.quantity+1,updated_at=now()`
-  })
+  await consumeQuota(ref, 'FUNCTION_INVOCATIONS', 1)
 }
 export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
   const match =
@@ -109,7 +92,6 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
     service === 'auth' && /^\/(logout|recover|verify|health|\.well-known)(\/|$)/.test(path)
   const removal = c.req.method === 'DELETE'
   if (!recovery && !removal) await requireQuota(ref, 'EGRESS')
-  if (service === 'functions') await reserveFunctionInvocation(ref)
   if (
     service === 'storage' &&
     ['POST', 'PUT', 'PATCH'].includes(c.req.method) &&
@@ -130,7 +112,7 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
   const finish = async () => {
     if (finished) return
     finished = true
-    await recordQuotaUsage(ref, 'EGRESS', bytes)
+    if (recovery || removal) await recordQuotaUsage(ref, 'EGRESS', bytes)
   }
   c.res = new Response(
     new ReadableStream({
@@ -141,10 +123,12 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
             await finish()
             controller.close()
           } else {
+            if (!recovery && !removal) await consumeQuota(ref, 'EGRESS', result.value.byteLength)
             bytes += result.value.byteLength
             controller.enqueue(result.value)
           }
         } catch (error) {
+          await reader.cancel(error).catch(() => {})
           await finish().catch(() => {})
           controller.error(error)
         }

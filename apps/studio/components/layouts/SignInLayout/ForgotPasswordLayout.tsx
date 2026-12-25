@@ -23,7 +23,7 @@ export const ForgotPasswordLayout = ({
   children,
 }: PropsWithChildren<ForgotPasswordLayoutProps>) => {
   const { dashboardAuthLogoLinkUrl } = useCustomContent(['dashboard_auth:logo_link_url'])
-  const marketingSiteUrl = dashboardAuthLogoLinkUrl ?? 'https://supabase.com'
+  const marketingSiteUrl = dashboardAuthLogoLinkUrl ?? 'https://openstead.tech'
 
   return (
     <div
@@ -38,7 +38,7 @@ export const ForgotPasswordLayout = ({
             <div className="flex w-full items-center justify-between md:w-auto">
               <DynamicLink
                 href={logoLinkToMarketingSite ? marketingSiteUrl : '/organizations'}
-                aria-label="Supabase"
+                aria-label="Openstead"
               >
                 <img
                   src={`${BASE_PATH}/img/supabase-light.svg`}

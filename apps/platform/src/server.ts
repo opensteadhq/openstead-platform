@@ -1,3 +1,4 @@
+import { reconcileProjectResourceLimits } from './project-resource-limits.ts'
 import { runMailDelivery } from './mail-worker.ts'
 import { runQuotaWorker } from './quota-worker.ts'
 import { runPipelineMetering } from './project-pipeline-metering.ts'
@@ -43,6 +44,7 @@ const quotaPass = async () => {
   if (quotaRunning) return
   quotaRunning = true
   try {
+    await reconcileProjectResourceLimits()
     await runQuotaWorker()
   } catch {
     console.error('Quota worker failed; retrying.')

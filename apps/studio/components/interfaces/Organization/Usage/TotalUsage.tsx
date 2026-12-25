@@ -7,6 +7,7 @@ import { BILLING_BREAKDOWN_METRICS } from '../BillingSettings/BillingBreakdown/B
 import { BillingMetric } from '../BillingSettings/BillingBreakdown/BillingMetric'
 import { ComputeMetric } from '../BillingSettings/BillingBreakdown/ComputeMetric'
 import { SectionContent } from './SectionContent'
+import { isUsageLimitReached } from './Usage.utils'
 import { AlertError } from '@/components/ui/AlertError'
 import {
   ComputeUsageMetric,
@@ -73,7 +74,7 @@ export const TotalUsage = ({
 
   const isOnHigherPlan = ['team', 'enterprise', 'platform'].includes(subscription?.plan.id ?? '')
 
-  const hasExceededAnyLimits =
+  const hasReachedAnyLimits =
     showRelationToSubscription &&
     Boolean(
       usage?.usages.find(
@@ -84,7 +85,7 @@ export const TotalUsage = ({
           usageItem.metric !== PricingMetric.LOG_INGESTION &&
           usageItem.metric !== PricingMetric.LOG_QUERYING &&
           !usageItem.unlimited &&
-          usageItem.usage > (usageItem?.pricing_free_units ?? 0)
+          isUsageLimitReached(usageItem.usage, usageItem.pricing_free_units ?? 0, usageItem.capped)
       )
     )
 
@@ -143,7 +144,7 @@ export const TotalUsage = ({
                 },
                 {
                   name: 'Openstead Plans',
-                  url: 'https://supabase.com/pricing',
+                  url: `/org/${orgSlug}/billing?panel=subscriptionPlan`,
                 },
               ]
             : [],
@@ -163,29 +164,29 @@ export const TotalUsage = ({
           <div>
             {showRelationToSubscription && !isOnHigherPlan && !hasActiveRestriction && (
               <p className="text-sm">
-                {!hasExceededAnyLimits ? (
+                {!hasReachedAnyLimits ? (
                   <span>
                     You have not exceeded your{' '}
                     <span className="font-medium">{subscription?.plan.name}</span> Plan quota in
                     this billing cycle.
                   </span>
-                ) : hasExceededAnyLimits && subscription?.plan?.id === 'free' ? (
+                ) : hasReachedAnyLimits && subscription?.plan?.id === 'free' ? (
                   <span>
-                    You have exceeded your{' '}
+                    You have reached your{' '}
                     <span className="font-medium">{subscription?.plan.name}</span> Plan quota in
                     this billing cycle. Upgrade your plan to continue using Openstead without
                     restrictions.
                   </span>
-                ) : hasExceededAnyLimits &&
+                ) : hasReachedAnyLimits &&
                   subscription?.usage_billing_enabled === false &&
                   subscription?.plan?.id === 'pro' ? (
                   <span>
-                    You have exceeded your{' '}
+                    You have reached your{' '}
                     <span className="font-medium">{subscription?.plan.name}</span> Plan quota in
                     this billing cycle. Disable your spend cap to continue using Openstead without
                     restrictions.
                   </span>
-                ) : hasExceededAnyLimits && subscription?.usage_billing_enabled === true ? (
+                ) : hasReachedAnyLimits && subscription?.usage_billing_enabled === true ? (
                   <span>
                     You have exceeded your{' '}
                     <span className="font-medium">{subscription?.plan.name}</span> Plan quota in

@@ -162,3 +162,7 @@ export function dailyUsageToDataPoints(
 
   return dataPoints
 }
+
+export function isUsageLimitReached(usage: number, included: number, capped: boolean) {
+  return usage > included || (capped && included > 0 && usage >= included)
+}

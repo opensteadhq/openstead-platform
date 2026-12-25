@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   dailyUsageToDataPoints,
+  isUsageLimitReached,
   getUsageBranchOptions,
   resolveUsageProjectRef,
 } from './Usage.utils'
@@ -330,5 +331,15 @@ describe('resolveUsageProjectRef', () => {
 
   it('rejects a matching branch ref belonging to another parent', () => {
     expect(resolveUsageProjectRef('other-parent', branchOptions, 'branch-ref')).toBe('other-parent')
+  })
+})
+
+describe('isUsageLimitReached', () => {
+  it('reports a capped allowance as reached at its exact limit', () => {
+    expect(isUsageLimitReached(5, 5, true)).toBe(true)
+    expect(isUsageLimitReached(4.9, 5, true)).toBe(false)
+    expect(isUsageLimitReached(5, 5, false)).toBe(false)
+    expect(isUsageLimitReached(5.1, 5, false)).toBe(true)
+    expect(isUsageLimitReached(0, 0, true)).toBe(false)
   })
 })
