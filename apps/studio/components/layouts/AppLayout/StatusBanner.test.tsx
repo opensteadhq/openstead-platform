@@ -44,7 +44,7 @@ function mockProject(
 function buildStatusPage(overrides: Partial<StatusPageResponse> = {}): StatusPageResponse {
   return {
     page_title: 'Supabase status',
-    page_url: 'https://status.supabase.com/',
+    page_url: 'https://status.openstead.tech/',
     ongoing_incidents: [],
     in_progress_maintenances: [],
     scheduled_maintenances: [],
@@ -58,7 +58,7 @@ function buildIncident(
   return {
     id: 'inc-1',
     name: 'Elevated errors',
-    url: 'https://status.supabase.com/incidents/inc-1',
+    url: 'https://status.openstead.tech',
     last_update_at: '2026-01-01T00:00:00Z',
     last_update_message: null,
     affected_components: [],

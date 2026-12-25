@@ -22,12 +22,12 @@ function stubHappyEnv() {
 function widgetFixture() {
   return {
     page_title: 'Supabase Status',
-    page_url: 'https://status.supabase.com',
+    page_url: 'https://status.openstead.tech',
     ongoing_incidents: [
       {
         id: 'incident-1',
         name: 'Elevated error rates',
-        url: 'https://status.supabase.com/incidents/incident-1',
+        url: 'https://status.openstead.tech',
         last_update_at: '2026-01-01T00:00:00Z',
         last_update_message: 'Investigating',
         status: 'investigating',

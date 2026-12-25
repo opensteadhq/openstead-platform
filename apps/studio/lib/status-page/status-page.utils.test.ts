@@ -24,7 +24,7 @@ function component(
 function emptyStatusPage(): StatusPageResponse {
   return {
     page_title: 'Supabase status',
-    page_url: 'https://status.supabase.com/',
+    page_url: 'https://status.openstead.tech/',
     ongoing_incidents: [],
     in_progress_maintenances: [],
     scheduled_maintenances: [],
@@ -102,7 +102,7 @@ describe('normalizeStatusPage: split scopes', () => {
         {
           id: 'inc-1',
           name: 'Elevated errors',
-          url: 'https://status.supabase.com/incidents/inc-1',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [
@@ -131,7 +131,7 @@ describe('normalizeStatusPage: split scopes', () => {
         {
           id: 'inc-2',
           name: 'Project creation delayed',
-          url: 'https://status.supabase.com/incidents/inc-2',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [component('All regions', 'Project Creation')],
@@ -158,7 +158,7 @@ describe('normalizeStatusPage', () => {
         {
           id: 'inc-hidden',
           name: 'Hidden incident',
-          url: 'https://status.supabase.com/incidents/inc-hidden',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [],
@@ -180,7 +180,7 @@ describe('normalizeStatusPage', () => {
         {
           id: 'inc-quiet',
           name: 'Quiet incident',
-          url: 'https://status.supabase.com/incidents/inc-quiet',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [],
@@ -202,7 +202,7 @@ describe('normalizeStatusPage', () => {
         {
           id: 'maint-1',
           name: 'Custom lead time',
-          url: 'https://status.supabase.com/incidents/maint-1',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [],
@@ -216,7 +216,7 @@ describe('normalizeStatusPage', () => {
         {
           id: 'maint-2',
           name: 'Default lead time',
-          url: 'https://status.supabase.com/incidents/maint-2',
+          url: 'https://status.openstead.tech',
           last_update_at: '2026-01-01T00:00:00Z',
           last_update_message: null,
           affected_components: [],
@@ -247,7 +247,7 @@ describe('isRelevantToUser', () => {
       {
         id: 'inc-region',
         name: 'Regional incident',
-        url: 'https://status.supabase.com/incidents/inc-region',
+        url: 'https://status.openstead.tech',
         last_update_at: '2026-01-01T00:00:00Z',
         last_update_message: null,
         affected_components: [component('us-east-1', 'Database')],
@@ -265,7 +265,7 @@ describe('isRelevantToUser', () => {
       {
         id: 'inc-global',
         name: 'Global incident',
-        url: 'https://status.supabase.com/incidents/inc-global',
+        url: 'https://status.openstead.tech',
         last_update_at: '2026-01-01T00:00:00Z',
         last_update_message: null,
         affected_components: [component('Dashboard', 'Dashboard')],
@@ -348,7 +348,7 @@ describe('isRelevantToSignedOutUser', () => {
       {
         id: 'inc-dashboard',
         name: 'Dashboard incident',
-        url: 'https://status.supabase.com/incidents/inc-dashboard',
+        url: 'https://status.openstead.tech',
         last_update_at: '2026-01-01T00:00:00Z',
         last_update_message: null,
         affected_components: [component('Dashboard', 'Dashboard')],
@@ -366,7 +366,7 @@ describe('isRelevantToSignedOutUser', () => {
       {
         id: 'inc-database',
         name: 'Database incident',
-        url: 'https://status.supabase.com/incidents/inc-database',
+        url: 'https://status.openstead.tech',
         last_update_at: '2026-01-01T00:00:00Z',
         last_update_message: null,
         affected_components: [component('us-east-1', 'Database')],

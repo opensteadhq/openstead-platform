@@ -304,7 +304,7 @@ describe('DatabaseInfrastructureSection batched metrics', () => {
     )
     expect(screen.getByRole('link', { name: 'Supabase status page' })).toHaveAttribute(
       'href',
-      'https://status.supabase.com/'
+      'https://status.openstead.tech/'
     )
   })
 })

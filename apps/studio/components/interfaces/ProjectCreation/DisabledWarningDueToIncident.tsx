@@ -19,8 +19,8 @@ export const DisabledWarningDueToIncident = ({ title }: DisabledWarningDueToInci
           <div className="space-y-3">
             <p className="text-sm leading-normal">
               Our engineers are currently working on a fix. You can follow updates on{' '}
-              <a className="text-primary" href="https://status.supabase.com/">
-                https://status.supabase.com/
+              <a className="text-primary" href="https://status.openstead.tech/">
+                https://status.openstead.tech/
               </a>
             </p>
           </div>

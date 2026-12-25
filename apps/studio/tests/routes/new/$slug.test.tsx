@@ -234,7 +234,7 @@ function mockWizardEndpoints(
     http.get('*/api/status-page', () =>
       HttpResponse.json<StatusPageResponse>({
         page_title: 'Supabase',
-        page_url: 'https://status.supabase.com',
+        page_url: 'https://status.openstead.tech',
         ongoing_incidents: [],
         in_progress_maintenances: [],
         scheduled_maintenances: [],

@@ -262,7 +262,7 @@ const renderSupportFormStatusButton = (options?: Parameters<typeof customRender>
 const getStatusLink = (screen: Screen) => {
   const statusLink = screen
     .getAllByRole('link')
-    .find((el) => el.getAttribute('href') === 'https://status.supabase.com/')
+    .find((el) => el.getAttribute('href') === 'https://status.openstead.tech/')
   expect(statusLink).toBeDefined()
   return statusLink
 }
@@ -492,7 +492,7 @@ describe('SupportFormPage', () => {
       http.get(`${BASE_PATH}/api/status-page`, () =>
         HttpResponse.json<StatusPageResponse>({
           page_title: 'Supabase status',
-          page_url: 'https://status.supabase.com/',
+          page_url: 'https://status.openstead.tech/',
           ongoing_incidents: [],
           in_progress_maintenances: [],
           scheduled_maintenances: [],
@@ -574,12 +574,12 @@ describe('SupportFormPage', () => {
       http.get(`${BASE_PATH}/api/status-page`, () =>
         HttpResponse.json<StatusPageResponse>({
           page_title: 'Supabase status',
-          page_url: 'https://status.supabase.com/',
+          page_url: 'https://status.openstead.tech/',
           ongoing_incidents: [
             {
               id: 'inc-1',
               name: 'Elevated errors',
-              url: 'https://status.supabase.com/incidents/inc-1',
+              url: 'https://status.openstead.tech',
               last_update_at: '2026-01-01T00:00:00Z',
               last_update_message: null,
               affected_components: [],

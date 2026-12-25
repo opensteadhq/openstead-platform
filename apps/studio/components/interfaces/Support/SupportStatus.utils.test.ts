@@ -14,7 +14,7 @@ function incident(overrides: Partial<Extract<StatusItem, { kind: 'incident' }>> 
     kind: 'incident',
     id: 'inc-1',
     name: 'Elevated errors',
-    url: 'https://status.supabase.com/incidents/inc-1',
+    url: 'https://status.openstead.tech',
     lastUpdateAt: '2026-01-01T00:00:00Z',
     lastUpdateMessage: null,
     components: [],
@@ -35,7 +35,7 @@ function maintenance(
     kind: 'maintenance',
     id: 'maint-1',
     name: 'Database maintenance',
-    url: 'https://status.supabase.com/incidents/maint-1',
+    url: 'https://status.openstead.tech',
     lastUpdateAt: '2026-01-01T00:00:00Z',
     lastUpdateMessage: null,
     components: [],
@@ -56,7 +56,7 @@ function upcomingMaintenance(
     kind: 'upcoming_maintenance',
     id: 'upcoming-1',
     name: 'Upcoming maintenance',
-    url: 'https://status.supabase.com/incidents/upcoming-1',
+    url: 'https://status.openstead.tech',
     lastUpdateAt: '2026-01-01T00:00:00Z',
     lastUpdateMessage: null,
     components: [],
@@ -168,7 +168,7 @@ describe('getSupportStatusLabel', () => {
       hasActiveIncidents: true,
       pillLabel: 'Active incident ongoing',
       admonition: null,
-      pageUrl: 'https://status.supabase.com/',
+      pageUrl: 'https://status.openstead.tech/',
     }
     expect(getSupportStatusLabel(status)).toBe('Active incident ongoing')
   })

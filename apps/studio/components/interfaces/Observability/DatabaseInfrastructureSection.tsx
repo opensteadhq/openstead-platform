@@ -130,7 +130,7 @@ export const DatabaseInfrastructureSection = ({
         >
           <p>
             Check the{' '}
-            <InlineLink href="https://status.supabase.com/">Openstead status page</InlineLink> for
+            <InlineLink href="https://status.openstead.tech/">Openstead status page</InlineLink> for
             service updates.
           </p>
         </AlertError>

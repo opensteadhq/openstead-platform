@@ -13,7 +13,7 @@ const executeOptions = { toolCallId: 'test', messages: [], context: {} }
 function statusPagePayload(overrides: Record<string, unknown> = {}) {
   return {
     page_title: 'Supabase',
-    page_url: 'https://status.supabase.com',
+    page_url: 'https://status.openstead.tech',
     ongoing_incidents: [],
     in_progress_maintenances: [],
     scheduled_maintenances: [],
@@ -131,7 +131,7 @@ describe('ai/tools/get-active-incidents', () => {
     const baseIncident = {
       id: 'incident-1',
       name: 'Elevated error rates',
-      url: 'https://status.supabase.com/incidents/incident-1',
+      url: 'https://status.openstead.tech',
       last_update_at: '2026-01-01T00:00:00Z',
       last_update_message: 'We are investigating.',
       affected_components: [],
@@ -142,7 +142,7 @@ describe('ai/tools/get-active-incidents', () => {
     const baseMaintenance = {
       id: 'maintenance-1',
       name: 'Scheduled database maintenance',
-      url: 'https://status.supabase.com/maintenances/maintenance-1',
+      url: 'https://status.openstead.tech/maintenances/maintenance-1',
       last_update_at: '2026-01-01T00:00:00Z',
       last_update_message: null,
       affected_components: [],
@@ -223,7 +223,7 @@ describe('ai/tools/get-active-incidents', () => {
               {
                 id: 'scheduled-1',
                 name: 'Upcoming maintenance',
-                url: 'https://status.supabase.com/maintenances/scheduled-1',
+                url: 'https://status.openstead.tech/maintenances/scheduled-1',
                 last_update_at: '2026-01-01T00:00:00Z',
                 last_update_message: null,
                 affected_components: [],

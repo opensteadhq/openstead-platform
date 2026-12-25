@@ -14,7 +14,7 @@ export const useSupportCommands = () => {
           id: 'system-status',
           name: 'View system status',
           value: 'Support: View system status',
-          route: 'https://status.supabase.com',
+          route: 'https://status.openstead.tech',
           icon: () => <ActivityIcon />,
         },
         {

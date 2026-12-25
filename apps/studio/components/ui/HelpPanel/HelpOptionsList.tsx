@@ -16,7 +16,7 @@ import { navigateToUrl } from '@/lib/navigation'
 import { useTrack } from '@/lib/telemetry/track'
 
 const DISCORD_URL = 'https://discord.supabase.com'
-const STATUS_URL = 'https://status.supabase.com'
+const STATUS_URL = 'https://status.openstead.tech'
 
 type HelpOptionsListProps = {
   excludeIds?: HelpOptionId[]

@@ -138,7 +138,7 @@ describe('getItemsAffectingProjectCreation', () => {
     return {
       id: 'incident-1',
       name: 'Project creation degraded',
-      url: 'https://status.supabase.com/incidents/1',
+      url: 'https://status.openstead.tech',
       lastUpdateAt: '2026-01-01T00:00:00Z',
       lastUpdateMessage: null,
       components: [],
@@ -159,7 +159,7 @@ describe('getItemsAffectingProjectCreation', () => {
     return {
       id: 'maintenance-1',
       name: 'Upcoming project creation maintenance',
-      url: 'https://status.supabase.com/incidents/2',
+      url: 'https://status.openstead.tech',
       lastUpdateAt: '2026-01-01T00:00:00Z',
       lastUpdateMessage: null,
       components: [],

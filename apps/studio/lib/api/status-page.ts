@@ -28,7 +28,7 @@ export type StatusPageResult = { data: StatusPageResponse; isDegraded: boolean }
 
 const EMPTY_STATUS_PAGE: StatusPageResponse = {
   page_title: 'Openstead Status',
-  page_url: 'https://status.supabase.com/',
+  page_url: 'https://status.openstead.tech/',
   ongoing_incidents: [],
   in_progress_maintenances: [],
   scheduled_maintenances: [],

@@ -264,7 +264,7 @@ describe('read-only contracts', () => {
           impact: 'partial_outage',
           affected_components: ['Database / API'],
           last_update_message: null,
-          url: 'https://status.supabase.com/incidents/1',
+          url: 'https://status.openstead.tech',
         },
       ],
       message: 'There is 1 active incident on Supabase infrastructure.',

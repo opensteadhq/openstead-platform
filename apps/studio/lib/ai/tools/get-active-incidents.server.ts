@@ -9,7 +9,7 @@ import {
 } from '@/lib/status-page/status-page.schema'
 
 const NO_ACTIVE_INCIDENTS_MESSAGE = 'No active incidents.'
-const DEFAULT_STATUS_PAGE_URL = 'https://status.supabase.com'
+const DEFAULT_STATUS_PAGE_URL = 'https://status.openstead.tech'
 
 function timeoutSignal(abortSignal?: AbortSignal) {
   return abortSignal
