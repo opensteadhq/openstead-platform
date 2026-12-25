@@ -53,7 +53,14 @@ export function readRuntimeConfiguration(
           'Production database and Auth images require immutable Openstead registry digests.'
         )
     }
-    for (const name of ['OPENSTEAD_EDGE_DIR', 'OPENSTEAD_AUTH_LOG_DIR', 'OPENSTEAD_BACKUP_DIR']) {
+    for (const name of [
+      'OPENSTEAD_EDGE_DIR',
+      'OPENSTEAD_AUTH_LOG_DIR',
+      'OPENSTEAD_EDGE_LOG_DIR',
+      'OPENSTEAD_SERVICE_LOG_DIR',
+      'OPENSTEAD_ETL_USAGE_DIR',
+      'OPENSTEAD_BACKUP_DIR',
+    ]) {
       if (!env[name]?.startsWith('/')) throw Error(`Configure an absolute persistent ${name}.`)
     }
   }

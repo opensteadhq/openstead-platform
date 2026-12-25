@@ -146,6 +146,9 @@ test('production host provisioning cannot silently enable the development Docker
     OPENSTEAD_EDGE_DIR: '/var/lib/openstead/functions',
     OPENSTEAD_AUTH_LOG_DIR: '/var/lib/openstead/auth-logs',
     OPENSTEAD_BACKUP_DIR: '/var/lib/openstead/backups',
+    OPENSTEAD_EDGE_LOG_DIR: '/var/lib/openstead/edge-logs',
+    OPENSTEAD_SERVICE_LOG_DIR: '/var/lib/openstead/service-logs',
+    OPENSTEAD_ETL_USAGE_DIR: '/var/lib/openstead/pipeline-usage',
   }
   assert.equal(readRuntimeConfiguration(host, 'linux').OPENSTEAD_PROJECT_PROVISIONER, 'docker')
   for (const overrides of [

@@ -12,7 +12,6 @@ import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { sql } from './database.ts'
 const directory = resolve(process.env.OPENSTEAD_EDGE_LOG_DIR ?? '.data/edge-logs')
-mkdirSync(directory, { recursive: true, mode: 0o700 })
 const stores = new Map<string, DatabaseSync>()
 function store(ref: string) {
   z.string()
@@ -20,6 +19,7 @@ function store(ref: string) {
     .parse(ref)
   let db = stores.get(ref)
   if (!db) {
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
     db = new DatabaseSync(resolve(directory, ref + '.sqlite'))
     db.exec(`pragma journal_mode=WAL; pragma synchronous=FULL; pragma busy_timeout=5000;
       create table if not exists invocations(id text primary key,function_id text not null,timestamp integer not null,method text not null,status integer not null,duration real not null,path text not null default '');
