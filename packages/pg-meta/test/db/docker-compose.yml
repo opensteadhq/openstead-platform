@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: postgres
     command: postgres -c config_file=/etc/postgresql/postgresql.conf -c ssl=on -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # The initialization server accepts Unix sockets before restarting; wait for TCP.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 1s
       timeout: 2s
       retries: 10
