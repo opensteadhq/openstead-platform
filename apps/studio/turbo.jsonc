@@ -59,6 +59,8 @@
         "DEFAULT_PROJECT_NAME",
         "DEFAULT_ORGANIZATION_NAME",
         "OPENAI_API_KEY",
+        "NEON_AI_GATEWAY_BASE_URL",
+        "OPENSTEAD_AI_MODEL",
         "BRAINTRUST_API_KEY",
         "BRAINTRUST_PROJECT_ID",
         "AUTH_JWT_SECRET",
@@ -99,6 +101,7 @@
         "SSR",
       ],
       "passThroughEnv": [
+        "NEON_AI_GATEWAY_TOKEN",
         "CURRENT_CLI_VERSION",
         "VERCEL_GIT_COMMIT_REF",
         "VERCEL_GIT_COMMIT_SHA",

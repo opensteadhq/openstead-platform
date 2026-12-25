@@ -56,6 +56,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@modelcontextprotocol/server": "^2.0.0",
     "@monaco-editor/react": "catalog:",
+    "@neondatabase/ai-sdk-provider": "1.9.0",
     "@number-flow/react": "^0.3.2",
     "@radix-ui/react-use-escape-keydown": "^1.1.1",
     "@react-pdf/renderer": "^4.9.0",

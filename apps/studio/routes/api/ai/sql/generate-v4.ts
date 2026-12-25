@@ -132,6 +132,7 @@ async function handlePost({ request, claims }: ApiHandlerContext) {
     modelParams,
     error: modelError,
     systemProviderOptions,
+    modelId,
   } = await getModel({
     provider: 'openai',
     modelEntry: ASSISTANT_CHAT_MODEL,
@@ -208,7 +209,7 @@ async function handlePost({ request, claims }: ApiHandlerContext) {
       planId,
       isHighComplianceProject,
       includesLogsSnippets,
-      effectiveModel: ASSISTANT_CHAT_MODEL.id,
+      effectiveModel: modelId ?? ASSISTANT_CHAT_MODEL.id,
       systemProviderOptions,
       abortSignal: signal,
       timeout: { totalMs: Math.max(0, ASSISTANT_TIMEOUT_MS - (Date.now() - requestStartedAt)) },

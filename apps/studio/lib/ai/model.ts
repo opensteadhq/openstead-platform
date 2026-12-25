@@ -1,5 +1,7 @@
 import { openai } from '@ai-sdk/openai'
+import { createNeon } from '@neondatabase/ai-sdk-provider'
 import { LanguageModel } from 'ai'
+import { z } from 'zod'
 
 import { checkAwsCredentials, createRoutedBedrock } from './bedrock'
 import {
@@ -11,6 +13,7 @@ import {
   ProviderModelConfig,
   PROVIDERS,
 } from './model.utils'
+import { neonGatewayFetch } from './neon-gateway-fetch'
 
 type ProviderOptions = Record<string, any>
 type SystemProviderOptions = Record<string, any>
@@ -18,12 +21,14 @@ type SystemProviderOptions = Record<string, any>
 type ModelSuccess = {
   /** Spread directly into AI SDK calls: `streamText({ ...modelParams, ... })` */
   modelParams: { model: LanguageModel; providerOptions?: ProviderOptions }
+  modelId?: string
   systemProviderOptions?: SystemProviderOptions
   error?: never
 }
 
 export type ModelError = {
   modelParams?: never
+  modelId?: never
   systemProviderOptions?: never
   error: Error
 }
@@ -48,6 +53,47 @@ export type GetModelParams =
  */
 export async function getModel(params: GetModelParams): Promise<ModelResponse> {
   const { provider } = params
+
+  if (
+    provider === 'openai' &&
+    (process.env.NEON_AI_GATEWAY_BASE_URL || process.env.NEON_AI_GATEWAY_TOKEN)
+  ) {
+    const gateway = z
+      .object({
+        baseURL: z
+          .string()
+          .url()
+          .refine((value) => {
+            const url = new URL(value)
+            return (
+              url.protocol === 'https:' &&
+              !url.username &&
+              !url.password &&
+              !url.search &&
+              !url.hash &&
+              (url.pathname === '/' || url.pathname === '')
+            )
+          }),
+        apiKey: z.string().min(1),
+        modelId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/),
+      })
+      .safeParse({
+        baseURL: process.env.NEON_AI_GATEWAY_BASE_URL,
+        apiKey: process.env.NEON_AI_GATEWAY_TOKEN,
+        modelId: process.env.OPENSTEAD_AI_MODEL || 'claude-sonnet-5-6',
+      })
+    if (!gateway.success)
+      return {
+        error: new Error(
+          'AI gateway configuration is incomplete. Ask your organization owner to finish AI setup.'
+        ),
+      }
+    const { baseURL, apiKey, modelId } = gateway.data
+    return {
+      modelParams: { model: createNeon({ baseURL, apiKey, fetch: neonGatewayFetch })(modelId) },
+      modelId,
+    }
+  }
 
   const providerRegistry = PROVIDERS[provider]
   if (!providerRegistry) {

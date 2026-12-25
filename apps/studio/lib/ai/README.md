@@ -147,3 +147,15 @@ pnpm exec vitest run lib/ai/tool-filter.test.ts lib/ai/tools/index.availability.
 Use the [Assistant evaluation guide](../../evals/README.md) for behavioral datasets, local evaluation commands, CI labels, and scoring. [dataset.ts](../../evals/dataset.ts) contains scenarios and [mock-tools.ts](./tools/mock-tools.ts) supplies tool behavior for evaluations. The browser test is [assistant.spec.ts](../../../../e2e/studio/features/assistant.spec.ts); read the [E2E setup guide](../../../../e2e/studio/README.md) before running it.
 
 Update this map when moving entry points or changing the request/tool lifecycle.
+
+## Openstead Neon gateway
+
+The shared model resolver uses the Neon AI Gateway when `NEON_AI_GATEWAY_BASE_URL` or
+`NEON_AI_GATEWAY_TOKEN` is configured. Both must be set in the server environment.
+`OPENSTEAD_AI_MODEL` selects the gateway model and defaults to `claude-sonnet-5-6`.
+Use the HTTPS gateway host root, without `/v1` or an endpoint path. The Neon provider
+routes requests using its native model-family protocol. Incomplete gateway configuration
+fails closed rather than falling back to another provider. OpenAI-specific reasoning options
+are not sent to the gateway model. The original consent, project authorization, output
+filtering and tool approvals still apply. These variables are server-only and must never
+use a `NEXT_PUBLIC_` prefix. Live acceptance uses synthetic prompts and a harmless tool.
