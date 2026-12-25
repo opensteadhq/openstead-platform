@@ -1,0 +1,4 @@
+runtime.openstead.tech {
+    # Keep the runtime origin behind an operator firewall as well as its application token.
+    reverse_proxy 127.0.0.1:8083
+}

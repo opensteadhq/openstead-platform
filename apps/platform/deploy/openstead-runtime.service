@@ -1,0 +1,28 @@
+[Unit]
+Description=Openstead project runtime controller
+Requires=docker.service
+PartOf=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=openstead
+Group=openstead
+SupplementaryGroups=docker
+WorkingDirectory=/opt/openstead/apps/platform
+EnvironmentFile=/etc/openstead/runtime.env
+ExecStart=/usr/bin/node /opt/openstead/apps/platform/src/server.ts
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/openstead /tmp
+PrivateTmp=false
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -23,23 +23,9 @@ import { z } from 'zod'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
 import { config } from './config.ts'
 import { sql } from './database.ts'
+import { readRuntimeConfiguration } from './runtime-configuration.ts'
 const exec = promisify(execFile)
-export const runtimeSettings = z
-  .object({
-    OPENSTEAD_PROJECT_PROVISIONER: z.enum(['disabled', 'docker']).default('disabled'),
-    OPENSTEAD_DOCKER_CONTEXT: z
-      .string()
-      .regex(/^[a-zA-Z0-9_-]+$/)
-      .default('default'),
-    OPENSTEAD_POSTGRES_IMAGE: z
-      .string()
-      .regex(/^[a-zA-Z0-9._/@:-]+$/)
-      .default('openstead/project-postgres:17-integrations'),
-    OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
-  })
-  .parse(process.env)
-if (config.NODE_ENV === 'production' && runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'docker')
-  throw Error('The development Docker provisioner cannot be used in production.')
+export const runtimeSettings = readRuntimeConfiguration(process.env)
 const key = createHash('sha256')
   .update('openstead-project-runtime\0' + config.AUTH_JWT_SECRET)
   .digest()

@@ -1,3 +1,4 @@
+import { publicProjectUrl } from './production-network.ts'
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { verificationKeys } from './project-signing-key-schema.ts'
 import type { RuntimeSecrets } from './project-runtime.ts'
@@ -7,7 +8,7 @@ export async function verifyProjectAuthToken(token: string, ref: string, secrets
     createLocalJWKSet({ keys: verificationKeys(secrets) }),
     {
       algorithms: ['RS256', 'ES256', 'EdDSA'],
-      issuer: `http://localhost:8083/project/${ref}/auth/v1`,
+      issuer: publicProjectUrl(ref, 'auth'),
       audience: 'authenticated',
       requiredClaims: ['sub', 'exp'],
     }

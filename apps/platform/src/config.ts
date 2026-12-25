@@ -4,6 +4,10 @@ export const config = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
     PORT: z.coerce.number().int().min(1).default(8083),
+    HOST: z
+      .string()
+      .min(1)
+      .default(process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
     SITE_URL: z.string().url(),
     AUTH_URL: z.string().url(),
     AUTH_ISSUER: z.string().url(),

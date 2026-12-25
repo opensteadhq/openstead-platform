@@ -1,3 +1,4 @@
+import { publicProjectUrl, productionNetwork } from './production-network.ts'
 import { publicSigningJwk } from './project-signing-key-schema.ts'
 import { drainAuthLogs } from './project-auth-log-collector.ts'
 import { generateKeyPair, exportJWK } from 'jose'
@@ -82,7 +83,12 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
   let movedPrevious = false
   const temp = await mkdtemp(join(tmpdir(), 'openstead-auth-'))
   const env: Record<string, string> = {
-    ...authEnvironment(config, `http://host.docker.internal:8083/project/${ref}/auth/templates`),
+    ...authEnvironment(
+      config,
+      process.env.NODE_ENV === 'production'
+        ? `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${ref}/auth/templates`
+        : `http://host.docker.internal:8083/project/${ref}/auth/templates`
+    ),
     GOTRUE_DB_DRIVER: 'postgres',
     GOTRUE_DB_NAMESPACE: 'auth',
     GOTRUE_DB_DATABASE_URL: `postgres://supabase_auth_admin:${encodeURIComponent(secrets.adminPassword)}@${base}-db:5432/postgres?sslmode=disable`,
@@ -90,8 +96,8 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_JWT_AUD: 'authenticated',
     GOTRUE_JWT_ADMIN_ROLES: 'service_role',
     GOTRUE_JWT_SECRET: secrets.jwtSecret,
-    GOTRUE_JWT_ISSUER: `http://localhost:8083/project/${ref}/auth/v1`,
-    API_EXTERNAL_URL: `http://localhost:8083/project/${ref}/auth/v1`,
+    GOTRUE_JWT_ISSUER: publicProjectUrl(ref, 'auth'),
+    API_EXTERNAL_URL: publicProjectUrl(ref, 'auth'),
     GOTRUE_API_HOST: '0.0.0.0',
     PORT: '9999',
     GOTRUE_MAILER_URLPATHS_CONFIRMATION: `/project/${ref}/auth/v1/verify`,
@@ -142,8 +148,7 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     'WORKOS',
     'ZOOM',
   ])
-    env[`GOTRUE_EXTERNAL_${provider}_REDIRECT_URI`] =
-      `http://localhost:8083/project/${ref}/auth/v1/callback`
+    env[`GOTRUE_EXTERNAL_${provider}_REDIRECT_URI`] = `${publicProjectUrl(ref, 'auth')}/callback`
   try {
     await writeFile(
       join(temp, 'auth.env'),
@@ -187,7 +192,7 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
       join(temp, 'auth.env'),
       '-p',
       '127.0.0.1::9999',
-      'supabase/gotrue:v2.200.0',
+      runtimeSettings.OPENSTEAD_AUTH_IMAGE,
     ])
     const port = Number((await docker(['port', name, '9999/tcp'])).split(':').at(-1))
     let healthy = false
@@ -251,7 +256,18 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
 
 function authRevision(config: ProjectAuthConfig) {
   return createHash('sha256')
-    .update('2:' + JSON.stringify(config))
+    .update(
+      '2:' +
+        JSON.stringify(
+          process.env.NODE_ENV === 'production'
+            ? {
+                config,
+                origin: productionNetwork.OPENSTEAD_PUBLIC_API_URL,
+                image: runtimeSettings.OPENSTEAD_AUTH_IMAGE,
+              }
+            : config
+        )
+    )
     .digest('hex')
 }
 let reconciling = false

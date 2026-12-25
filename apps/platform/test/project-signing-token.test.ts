@@ -25,15 +25,18 @@ test('previous signing keys verify only within the project issuer and revoked ke
   const secret = { signingKeys: [key] } as RuntimeSecrets
   const token = await new SignJWT({ role: 'authenticated', sub: 'test-user' })
     .setProtectedHeader({ alg: 'ES256', kid: 'test-key' })
-    .setIssuer('http://localhost:8083/project/project-a/auth/v1')
+    .setIssuer('http://localhost:8083/project/aaaaaaaaaaaaaaaaaaaa/auth/v1')
     .setAudience('authenticated')
     .setExpirationTime('1m')
     .sign(privateKey)
-  assert.equal((await verifyProjectAuthToken(token, 'project-a', secret)).sub, 'test-user')
-  await assert.rejects(verifyProjectAuthToken(token, 'project-b', secret))
+  assert.equal(
+    (await verifyProjectAuthToken(token, 'aaaaaaaaaaaaaaaaaaaa', secret)).sub,
+    'test-user'
+  )
+  await assert.rejects(verifyProjectAuthToken(token, 'bbbbbbbbbbbbbbbbbbbb', secret))
   assert.ok(!('d' in publicSigningJwk(private_jwk)))
   assert.ok(!('d' in verificationKeys(secret)[0]))
   secret.signingKeys[0].status = 'revoked'
-  await assert.rejects(verifyProjectAuthToken(token, 'project-a', secret))
+  await assert.rejects(verifyProjectAuthToken(token, 'aaaaaaaaaaaaaaaaaaaa', secret))
   assert.equal(verificationKeys(secret).length, 0)
 })

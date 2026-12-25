@@ -1,3 +1,4 @@
+import { productionNetwork } from './production-network.ts'
 import { pitrInfo } from './project-pitr.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -151,7 +152,7 @@ projectBackups.post('/platform/database/:ref/backups/download', authenticate, as
   return c.json({
     fileUrl: new URL(
       '/platform/backup-downloads/' + token,
-      config.SITE_URL.replace(':8082', ':8083')
+      productionNetwork.OPENSTEAD_PUBLIC_API_URL
     ).href,
   })
 })

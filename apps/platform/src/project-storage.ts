@@ -1,3 +1,4 @@
+import { publicProjectUrl } from './production-network.ts'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -93,7 +94,7 @@ function relay(response: Response) {
   })
 }
 function baseUrl(ref: string) {
-  return `http://localhost:8083/project/${ref}/storage/v1`
+  return publicProjectUrl(ref, 'storage')
 }
 projectStorage.get('/platform/projects/:ref/config/storage', authenticate, async (c) => {
   const p = await authorize(c),

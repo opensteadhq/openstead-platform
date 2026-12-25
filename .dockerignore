@@ -12,8 +12,17 @@ supabase
 tests
 
 **/.next
+**/.output
+**/.tanstack
+**/.turbo
+**/.data
+**/*.dump
+**/*.sqlite
+**/*.sqlite-shm
+**/*.sqlite-wal
 .vercel
 **/.env.*
+**/.env
 
 .dockerignore
 apps/studio/Dockerfile

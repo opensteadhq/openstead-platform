@@ -1,3 +1,4 @@
+import { productionNetwork } from './production-network.ts'
 import { drainEdgeLogs } from './project-edge-log-collector.ts'
 import { mkdir, writeFile, rm, readFile } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
@@ -106,7 +107,10 @@ export async function startEdgeDeployment(
     } catch {
       throw Error('Function source did not pass runtime validation.')
     }
-    const url = `http://host.docker.internal:8083/project/${p.ref}`
+    const url =
+      process.env.NODE_ENV === 'production'
+        ? `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${p.ref}`
+        : `http://host.docker.internal:8083/project/${p.ref}`
     const env = {
       FUNCTION_ENTRYPOINT: entrypoint,
       ...(importMap ? { FUNCTION_IMPORT_MAP: edgeFile.parse(importMap) } : {}),

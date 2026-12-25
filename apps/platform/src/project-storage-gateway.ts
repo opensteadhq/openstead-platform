@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
 import type { RuntimeProject } from './project-runtime.ts'
+import { productionNetwork } from './production-network.ts'
 
 export const projectStorageGateway = new Hono()
 projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
@@ -14,6 +15,11 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   if (p.status !== 'ACTIVE_HEALTHY' || !p.storage_port)
     throw new HTTPException(503, { message: 'Project Storage is unavailable.' })
   const incoming = new URL(c.req.url),
+    publicOrigin = new URL(
+      process.env.NODE_ENV === 'production'
+        ? productionNetwork.OPENSTEAD_PUBLIC_API_URL
+        : incoming.origin
+    ),
     prefix = `/project/${ref}/storage/v1`,
     path = incoming.pathname.slice(prefix.length)
   const headers = new Headers()
@@ -27,6 +33,7 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
         'transfer-encoding',
         'upgrade',
         'expect',
+        'x-openstead-runtime-token',
       ].includes(name) ||
       name.startsWith('x-forwarded-')
     )
@@ -37,11 +44,11 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
     headers.set('authorization', `Bearer ${headers.get('apikey')}`)
   // Native Storage verifies JWTs, signed URLs, TUS tokens and SigV4 before accessing objects.
   headers.set('x-forwarded-host', ref)
-  headers.set('x-openstead-signing-host', incoming.host)
-  headers.set('x-forwarded-proto', incoming.protocol.slice(0, -1))
+  headers.set('x-openstead-signing-host', publicOrigin.host)
+  headers.set('x-forwarded-proto', publicOrigin.protocol.slice(0, -1))
   headers.set('x-forwarded-prefix', prefix)
   headers.set('x-forwarded-path', incoming.pathname)
-  headers.set('host', incoming.host)
+  headers.set('host', publicOrigin.host)
   let response: Response
   try {
     response = await fetch(`http://127.0.0.1:${p.storage_port}${path}${incoming.search}`, {
@@ -64,7 +71,7 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
     if (parsed.hostname === '127.0.0.1' || parsed.host === ref)
       output.set(
         'location',
-        incoming.origin +
+        publicOrigin.origin +
           (parsed.pathname.startsWith(prefix + '/') ? '' : prefix) +
           parsed.pathname +
           parsed.search

@@ -1,4 +1,5 @@
 import { attachCliCompatibility } from './cli-compatibility.ts'
+import { runtimeRouting } from './runtime-routing.ts'
 import { experienceStatus } from './experience-status.ts'
 import { support } from './support.ts'
 import { notifications } from './notifications.ts'
@@ -205,6 +206,7 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
 })
+app.use('*', runtimeRouting())
 app.use('/project/*', captureGatewayLog)
 app.use('/project/*', normalizeProjectKeys)
 app.use('/project/*', enforceGatewayQuota)

@@ -1,3 +1,5 @@
+import { reconcileRuntimeEndpoints } from './runtime-endpoints.ts'
+import { runtimePreflight } from './runtime-preflight.ts'
 import { reconcileProjectResourceLimits } from './project-resource-limits.ts'
 import { runMailDelivery } from './mail-worker.ts'
 import { runQuotaWorker } from './quota-worker.ts'
@@ -31,16 +33,27 @@ import { runAccountMaintenance } from './account-deletion.ts'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { config } from './config.ts'
+import { productionNetwork } from './production-network.ts'
+import { attachRemoteRuntimeUpgrades } from './runtime-websocket.ts'
 import { migrate, sql } from './database.ts'
 
+await runtimePreflight()
 await migrate()
-void recoverSigningKeyRollouts()
-const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.PORT }, () =>
-  console.log(`Openstead account API is listening on http://localhost:${config.PORT}`)
+await reconcileRuntimeEndpoints()
+const ownsRuntimes =
+  productionNetwork.OPENSTEAD_SERVICE_ROLE !== 'control' &&
+  runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'disabled'
+const ownsAccounts = productionNetwork.OPENSTEAD_SERVICE_ROLE !== 'runtime'
+if (ownsRuntimes) void recoverSigningKeyRollouts()
+const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, () =>
+  console.log(`Openstead account API is listening on port ${config.PORT}`)
 )
-attachRealtimeUpgrades(server as Server)
+if (productionNetwork.OPENSTEAD_SERVICE_ROLE === 'control')
+  attachRemoteRuntimeUpgrades(server as Server)
+else attachRealtimeUpgrades(server as Server)
 let quotaRunning = false
 const quotaPass = async () => {
+  if (!ownsRuntimes) return
   if (quotaRunning) return
   quotaRunning = true
   try {
@@ -57,6 +70,7 @@ const quotaTimer = setInterval(() => void quotaPass(), 60000)
 quotaTimer.unref()
 let mailRunning = false
 const mailPass = async () => {
+  if (!ownsAccounts) return
   if (mailRunning) return
   mailRunning = true
   try {
@@ -72,6 +86,7 @@ const mailTimer = setInterval(() => void mailPass(), 5000)
 mailTimer.unref()
 let logsRunning = false
 const collectLogs = async () => {
+  if (!ownsRuntimes) return
   if (logsRunning) return
   logsRunning = true
   try {
@@ -93,6 +108,7 @@ const authLogsTimer = setInterval(() => void collectLogs(), 2000)
 authLogsTimer.unref()
 let maintenanceRunning = false
 const maintenance = async () => {
+  if (!ownsAccounts) return
   if (maintenanceRunning) return
   maintenanceRunning = true
   try {
@@ -111,6 +127,7 @@ const maintenanceTimer = setInterval(() => void maintenance(), 60_000)
 maintenanceTimer.unref()
 const configTimer = setInterval(
   () =>
+    ownsRuntimes &&
     void reconcileApiConfigs()
       .then(() => reconcileProjectAuth())
       .then(() => recoverSigningKeyRollouts())
@@ -120,6 +137,7 @@ const configTimer = setInterval(
 configTimer.unref()
 let metricsRunning = false
 const metricsTimer = setInterval(async () => {
+  if (!ownsRuntimes) return
   if (metricsRunning) return
   metricsRunning = true
   try {
@@ -134,6 +152,7 @@ metricsTimer.unref()
 let drainsRunning = false
 const projectTimer = setInterval(
   () =>
+    ownsRuntimes &&
     void runProjectLifecycle()
       .then(() => runComputeResizing())
       .then(() => runDiskResizing())
@@ -153,9 +172,9 @@ const drainTimer = setInterval(async () => {
   if (drainsRunning) return
   drainsRunning = true
   try {
-    await runAuditDrainDelivery()
-    await runProjectLogDrains()
-    await runPlatformWebhooks()
+    if (ownsAccounts) await runAuditDrainDelivery()
+    if (ownsRuntimes) await runProjectLogDrains()
+    if (ownsAccounts) await runPlatformWebhooks()
   } catch {
     console.error('Audit delivery worker failed; pending events will be retried.')
   } finally {
@@ -165,6 +184,7 @@ const drainTimer = setInterval(async () => {
 drainTimer.unref()
 const pipelineMeterTimer = setInterval(
   () =>
+    ownsRuntimes &&
     void runPipelineMetering().catch(() =>
       console.error('Pipeline accounting is pending; collection will retry.')
     ),

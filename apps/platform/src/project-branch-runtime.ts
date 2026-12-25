@@ -120,7 +120,7 @@ export async function branchDiff(from: RuntimeProject, to: RuntimeProject) {
   const dir = await mkdtemp(join(tmpdir(), 'openstead-branch-diff-'))
   try {
     const connection = (p: RuntimeProject) => ({
-      host: 'host.docker.internal',
+      host: process.env.NODE_ENV === 'production' ? '127.0.0.1' : 'host.docker.internal',
       port: p.db_port,
       user: 'postgres',
       password: openRuntimeSecrets(p.runtime_secrets!).password,
@@ -137,6 +137,9 @@ export async function branchDiff(from: RuntimeProject, to: RuntimeProject) {
     return await docker([
       'run',
       '--rm',
+      ...(process.env.NODE_ENV === 'production'
+        ? ['--network', 'host', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges']
+        : []),
       '--memory',
       '256m',
       '--cpus',

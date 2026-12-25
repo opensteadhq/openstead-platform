@@ -1,3 +1,4 @@
+import { productionNetwork, publicProjectUrl } from './production-network.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { haEligibility } from './project-ha.ts'
 import { listReplicaRecords } from './project-replica-runtime.ts'
@@ -30,7 +31,10 @@ const createSchema = z
       .max(128)
       .regex(/^[^\r\n\0]+$/),
     cloud_provider: z.literal('AWS'),
-    db_region: z.literal('local').optional(),
+    db_region: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .optional(),
     region_selection: z.object({ type: z.literal('auto'), code: z.literal('auto') }).optional(),
     db_sql: z.string().max(48000).optional(),
     auth_site_url: z.string().url().optional(),
@@ -66,7 +70,7 @@ export const projectResponse = (p: RuntimeProject) => ({
   connectionString: `openstead-primary:${p.ref}`,
   db_host: '127.0.0.1',
   dbVersion: p.postgres_version ?? '17',
-  restUrl: `${config.SITE_URL.replace(':8082', ':8083')}/project/${p.ref}/rest/v1`,
+  restUrl: publicProjectUrl(p.ref, 'rest'),
   is_branch_enabled: true,
   is_physical_backups_enabled: false,
   high_availability: p.high_availability ?? false,
@@ -97,7 +101,7 @@ projects.get('/available-regions', async (c) => {
             auto: {
               code: 'auto',
               type: 'auto',
-              name: 'Openstead development runtime (this computer)',
+              name: productionNetwork.OPENSTEAD_RUNTIME_REGION_NAME,
             },
           }
         : {}),
@@ -107,7 +111,7 @@ projects.get('/available-regions', async (c) => {
           auto: {
             code: 'auto',
             type: 'auto',
-            name: 'Openstead development runtime (this computer)',
+            name: productionNetwork.OPENSTEAD_RUNTIME_REGION_NAME,
           },
         }
       : {},
@@ -139,6 +143,8 @@ export async function createProject(
       message: 'Complete MFA verification before creating a project.',
     })
   if (!body.region_selection && !body.db_region)
+    throw new HTTPException(400, { message: 'Select an available region.' })
+  if (body.db_region && body.db_region !== productionNetwork.OPENSTEAD_RUNTIME_REGION)
     throw new HTTPException(400, { message: 'Select an available region.' })
   if (body.high_availability && !(await haEligibility()).available)
     throw new HTTPException(503, {
@@ -210,7 +216,7 @@ export async function createProject(
     )
     const [p] = await tx<
       RuntimeProject[]
-    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability,storage_advanced) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP','local',${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false},true) returning *`
+    >`insert into openstead.projects(ref,organization_id,name,status,region,created_by,runtime_secrets,compute_size,high_availability,storage_advanced) values(${randomBytes(10).toString('hex')},${org.id},${body.name},'COMING_UP',${productionNetwork.OPENSTEAD_RUNTIME_REGION},${actor.id},${secret},${body.high_availability ? 'micro' : (body.desired_instance_size ?? 'nano')},${body.high_availability ?? false},true) returning *`
     if (branch)
       await tx`insert into openstead.project_branches(project_ref,parent_project_ref,name,git_branch,persistent,with_data,baseline) values(${p.ref},${branch.parent},${branch.name},${branch.gitBranch ?? null},${branch.persistent},${branch.withData},${branch.baseline})`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${actor.id},${org.id},'project.creation_requested',${tx.json({ project_ref: p.ref })})`
@@ -356,7 +362,7 @@ projects.get('/:ref/databases', async (c) => {
       db_host: '127.0.0.1',
       connectionString: `openstead-replica:${r.identifier}`,
       connection_string_read_only: null,
-      restUrl: `http://localhost:8083/project/${p.ref}/replicas/${r.identifier}/rest/v1`,
+      restUrl: `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${p.ref}/replicas/${r.identifier}/rest/v1`,
       error: r.error,
     })),
   ])

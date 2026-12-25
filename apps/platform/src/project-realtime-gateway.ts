@@ -1,3 +1,4 @@
+import { runtimeUpgradeAllowed } from './runtime-websocket.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import { requireQuota } from './quota-worker.ts'
 import { recordRealtimeGateway } from './project-service-logs.ts'
@@ -47,6 +48,10 @@ export function attachRealtimeUpgrades(server: Server) {
   server.on('close', () => websocketServer.close())
   server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
+    if (!runtimeUpgradeAllowed(req.headers)) {
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
+      return
+    }
     let upstream: WebSocket | undefined, client: WebSocket | undefined
     let projectRef: string | undefined
     const subscriptions = new Map<string, () => void>()

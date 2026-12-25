@@ -1,3 +1,4 @@
+import { productionNetwork } from './production-network.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -41,7 +42,10 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 projectEdgeSecrets.get('/v1/projects/:ref/secrets', authenticate, async (c) => {
   const p = await access(c)
   const runtime = openRuntimeSecrets(p.runtime_secrets!)
-  const url = `http://host.docker.internal:8083/project/${p.ref}`
+  const url =
+    process.env.NODE_ENV === 'production'
+      ? `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${p.ref}`
+      : `http://host.docker.internal:8083/project/${p.ref}`
   const anon = await runtimeApiKey(p.ref, 'anon', runtime.jwtSecret)
   const service = await runtimeApiKey(p.ref, 'service_role', runtime.jwtSecret)
   const db = `postgresql://postgres:${encodeURIComponent(runtime.password)}@openstead-project-${p.ref}-db:5432/postgres`
