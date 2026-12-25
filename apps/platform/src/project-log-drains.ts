@@ -80,17 +80,25 @@ projectLogDrains.post(base + '/:token/test', authenticate, async (c) => {
   const [r] =
     await sql`select * from openstead.project_log_drains where project_ref=${p.ref} and token=${token}`
   if (!r) throw new HTTPException(404, { message: 'Log drain not found.' })
-  await deliverAuditBatch(
-    openDrainConfig(r.config_encrypted),
-    [
-      {
-        event_message: 'Openstead log drain test',
-        project_ref: p.ref,
-        timestamp: new Date().toISOString(),
-      },
-    ],
-    crypto.randomUUID()
-  )
+  try {
+    await deliverAuditBatch(
+      openDrainConfig(r.config_encrypted),
+      [
+        {
+          event_message: 'Openstead log drain test',
+          project_ref: p.ref,
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      crypto.randomUUID()
+    )
+  } catch {
+    return c.json({
+      'connected?': false,
+      reason:
+        'Destination did not accept the test. Check its URL, protocol, authentication and receiver logs.',
+    })
+  }
   return c.json({ success: true, 'connected?': true })
 })
 let running = false

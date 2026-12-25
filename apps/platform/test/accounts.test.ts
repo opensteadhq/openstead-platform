@@ -6259,3 +6259,45 @@ test('F035 native GraphQL enforces RLS, introspection, schema exposure and dashb
     await sql`delete from openstead.projects where ref=${ref}`
   }
 })
+
+test('project drain tests report receiver rejection without claiming success', async () => {
+  const { createServer } = await import('node:http')
+  let rejectDelivery = true
+  const receiver = createServer((req, res) => {
+    req.resume()
+    res.writeHead(rejectDelivery ? 503 : 204).end()
+  })
+  await new Promise<void>((resolve) => receiver.listen(8094, '127.0.0.1', resolve))
+  try {
+    const owner = await createAccount('project-drain-owner')
+    const org = await (
+      await request('/organizations', owner.access_token, 'POST', {
+        name: prefix + '-project-drains',
+        tier: 'tier_free',
+      })
+    ).json()
+    const ref = randomBytes(10).toString('hex')
+    await sql`insert into openstead.projects(ref,organization_id,name) values(${ref},${org.id},'Disposable drain response check')`
+    const path = `/projects/${ref}/analytics/log-drains`
+    const createdDrain = await request(path, owner.access_token, 'POST', {
+      name: 'Disposable receiver',
+      type: 'webhook',
+      config: { url: 'http://127.0.0.1:8094/', http: 'http1', gzip: false },
+    })
+    assert.equal(createdDrain.status, 201)
+    const drain = await createdDrain.json()
+    const failed = await request(`${path}/${drain.token}/test`, owner.access_token, 'POST')
+    assert.equal(failed.status, 200)
+    assert.deepEqual(await failed.json(), {
+      'connected?': false,
+      reason:
+        'Destination did not accept the test. Check its URL, protocol, authentication and receiver logs.',
+    })
+    rejectDelivery = false
+    const succeeded = await request(`${path}/${drain.token}/test`, owner.access_token, 'POST')
+    assert.equal(succeeded.status, 200)
+    assert.equal((await succeeded.json())['connected?'], true)
+  } finally {
+    await new Promise<void>((resolve) => receiver.close(() => resolve()))
+  }
+})
