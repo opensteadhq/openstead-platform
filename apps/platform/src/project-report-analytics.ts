@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { readDurableAuthLogs } from './project-auth-log-store.ts'
-import { reportServiceEvents } from './project-service-logs.ts'
+import { projectServiceHealthBuckets, reportServiceEvents } from './project-service-logs.ts'
 import { readFunctionLogRows } from './project-edge-telemetry.ts'
 import { runReportQuery, type ReportEvent } from './report-query-engine.ts'
 export const projectReportAnalytics = new Hono<Env>()
@@ -20,6 +20,52 @@ const schema = z
       Date.parse(q.iso_timestamp_end) - Date.parse(q.iso_timestamp_start) <= 7 * 86400000,
     'Select up to seven days.'
   )
+const healthBuckets = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const
+projectReportAnalytics.get(
+  '/platform/projects/:ref/analytics/endpoints/service-health',
+  authenticate,
+  async (c) => {
+    const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+    if (p.mfa_enforced && !c.get('mfaVerified'))
+      throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    const q = z
+      .object({
+        iso_timestamp_start: date,
+        iso_timestamp_end: date,
+        granularity: z.enum(['minute', 'hour', 'day']),
+      })
+      .parse(c.req.query())
+    const start = Date.parse(q.iso_timestamp_start)
+    const end = Date.parse(q.iso_timestamp_end)
+    if (end < start || end - start > 7 * 86_400_000)
+      throw new HTTPException(400, { message: 'Select up to seven days.' })
+    const bucketMs = healthBuckets[q.granularity]
+    type Counters = { ok: number; warning: number; error: number; total: number }
+    const buckets = new Map<number, Record<string, Counters>>()
+    function add(bucket: number, service: string, level: string, count: number) {
+      const current = buckets.get(bucket) ?? {}
+      const counters = (current[service] ??= { ok: 0, warning: 0, error: 0, total: 0 })
+      counters[level === 'error' ? 'error' : level === 'warning' ? 'warning' : 'ok'] += count
+      counters.total += count
+      buckets.set(bucket, current)
+    }
+    for (const row of projectServiceHealthBuckets(p.ref, start, end, bucketMs)) {
+      const service = row.service === 'pipelines' ? 'etl_replication' : row.service
+      add(row.bucket / 1000, service + '_logs', row.level, row.count)
+    }
+    for (const row of readFunctionLogRows(p.ref, start, end).rows) {
+      const bucket = Math.floor(row.timestamp / 1000 / bucketMs) * bucketMs
+      const service = row.log_type === 'edge function' ? 'function_edge_logs' : 'function_logs'
+      add(bucket, service, row.level, 1)
+    }
+    return c.json({
+      result: [...buckets]
+        .sort(([a], [b]) => a - b)
+        .map(([timestamp, counts]) => ({ timestamp: new Date(timestamp).toISOString(), ...counts })),
+    })
+  }
+)
+
 projectReportAnalytics.on(
   ['GET', 'POST'],
   '/platform/projects/:ref/analytics/endpoints/logs.all',

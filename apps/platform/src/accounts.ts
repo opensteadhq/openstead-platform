@@ -1,3 +1,4 @@
+import { productionPipelineReady } from './project-pipeline-metering.ts'
 import { vercelSettings } from './vercel-client.ts'
 import type { platformComponents } from 'api-types'
 import { Hono } from 'hono'
@@ -111,6 +112,9 @@ async function getProfile(user: { id: string; email: string }) {
     free_project_limit: 2,
     disabled_features: [
       'project_creation:show_high_availability',
+      ...(config.NODE_ENV === 'production' && !productionPipelineReady()
+        ? (['database:replication'] as const)
+        : []),
       'project_settings:custom_domains',
       'profile:show_analytics_and_marketing',
       'profile:show_connections',

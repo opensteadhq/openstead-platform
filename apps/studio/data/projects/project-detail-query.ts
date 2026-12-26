@@ -20,6 +20,7 @@ export interface Project extends Omit<ProjectDetail, 'status'> {
    * If not we will show ConnectingState and run a polling until it's back online
    */
   postgrestStatus?: 'ONLINE' | 'OFFLINE'
+  disk_resize_available?: boolean
   status: ProjectDetail['status']
 }
 

@@ -1,3 +1,4 @@
+import { blockStorageEnabled } from './project-block-storage.ts'
 import { entitlements } from './plan-entitlements.ts'
 import { productionNetwork, publicProjectUrl } from './production-network.ts'
 import { publicApiDocument } from './project-openapi.ts'
@@ -249,7 +250,15 @@ projects.get('/', async (c) => {
 })
 projects.get('/:ref', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  return c.json({ ...projectResponse(p), organization_slug: p.slug })
+  const [disk] =
+    blockStorageEnabled && !p.high_availability
+      ? await sql`select 1 from openstead.project_disks where project_ref=${p.ref}`
+      : []
+  return c.json({
+    ...projectResponse(p),
+    organization_slug: p.slug,
+    disk_resize_available: !!disk,
+  })
 })
 projects.get('/:ref/settings', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))

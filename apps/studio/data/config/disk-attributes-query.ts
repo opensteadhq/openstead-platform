@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { COOLDOWN_DURATION } from './disk-attributes-update-mutation'
 import { configKeys } from './keys'
 import { get, handleError } from '@/data/fetchers'
+import { useProjectDetailQuery } from '@/data/projects/project-detail-query'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
@@ -58,13 +59,22 @@ export const useDiskAttributesQuery = <TData = DiskAttributesData>(
     enabled = true,
     ...options
   }: UseCustomQueryOptions<DiskAttributesData, DiskAttributesError, TData> = {}
-) =>
-  useQuery<DiskAttributesData, DiskAttributesError, TData>({
+) => {
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { data: project } = useProjectDetailQuery(
+    { ref: projectRef },
+    { enabled: isOpenstead && enabled }
+  )
+  return useQuery<DiskAttributesData, DiskAttributesError, TData>({
     queryKey: configKeys.diskAttributes(projectRef),
     queryFn: ({ signal }) => getDiskAttributes({ projectRef }, signal),
-    enabled: enabled && typeof projectRef !== 'undefined',
+    enabled:
+      enabled &&
+      typeof projectRef !== 'undefined' &&
+      (!isOpenstead || project?.disk_resize_available === true),
     ...options,
   })
+}
 
 export const useRemainingDurationForDiskAttributeUpdate = ({
   projectRef,

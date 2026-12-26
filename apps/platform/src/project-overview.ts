@@ -70,10 +70,10 @@ projectOverview.post('/platform/pg-meta/:ref/query', authenticate, async (c) => 
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
   // Only this hardcoded metadata read is enabled here; caller-supplied SQL is never executed.
-  if (!['migrations', 'max-connections'].includes(c.req.query('key') ?? ''))
+  if (!['migrations', 'max-connections', 'database-size'].includes(c.req.query('key') ?? ''))
     return executeSettingsQuery(c)
   if (p.status !== 'ACTIVE_HEALTHY' || !p.runtime_secrets || !p.db_port)
-    throw new HTTPException(409, { message: 'Resume the project to read its migrations.' })
+    throw new HTTPException(409, { message: 'Resume the project to read database metadata.' })
   const db = postgres({
     host: '127.0.0.1',
     port: p.db_port,
@@ -85,6 +85,8 @@ projectOverview.post('/platform/pg-meta/:ref/query', authenticate, async (c) => 
     connection: { statement_timeout: 3000, default_transaction_read_only: true },
   })
   try {
+    if (c.req.query('key') === 'database-size')
+      return c.json(await db`select sum(pg_database_size(datname))::float8 as db_size from pg_database`)
     if (c.req.query('key') === 'max-connections')
       return c.json(await db`select current_setting('max_connections') as max_connections`)
     const [{ exists }] =

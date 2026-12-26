@@ -302,7 +302,7 @@ describe('DatabaseInfrastructureSection batched metrics', () => {
       'href',
       expect.stringContaining('projectRef=default')
     )
-    expect(screen.getByRole('link', { name: 'Supabase status page' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Openstead status page' })).toHaveAttribute(
       'href',
       'https://status.openstead.tech/'
     )

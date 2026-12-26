@@ -265,6 +265,7 @@ export const TemplateEditor = ({ template, isReadOnly = false }: TemplateEditorP
   }, [authConfig, getFormValuesFromConfig, messageSlug, form])
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') return
     if (projectRef && id && !!authConfig) {
       const [subjectKey] = Object.keys(properties)
 

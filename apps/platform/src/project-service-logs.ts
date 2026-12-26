@@ -476,6 +476,22 @@ projectServiceLogs.post('/platform/projects/:ref/runtime/logs', authenticate, as
   })
 })
 
+export function projectServiceHealthBuckets(ref: string, start: number, end: number, bucketMs: number) {
+  const units = bucketMs * 1000
+  return store(ref)
+    .prepare(
+      `select cast(timestamp / ? as integer) * ? as bucket, log_type as service, level, count(*) as count
+       from logs where timestamp >= ? and timestamp < ?
+       group by bucket, service, level order by bucket`
+    )
+    .all(units, units, start * 1000, end * 1000) as {
+      bucket: number
+      service: string
+      level: string
+      count: number
+    }[]
+}
+
 export function reportServiceEvents(ref: string, start: number, end: number) {
   const rows = store(ref)
     .prepare('select * from logs where timestamp>=? and timestamp<? order by timestamp limit 10001')

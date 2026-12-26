@@ -40,6 +40,14 @@ export function translateReportSql(input: string) {
     /cross\s+join\s+unnest\(([^)]+)\)\s+as\s+(\w+)/gi,
     (_, value, alias) => `cross join json_each(${value}) as ${alias}`
   )
+  const eventAlias = /\bfrom\s+\w+\s+(?:as\s+)?(\w+)\s+cross join json_each/i.exec(q)?.[1]
+  if (eventAlias) {
+    q = q.replace(/\bcount\(\s*id\s*\)/gi, `count(${eventAlias}.id)`)
+    // SQLite's json_each also defines a path column. Group the storage report by its projected fields.
+    if (/^select\s+\w+\.path\s+as\s+path\s*,\s*\w+\.search\s+as\s+search\s*,/i.test(q)) {
+      q = q.replace(/\bgroup\s+by\s+path\s*,\s*search(?=\s*(?:order\s+by|limit|$))/i, 'group by 1, 2')
+    }
+  }
   q = q.replace(/`([A-Za-z_][A-Za-z_0-9]*)`/g, '$1')
   // Every UNNEST alias represents a JSON object from the event metadata array.
   const aliases = [...q.matchAll(/json_each\([^)]*\) as (\w+)/gi)].map((m) => m[1])

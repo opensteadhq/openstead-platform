@@ -117,3 +117,25 @@ test('pipeline logs retain source and pipeline ID filters', async () => {
   )
   assert.deepEqual(rows, [{ id: 'a' }])
 })
+
+test('storage cache misses group on request fields instead of JSON iterator columns', async () => {
+  const query = `
+    select r.path as path, r.search as search, count(id) as count
+    from edge_logs f
+    cross join unnest(f.metadata) as m
+    cross join unnest(m.request) as r
+    cross join unnest(m.response) as res
+    cross join unnest(res.headers) as h
+    where starts_with(r.path, '/storage/v1/object') and h.cf_cache_status in ('MISS')
+    group by path, search
+    order by count desc
+    limit 12
+  `
+  const path = '/storage/v1/object/public/test'
+  const cacheEvents = ['MISS', 'HIT'].map((cache) => ({
+    ...events[0],
+    id: cache,
+    metadata: [{ request: [{ path, search: '' }], response: [{ headers: [{ cf_cache_status: cache }] }] }],
+  }))
+  assert.deepEqual(await runReportQuery(query, cacheEvents), [{ path, search: '', count: 1 }])
+})

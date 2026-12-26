@@ -109,6 +109,9 @@ const DatabaseUsage = () => {
   const [showDatePicker, setShowDatePicker] = useState(false)
 
   const isReplicaSelected = state.selectedDatabaseId !== project?.ref
+  const canReadRuntimeMetrics =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' ||
+    project?.status === 'ACTIVE_HEALTHY'
 
   const report = useDatabaseReport()
   const { data, params, largeObjectsSql, isPending: isLoading, refresh } = report
@@ -121,13 +124,13 @@ const DatabaseUsage = () => {
       interval: selectedDateRange?.interval,
       databaseIdentifier: state.selectedDatabaseId,
     },
-    { enabled: IS_PLATFORM }
+    { enabled: IS_PLATFORM && canReadRuntimeMetrics }
   )
 
-  const { data: databaseSizeData } = useDatabaseSizeQuery({
-    projectRef: project?.ref,
-    connectionString: project?.connectionString || undefined,
-  })
+  const { data: databaseSizeData } = useDatabaseSizeQuery(
+    { projectRef: project?.ref, connectionString: project?.connectionString },
+    { enabled: canReadRuntimeMetrics }
+  )
   const databaseSizeBytes = databaseSizeData ?? 0
   const currentDiskSize = project?.volumeSizeGb ?? 0
 

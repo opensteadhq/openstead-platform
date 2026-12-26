@@ -35,7 +35,11 @@ export const useBannedIPsQuery = <TData = IPData>(
     { enabled: enabled && IS_PLATFORM }
   )
   const isSupported =
-    !!project && !project.high_availability && project.cloud_provider !== PROVIDERS.AWS_K8S.id
+    !!project &&
+    !project.high_availability &&
+    project.cloud_provider !== PROVIDERS.AWS_K8S.id &&
+    (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' ||
+      project.status === 'ACTIVE_HEALTHY')
 
   return useQuery<IPData, IPError, TData>({
     queryKey: BannedIPKeys.list(projectRef),

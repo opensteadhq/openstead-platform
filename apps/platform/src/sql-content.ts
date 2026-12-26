@@ -16,8 +16,8 @@ export const sqlContent = new Hono<Env>()
 sqlContent.use('*', authenticate)
 async function access(c: Context<Env>) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
-  if (c.req.query('type') && !['sql', 'report', 'notebook'].includes(c.req.query('type')!))
-    throw new HTTPException(503, {
+  if (c.req.query('type') && !['sql', 'report', 'notebook', 'log_sql'].includes(c.req.query('type')!))
+    throw new HTTPException(400, {
       message: 'This content type is not supported.',
     })
   if (p.mfa_enforced && !c.get('mfaVerified'))
@@ -191,7 +191,7 @@ sqlContent.put('/:ref/content', async (c) => {
       id: uuid.default(randomUUID),
       name: title,
       description: z.string().max(2000).default(''),
-      type: z.enum(['sql', 'report', 'notebook']),
+      type: z.enum(['sql', 'report', 'notebook', 'log_sql']),
       visibility: z.enum(['user', 'project']),
       content: z.union([
         notebookInput,
@@ -216,7 +216,7 @@ sqlContent.put('/:ref/content', async (c) => {
       project_id: z.number().optional(),
     })
     .parse(await c.req.json())
-  if (b.type === 'sql' && !('sql' in b.content))
+  if ((b.type === 'sql' || b.type === 'log_sql') && !('sql' in b.content))
     throw new HTTPException(400, { message: 'SQL content is required.' })
   if (b.type === 'report' && b.content.schema_version !== 1)
     throw new HTTPException(400, { message: 'Use report schema version 1.' })

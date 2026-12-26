@@ -72,6 +72,7 @@ import { GB, PROJECT_STATUS } from '@/lib/constants'
 
 export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManagementForm>[0] = {}) {
   const isHighAvailability = useIsHighAvailability()
+  const { data: project } = useSelectedProjectQuery()
   if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true')
     return <ConfiguredDiskManagementForm {...props} />
   return (
@@ -99,7 +100,13 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
       ) : (
         <>
           <RuntimeComputeSection />
-          <RuntimeDiskSection />
+          {project?.disk_resize_available === true && <RuntimeDiskSection />}
+          {project?.disk_resize_available === false && (
+            <HighAvailabilityDisabledSectionNotice
+              title="Disk resizing is unavailable"
+              description="This project's disk size is fixed on its current runtime."
+            />
+          )}
         </>
       )}
     </PageContainer>
