@@ -246,14 +246,14 @@ describe('matchRedirect query/hash preservation', () => {
     })
   })
 
-  it('consumes `has` query keys but keeps the rest', () => {
+  it('leaves platform new-project entry to the authenticated index route', () => {
     expect(
       matchRedirect({
         pathname: '/',
         search: { next: 'new-project', projectName: 'foo' },
         isPlatform: true,
       })
-    ).toEqual({ destination: '/new/new-project?projectName=foo', permanent: false })
+    ).toBeNull()
   })
 
   it("keeps the destination's own params when the incoming query repeats them", () => {
@@ -281,10 +281,7 @@ describe('matchRedirect query/hash preservation', () => {
   })
 
   it('leaves plain redirects without query or hash untouched', () => {
-    expect(matchRedirect({ pathname: '/', search: {}, isPlatform: true })).toEqual({
-      destination: '/org',
-      permanent: false,
-    })
+    expect(matchRedirect({ pathname: '/', search: {}, isPlatform: true })).toBeNull()
     expect(matchRedirect({ pathname: '/', search: {}, isPlatform: false })).toEqual({
       destination: '/project/default',
       permanent: false,

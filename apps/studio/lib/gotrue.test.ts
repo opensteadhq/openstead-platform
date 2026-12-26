@@ -40,6 +40,7 @@ describe('getSignUpReturnTo', () => {
   })
 
   it('rewrites /org and /organizations to /new', () => {
+    expect(getSignUpReturnTo('/')).toBe(DEFAULT_SIGNUP_RETURN_PATH)
     expect(getSignUpReturnTo('/org')).toBe(DEFAULT_SIGNUP_RETURN_PATH)
     expect(getSignUpReturnTo('/organizations')).toBe(DEFAULT_SIGNUP_RETURN_PATH)
   })

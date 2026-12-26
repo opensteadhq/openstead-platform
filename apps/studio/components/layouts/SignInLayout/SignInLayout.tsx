@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { getAccessToken } from 'common'
-import { PropsWithChildren, useEffect } from 'react'
-import { cn } from 'ui'
+import { PropsWithChildren, useEffect, useState } from 'react'
+import { cn, LogoLoader } from 'ui'
 
 import { HalftoneBackground } from './HalftoneBackground'
 import { useStatusBanner } from '@/components/layouts/AppLayout/useStatusBanner'
@@ -64,6 +64,7 @@ export const SignInLayout = ({
   children,
 }: PropsWithChildren<SignInLayoutProps>) => {
   const navigate = useNavigate()
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
   const routePattern = useRoutePattern()
   const queryClient = useQueryClient()
   const statusBanner = useStatusBanner({ signedOut: true })
@@ -113,21 +114,32 @@ export const SignInLayout = ({
             }
             if (data.currentLevel !== data.nextLevel) {
               const redirectTo = buildPathWithParams('/sign-in-mfa')
-              void navigateToUrl(navigate, redirectTo, { replace: true })
+              await navigateToUrl(navigate, redirectTo, { replace: true })
               return
             }
           }
 
           await queryClient.resetQueries()
-          if (!isUnmounted) void navigateToUrl(navigate, getReturnToPath())
+          if (!isUnmounted) await navigateToUrl(navigate, getReturnToPath(), { replace: true })
         }
       })
       .catch(() => {}) // catch all errors thrown by auth methods
+      .finally(() => {
+        if (!isUnmounted) setIsCheckingSession(false)
+      })
 
     return () => {
       isUnmounted = true
     }
   }, [])
+
+  if (inboundFlow && isCheckingSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <LogoLoader />
+      </div>
+    )
+  }
 
   // Focused provider: render a dedicated single-provider interstitial (same card layout as the
   // external-identity flows). When we also know the destination the inbound link is returning the

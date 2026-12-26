@@ -6,12 +6,14 @@ import {
   gotrueClient,
   posthogClient,
   resetServerTelemetryCookies,
+  useAuth,
   useAuthError,
 } from 'common'
 import { PropsWithChildren, useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
 
-import { GOTRUE_ERRORS, IS_PLATFORM } from './constants'
+import { BASE_PATH, GOTRUE_ERRORS, IS_PLATFORM } from './constants'
+import { MARKETING_SESSION_COOKIE, MARKETING_SESSION_PATH } from './marketing-session'
 import { useAiAssistantStateSnapshot } from '@/state/ai-assistant-state'
 
 const ERRORS_TO_SKIP_TOASTS = ['provider_email_needs_verification', 'email_exists']
@@ -44,9 +46,24 @@ const AuthErrorToaster = ({ children }: PropsWithChildren) => {
   return children
 }
 
+function MarketingSessionHint() {
+  const { session, isLoading } = useAuth()
+
+  useEffect(() => {
+    if (!IS_PLATFORM || isLoading || window.location.protocol !== 'https:') return
+    const maxAge = session?.expires_at
+      ? Math.max(0, session.expires_at - Math.floor(Date.now() / 1000))
+      : 86400
+    document.cookie = `${MARKETING_SESSION_COOKIE}=${session ? '1' : '0'}; Path=${BASE_PATH}${MARKETING_SESSION_PATH}; Max-Age=${maxAge}; Secure; SameSite=Lax`
+  }, [session, isLoading])
+
+  return null
+}
+
 export const AuthProvider = ({ children }: PropsWithChildren) => {
   return (
     <AuthProviderInternal alwaysLoggedIn={!IS_PLATFORM}>
+      <MarketingSessionHint />
       <AuthErrorToaster>{children}</AuthErrorToaster>
     </AuthProviderInternal>
   )
@@ -61,8 +78,7 @@ export function useSignOut() {
     const wasSignedIn = data.session !== null || error !== null
     const result = await gotrueClient.signOut()
     if (result.error) throw result.error
-    // withAuth also calls this for visitors with no session, whose anonymous id cookie must
-    // survive until sign-in links it to their account
+    // Preserve the anonymous id when resetting a timed-out session without a signed-in user.
     if (wasSignedIn) await resetServerTelemetryCookies()
     posthogClient.reset()
     clearLocalStorage()

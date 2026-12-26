@@ -2,6 +2,7 @@ import { getRouteApi, useLocation, useNavigate, useRouter } from '@tanstack/reac
 import { useAuth } from 'common'
 import { ComponentType, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { LogoLoader } from 'ui'
 
 import { SessionTimeoutModal } from '@/components/interfaces/SignIn/SessionTimeoutModal'
 import { usePermissionsQuery } from '@/data/permissions/permissions-query'
@@ -75,7 +76,7 @@ export function withAuth<T>(
     }, [isErrorPermissions, errorPermissions, isAtHighestAAL])
 
     const isLoggedIn = Boolean(session)
-    const isFinishedLoading = !isLoading && !isAALLoading
+    const isFinishedLoading = !isLoading && (!isLoggedIn || !options.useHighestAAL || !isAALLoading)
 
     const isCorrectLevel = options.useHighestAAL ? isAtHighestAAL : true
     const needsMfaElevation = isLoggedIn && !isCorrectLevel
@@ -96,15 +97,20 @@ export function withAuth<T>(
         // Session is valid at AAL1 but needs to be elevated to AAL2. Preserve the session
         // and send the user to the MFA challenge — typically the IdP-initiated SSO path,
         // where the user lands directly on /dashboard without going through /sign-in-mfa.
-        void navigate({ to: '/sign-in-mfa', search })
+        void navigate({ to: '/sign-in-mfa', search, replace: true })
         return
       }
 
-      // Sign out before redirecting to sign in page incase the user is stuck in a loading state
+      if (isFinishedLoading && !isLoggedIn) {
+        void navigate({ to: '/sign-in', search, replace: true })
+        return
+      }
+
+      // The timeout modal can explicitly reset a session stuck in its loading state.
       signOut().finally(() => {
-        void navigate({ to: '/sign-in', search })
+        void navigate({ to: '/sign-in', search, replace: true })
       })
-    }, [router, navigate, signOut, needsMfaElevation])
+    }, [router, navigate, signOut, needsMfaElevation, isFinishedLoading, isLoggedIn])
 
     useEffect(() => {
       if (!isFinishedLoading) {
@@ -158,7 +164,13 @@ export function withAuth<T>(
           redirectToSignIn={redirectToSignIn}
           supportContext={supportContext}
         />
-        <InnerComponent {...props} />
+        {isFinishedLoading && isLoggedIn && isCorrectLevel ? (
+          <InnerComponent {...props} />
+        ) : (
+          <div className="flex h-full min-h-[50vh] items-center justify-center">
+            <LogoLoader />
+          </div>
+        )}
       </>
     )
   }

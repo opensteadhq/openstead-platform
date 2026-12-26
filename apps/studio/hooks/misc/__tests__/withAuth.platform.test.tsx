@@ -5,7 +5,7 @@ import {
   createRouter,
   type AnyRouter,
 } from '@tanstack/react-router'
-import { waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { gotrueClient, type AuthContext } from 'common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,6 +35,53 @@ const ProtectedPage = withAuth(() => <div>Protected content</div>)
 describe('withAuth', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps protected content unmounted while the session is being restored', async () => {
+    vi.spyOn(auth.mfa, 'getAuthenticatorAssuranceLevel').mockResolvedValue({
+      data: { currentLevel: null, nextLevel: null, currentAuthenticationMethods: [] },
+      error: null,
+    })
+    const router = createBasepathRouter('/dashboard/project/abc/editor')
+    await router.load()
+
+    customRender(<ProtectedPage />, {
+      router,
+      authContext: {
+        isLoading: true,
+        session: null,
+        error: null,
+        refreshSession: vi.fn(),
+      },
+    })
+
+    await waitFor(() => expect(auth.mfa.getAuthenticatorAssuranceLevel).toHaveBeenCalled())
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/project/abc/editor')
+  })
+
+  it('renders protected content only when the authenticated assurance level is resolved', async () => {
+    addAPIMock({ method: 'get', path: '/platform/profile/permissions', response: [] })
+    vi.spyOn(auth.mfa, 'getAuthenticatorAssuranceLevel').mockResolvedValue({
+      data: { currentLevel: 'aal1', nextLevel: 'aal1', currentAuthenticationMethods: [] },
+      error: null,
+    })
+    const router = createBasepathRouter('/dashboard/project/abc/editor')
+    await router.load()
+
+    customRender(<ProtectedPage />, {
+      router,
+      authContext: {
+        isLoading: false,
+        session: { user: { id: 'user-1' } } as AuthContext['session'],
+        error: null,
+        refreshSession: vi.fn(),
+      },
+    })
+
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+    expect(await screen.findByText('Protected content')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/project/abc/editor')
   })
 
   it('redirects to /sign-in with a basepath-stripped returnTo and preserved search params', async () => {

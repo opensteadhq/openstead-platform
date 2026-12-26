@@ -20,7 +20,7 @@ export function getSignUpReturnTo(returnTo: string | string[] | undefined): stri
   }
 
   const [pathname, query] = value.split('?', 2)
-  if (pathname === DEFAULT_FALLBACK_PATH || pathname === '/org') {
+  if (pathname === DEFAULT_FALLBACK_PATH || pathname === '/org' || pathname === '/') {
     return query ? `${DEFAULT_SIGNUP_RETURN_PATH}?${query}` : DEFAULT_SIGNUP_RETURN_PATH
   }
 
