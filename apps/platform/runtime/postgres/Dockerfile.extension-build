@@ -1,0 +1,19 @@
+FROM postgres:17-bookworm AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates pkg-config libssl-dev clang lld git build-essential \
+    postgresql-server-dev-17 libsodium-dev
+RUN git clone https://github.com/opensteadhq/vault.git /src/vault \
+ && git -C /src/vault checkout --detach 0d1f8c09f3371cfc7ce77fa35fe7f15c8ac2b1d4 \
+ && make -C /src/vault PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no \
+ && make -C /src/vault PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config with_llvm=no DESTDIR=/artifacts/vault install
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.1
+ENV PATH=/root/.cargo/bin:$PATH CARGO_BUILD_JOBS=2 RUSTFLAGS="-C link-arg=-fuse-ld=lld"
+RUN cargo install --locked cargo-pgrx --version 0.19.2 \
+ && cargo pgrx init --pg17=/usr/lib/postgresql/17/bin/pg_config
+RUN git clone https://github.com/opensteadhq/wrappers.git /src/wrappers \
+ && git -C /src/wrappers checkout --detach 0ae0ae542f83c3a042bec81f1ebf9e0063ff0a6b
+WORKDIR /src/wrappers/wrappers
+RUN cargo pgrx package --no-default-features --features pg17,iceberg_fdw,s3vectors_fdw --pg-config /usr/lib/postgresql/17/bin/pg_config
+FROM scratch AS artifacts
+COPY --from=builder /artifacts/vault/ /vault/
+COPY --from=builder /src/wrappers/target/release/wrappers-pg17/ /extensions/

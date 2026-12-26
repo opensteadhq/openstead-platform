@@ -16,25 +16,17 @@ RUN npm install -g pnpm@12.21.0
 
 WORKDIR /app
 
-# Prune unneeded dependencies with turbo (from apps/ for example)
-FROM base AS turbo
-COPY . .
-
-RUN pnpm dlx turbo@2.11.10 prune studio --docker
-
 # Install dev dependencies (only if needed)
 FROM base AS deps
-COPY --from=turbo /app/out/json ./
-COPY --from=turbo /app/out/pnpm-lock.yaml ./
-COPY ./patches/ ./patches
+COPY . .
 
 # The production stage copies only the self-contained build output, so the
 # install cache never reaches the final image.
-RUN pnpm install --frozen-lockfile
+# Preserve aliased TypeScript snapshots that Turbo's pruned lockfile omits.
+RUN pnpm install --frozen-lockfile --filter studio... --config.allowUnusedPatches=true
 
 # dev contains dependencies and source code not compiled
 FROM deps AS dev
-COPY --from=turbo /app/out/full ./
 ENTRYPOINT ["docker-entrypoint.sh"]
 EXPOSE 8082
 CMD ["pnpm", "dev:studio"]
