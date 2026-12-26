@@ -1,6 +1,6 @@
 import { cn, Separator } from 'ui'
-import { PageContainer } from 'ui-patterns/PageContainer'
 import { Admonition } from 'ui-patterns/Admonition'
+import { PageContainer } from 'ui-patterns/PageContainer'
 import {
   PageHeader,
   PageHeaderMeta,
@@ -19,8 +19,8 @@ import Subscription from './Subscription/Subscription'
 import { useOrgSubscriptionQuery } from '@/data/subscriptions/org-subscription-query'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
-import { MANAGED_BY } from '@/lib/constants/infrastructure'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
+import { MANAGED_BY } from '@/lib/constants/infrastructure'
 
 export const BillingSettings = () => {
   const {
@@ -83,7 +83,15 @@ export const BillingSettings = () => {
       <Separator />
 
       <PageContainer id="cost-control">
-        <CostControl />
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+          <Admonition
+            type="default"
+            title="Usage caps are enabled"
+            description="Paid beta plans stop additional usage at their allowances. Automatic overage charges are unavailable. Review Usage or upgrade your plan before reaching a limit."
+          />
+        ) : (
+          <CostControl />
+        )}
       </PageContainer>
 
       <Separator />
