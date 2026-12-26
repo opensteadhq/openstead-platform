@@ -1,5 +1,7 @@
 import type postgres from 'postgres'
 export async function migrateServiceWorkers(tx: postgres.TransactionSql) {
+  await tx`create table if not exists openstead.quota_active_users(organization_id bigint not null references openstead.organizations(id) on delete cascade,project_ref text not null references openstead.projects(ref) on delete cascade,user_id uuid not null,period_start timestamptz not null,primary key(organization_id,project_ref,user_id,period_start))`
+
   await tx`alter table openstead.billing_accounts add column if not exists period_start timestamptz,add column if not exists period_end timestamptz`
   await tx`alter table openstead.account_mail add column if not exists dedup_key text`
   await tx`alter table openstead.account_mail add column if not exists attempts integer not null default 0`

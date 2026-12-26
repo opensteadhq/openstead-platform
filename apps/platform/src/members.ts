@@ -105,6 +105,7 @@ members.get('/:slug/members/invitations/:token', async (c) => {
 })
 members.post('/:slug/members/invitations/:token', async (c) => {
   await sql.begin(async (tx) => {
+    await tx`select o.id from openstead.organizations o join openstead.invitations i on i.organization_id=o.id where i.token_hash=${tokenHash(c.req.param('token'))} and o.slug=${c.req.param('slug')} for update of o`
     const [invite] =
       await tx`select i.id,i.organization_id,i.email,i.role from openstead.invitations i join openstead.organizations o on o.id=i.organization_id where i.token_hash=${tokenHash(c.req.param('token'))} and o.slug=${c.req.param('slug')} and i.expires_at>now() for update of i`
     if (!invite || invite.email !== c.get('account').email.toLowerCase())

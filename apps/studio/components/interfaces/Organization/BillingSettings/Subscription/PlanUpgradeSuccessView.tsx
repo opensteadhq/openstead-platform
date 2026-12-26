@@ -108,11 +108,13 @@ export const PlanUpgradeSuccessView = ({
         </p>
       </header>
 
-      <MicroComputeUpgradeCard
-        planId={planId}
-        organizationSlug={organizationSlug}
-        projects={projects}
-      />
+      {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' && (
+        <MicroComputeUpgradeCard
+          planId={planId}
+          organizationSlug={organizationSlug}
+          projects={projects}
+        />
+      )}
 
       {planId === 'pro' && (
         <Section title="Now available">
@@ -130,67 +132,76 @@ export const PlanUpgradeSuccessView = ({
         </Section>
       )}
 
-      <Section title="Recommended next">
-        <ul className="divide-y rounded-md border bg-surface-100">
-          {isFromFree && (
-            <NextStep
-              icon={NetworkIcon}
-              title="Switch to the dedicated pooler"
-              description="Lower latency than the shared pooler."
-            >
-              <Button asChild variant="default" iconRight={<ArrowRightIcon />}>
-                <Link
-                  to="/project/$ref"
-                  params={{ ref: projectRef }}
-                  search={{ showConnect: true }}
-                >
-                  Open Connect
-                </Link>
-              </Button>
-            </NextStep>
-          )}
+      {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+        <Section title="Usage limits">
+          <p className="text-sm text-foreground-light">
+            Usage caps apply during the paid beta. Review your organization's usage before reaching
+            an allowance. Automatic overage charges are unavailable.
+          </p>
+        </Section>
+      ) : (
+        <Section title="Recommended next">
+          <ul className="divide-y rounded-md border bg-surface-100">
+            {isFromFree && (
+              <NextStep
+                icon={NetworkIcon}
+                title="Switch to the dedicated pooler"
+                description="Lower latency than the shared pooler."
+              >
+                <Button asChild variant="default" iconRight={<ArrowRightIcon />}>
+                  <Link
+                    to="/project/$ref"
+                    params={{ ref: projectRef }}
+                    search={{ showConnect: true }}
+                  >
+                    Open Connect
+                  </Link>
+                </Button>
+              </NextStep>
+            )}
 
-          {isFromFree && isSpendCapEnabled && (
-            <NextStep
-              icon={GaugeIcon}
-              title="Review your spend cap"
-              description="On by default. Turn off to scale past included usage."
-            >
-              <Button variant="default" iconRight={<ArrowRightIcon />} onClick={onManageSpendCap}>
-                Cost control
-              </Button>
-            </NextStep>
-          )}
+            {isFromFree && isSpendCapEnabled && (
+              <NextStep
+                icon={GaugeIcon}
+                title="Review your spend cap"
+                description="On by default. Turn off to scale past included usage."
+              >
+                <Button variant="default" iconRight={<ArrowRightIcon />} onClick={onManageSpendCap}>
+                  Cost control
+                </Button>
+              </NextStep>
+            )}
 
-          {planId === 'team' && (
-            <NextStep
-              icon={KeyRoundIcon}
-              title="Set up SSO"
-              description="Require your identity provider for dashboard access."
-            >
-              <Button asChild variant="default" iconRight={<ArrowRightIcon />}>
-                <Link to="/org/$slug/sso" params={{ slug: organizationSlug }}>
-                  Configure
-                </Link>
-              </Button>
-            </NextStep>
-          )}
+            {planId === 'team' && (
+              <NextStep
+                icon={KeyRoundIcon}
+                title="Set up SSO"
+                description="Require your identity provider for dashboard access."
+              >
+                <Button asChild variant="default" iconRight={<ArrowRightIcon />}>
+                  <Link to="/org/$slug/sso" params={{ slug: organizationSlug }}>
+                    Configure
+                  </Link>
+                </Button>
+              </NextStep>
+            )}
 
-          {planId === 'team' && (
-            <NextStep
-              icon={CalendarIcon}
-              title="Meet Success Engineering"
-              description="If you have any questions or need assistance, please reach out."
-            >
-              <Button asChild variant="default" iconRight={<ArrowUpRightIcon />}>
-                <a href={TEAM_BOOK_SUCCESS_ENGINEERING_URL} target="_blank" rel="noreferrer">
-                  Book a call
-                </a>
-              </Button>
-            </NextStep>
-          )}
-        </ul>
-      </Section>
+            {planId === 'team' && (
+              <NextStep
+                icon={CalendarIcon}
+                title="Meet Success Engineering"
+                description="If you have any questions or need assistance, please reach out."
+              >
+                <Button asChild variant="default" iconRight={<ArrowUpRightIcon />}>
+                  <a href={TEAM_BOOK_SUCCESS_ENGINEERING_URL} target="_blank" rel="noreferrer">
+                    Book a call
+                  </a>
+                </Button>
+              </NextStep>
+            )}
+          </ul>
+        </Section>
+      )}
 
       <div>
         <Button variant="primary" size="medium" onClick={onClose}>

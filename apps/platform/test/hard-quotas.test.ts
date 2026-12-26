@@ -66,10 +66,10 @@ test('compute resource policy bounds supported CPU, memory and process counts', 
   assert.throws(() => resourceLimits('unbounded'))
 })
 
-test('paid uncapped usage is recorded while turning the spend cap on rejects further transfers', async () => {
+test('paid beta quotas remain enforced when the legacy spend cap is disabled', async () => {
   await sql`insert into openstead.billing_accounts(organization_id,plan,spend_cap) values(${org},'pro',false)`
-  await recordQuotaUsage(ref, 'EGRESS', 250e9, tag + '-paid')
-  await consumeQuota(ref, 'EGRESS', 1)
+  await recordQuotaUsage(ref, 'EGRESS', 20e9, tag + '-paid')
+  await assert.rejects(() => consumeQuota(ref, 'EGRESS', 1))
   await sql`update openstead.billing_accounts set spend_cap=true where organization_id=${org}`
   await assert.rejects(
     () => consumeQuota(ref, 'EGRESS', 1),

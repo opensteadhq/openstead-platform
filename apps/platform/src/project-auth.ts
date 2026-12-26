@@ -1,3 +1,4 @@
+import { admitActiveUser, issuedAuthUser } from './quota-active-users.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import { recordAuthRequest } from './project-auth-analytics.ts'
 import { prepareAuthHooks } from './project-auth-hooks.ts'
@@ -34,6 +35,7 @@ async function upstream(p: RuntimeProject, path: string, method: string, body?: 
       message: 'Project Auth is not running. Restart the project to initialize it.',
     })
   const secret = openRuntimeSecrets(p.runtime_secrets)
+  if (method === 'POST' && path === '/invite') await consumeQuota(p.ref, 'AUTH_EMAILS', 1)
   try {
     return await fetch(`http://127.0.0.1:${p.auth_port}${path}`, {
       method,
@@ -282,6 +284,16 @@ projectAuth.all('/project/:ref/auth/v1/*', async (c) => {
     })
   } catch {
     throw new HTTPException(502, { message: 'Project Auth could not be reached.' })
+  }
+  if (response.ok || response.status === 302 || response.status === 303) {
+    const sessionBody = response.headers.get('content-type')?.includes('application/json')
+      ? await response
+          .clone()
+          .json()
+          .catch(() => ({}))
+      : {}
+    const userId = issuedAuthUser(sessionBody, response.headers.get('location'))
+    if (userId) await admitActiveUser(ref, userId)
   }
   await recordAuthRequest(
     ref,

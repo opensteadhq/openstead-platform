@@ -258,7 +258,9 @@ export const SubscriptionPlanUpdateView = ({
 
     // If the user is downgrading from team, should have spend cap disabled by default
     const tier =
-      subscription?.plan?.id === 'team' && selectedTier === PRICING_TIER_PRODUCT_IDS.PRO
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
+      subscription?.plan?.id === 'team' &&
+      selectedTier === PRICING_TIER_PRODUCT_IDS.PRO
         ? (PRICING_TIER_PRODUCT_IDS.PAYG as SubscriptionTier)
         : selectedTier
 

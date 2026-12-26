@@ -39,7 +39,11 @@ export async function quotaState(ref: string, metric: QuotaMetric) {
       ? new Date(p.period_start)
       : quotaPeriod()
   let quantity = 0
-  if (['DATABASE_SIZE', 'STORAGE_SIZE', 'MONTHLY_ACTIVE_USERS'].includes(metric)) {
+  if (metric === 'MONTHLY_ACTIVE_USERS') {
+    const [usage] =
+      await sql`select count(*)::int as quantity from openstead.quota_active_users where organization_id=${p.organization_id} and period_start=${period}`
+    quantity = usage.quantity
+  } else if (['DATABASE_SIZE', 'STORAGE_SIZE'].includes(metric)) {
     const [sample] =
       metric === 'DATABASE_SIZE'
         ? await sql`select quantity,sampled_at from openstead.quota_samples where project_ref=${ref} and metric=${metric}`
@@ -102,8 +106,6 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
     await requireQuota(ref, 'STORAGE_SIZE')
   if (service === 'rest' && ['POST', 'PUT', 'PATCH'].includes(c.req.method))
     await requireQuota(ref, 'DATABASE_SIZE')
-  if (service === 'auth' && /^\/(signup|token|callback)(\/|$)/.test(path))
-    await requireQuota(ref, 'MONTHLY_ACTIVE_USERS')
   await next()
   if (!c.res.body || c.req.method === 'HEAD') return
   const reader = c.res.body.getReader(),
@@ -169,9 +171,8 @@ export async function sampleQuotaProject(p: RuntimeProject) {
       await db`select to_regclass('auth.users') is not null as auth,to_regclass('storage.objects') is not null as storage`
     if ((p.auth_port && !schemas.auth) || (p.storage_port && !schemas.storage))
       throw new Error('Runtime usage schema is unavailable.')
-    const [auth] = schemas.auth
-      ? await db`select count(*)::float8 as quantity from auth.users where last_sign_in_at>=${period}`
-      : [{ quantity: 0 }]
+    const [auth] =
+      await sql`select count(*)::float8 as quantity from openstead.quota_active_users where project_ref=${p.ref} and period_start=${period}`
     const [storage] = schemas.storage
       ? await db`select coalesce(sum((metadata->>'size')::bigint),0)::float8 as quantity from storage.objects where metadata->>'size' ~ '^[0-9]+$'`
       : [{ quantity: 0 }]

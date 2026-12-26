@@ -20,8 +20,8 @@ export interface PlanColumnProps {
  * back to the shared `plan.description`, which `shared-data` also gives the pricing page.
  */
 const PLAN_BENEFIT_HEADLINES: Partial<Record<PricingInformation['id'], string>> = {
-  tier_pro: 'More compute, daily backups, no pausing, and email support whenever you need it.',
-  tier_team: 'Roles, permissions, and organization controls for teams shipping to production.',
+  tier_pro: 'A project with clear usage allowances and standard email support.',
+  tier_team: 'Two projects, more members, and larger usage allowances for your team.',
 }
 
 export const PlanColumn = ({

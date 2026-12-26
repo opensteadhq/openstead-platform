@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { type ReactNode } from 'react'
+import { plans } from 'shared-data'
 
 import { DOCS_URL } from '@/lib/constants'
 
@@ -108,7 +109,24 @@ const PoolerBenefit = ({ ref }: { ref: string }) => (
   />
 )
 
+const OpensteadPlanBenefits = ({ planId }: { planId: 'pro' | 'team' }) => {
+  const features = plans.find((plan) => plan.planId === planId)?.features ?? []
+  return (
+    <BenefitGrid count={features.length}>
+      {features.map((feature) => (
+        <Benefit
+          key={String(feature)}
+          icon={FileCheckIcon}
+          title={Array.isArray(feature) ? feature.join(' ') : feature}
+        />
+      ))}
+    </BenefitGrid>
+  )
+}
+
 export const ProPlanBenefits = ({ ref }: { ref: string }) => {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true')
+    return <OpensteadPlanBenefits planId="pro" />
   return (
     <BenefitGrid count={6}>
       <BackupsBenefit ref={ref} />
@@ -130,6 +148,8 @@ export const TeamPlanBenefits = ({
   slug: string
   isTeamFromFree: boolean
 }) => {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true')
+    return <OpensteadPlanBenefits planId="team" />
   return (
     <BenefitGrid count={isTeamFromFree ? 10 : 7}>
       {isTeamFromFree && <BranchingBenefit ref={ref} />}
