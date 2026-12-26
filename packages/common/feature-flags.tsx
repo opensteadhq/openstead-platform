@@ -363,7 +363,9 @@ export function useFlag<T = boolean>(name: string) {
   }
 
   if (store[name] === undefined) {
-    console.error(`Flag key "${name}" does not exist in ConfigCat flag store`)
+    if (process.env.NEXT_PUBLIC_CONFIGCAT_PROXY_URL || process.env.NEXT_PUBLIC_CONFIGCAT_SDK_KEY) {
+      console.error(`Flag key "${name}" does not exist in ConfigCat flag store`)
+    }
     return false
   }
 

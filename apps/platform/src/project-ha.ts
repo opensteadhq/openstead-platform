@@ -28,11 +28,14 @@ export async function haEligibility() {
     nodes: 3,
     failure_domains: 1,
     monthly_cost: 0,
-    reason: !haEnabled
-      ? 'The Multigres runtime is not configured.'
-      : !image
-        ? 'The pinned Multigres runtime image is not installed.'
-        : 'Local failover testing only. All three database nodes share this computer; host and availability-zone failures are not covered.',
+    reason:
+      config.NODE_ENV === 'production'
+        ? 'High availability is not available on this deployment. Standard projects use the shared regional runtime. The local Multigres adapter is for failover testing only.'
+        : !haEnabled
+          ? 'The Multigres runtime is not configured.'
+          : !image
+            ? 'The pinned Multigres runtime image is not installed.'
+            : 'Local failover testing only. All three database nodes share this computer; host and availability-zone failures are not covered.',
   }
 }
 export const projectHa = new Hono<Env>()
