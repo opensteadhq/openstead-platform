@@ -4,15 +4,14 @@ import { HttpResponse } from 'msw'
 
 import { PlanCards } from './PlanCards'
 import { customRender } from '@/tests/lib/custom-render'
-import { createMockProject } from '@/tests/helpers'
-import { addAPIMock } from '@/tests/lib/msw'
+import { addAPIMock, type APIErrorBody } from '@/tests/lib/msw'
 
 describe('PlanCards', () => {
   it('does not offer zero-priced upgrades when the plan catalogue is unavailable', () => {
     addAPIMock({
       method: 'get',
       path: '/platform/projects/:ref',
-      response: () => HttpResponse.json(createMockProject({ ref: 'default' })),
+      response: () => HttpResponse.json<APIErrorBody>({ message: 'No project selected' }, { status: 404 }),
     })
     customRender(
       <PlanCards
