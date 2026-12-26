@@ -3,9 +3,10 @@ import type { MouseEventHandler } from 'react'
 
 import { Button, cn } from 'ui'
 
+import { InlineLink } from '@/components/ui/InlineLink'
+
 interface SubmitButtonProps {
   isSubmitting: boolean
-  userEmail: string
   onClick?: MouseEventHandler<HTMLButtonElement>
   className?: string
   descriptionClassName?: string
@@ -13,7 +14,6 @@ interface SubmitButtonProps {
 
 export function SubmitButton({
   isSubmitting,
-  userEmail,
   onClick,
   className,
   descriptionClassName,
@@ -32,8 +32,11 @@ export function SubmitButton({
         Send support request
       </Button>
       <p className={cn('text-xs text-foreground-lighter text-balance pr-4', descriptionClassName)}>
-        We will contact you at <span className="text-foreground font-medium">{userEmail}</span>.
-        Please ensure emails from openstead.tech are allowed.
+        You can also email us at{' '}
+        <InlineLink href="mailto:support@openstead.tech" className="font-medium">
+          support@openstead.tech
+        </InlineLink>
+        .
       </p>
     </div>
   )

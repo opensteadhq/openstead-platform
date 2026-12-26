@@ -70,7 +70,6 @@ interface SupportFormV2Props {
 
 export const SupportFormV2 = ({ form, initialError, state, dispatch }: SupportFormV2Props) => {
   const { profile } = useProfile()
-  const respondToEmail = profile?.primary_email ?? 'your email'
 
   const [organizationSlug, projectRef, category, severity, subject, library] = useWatch({
     control: form.control,
@@ -269,7 +268,6 @@ export const SupportFormV2 = ({ form, initialError, state, dispatch }: SupportFo
         <div className="px-6 pt-2">
           <SubmitButton
             isSubmitting={state.type === 'submitting'}
-            userEmail={respondToEmail}
             onClick={handleSubmitButtonClick}
           />
         </div>

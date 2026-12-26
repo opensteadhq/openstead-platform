@@ -80,7 +80,6 @@ export const SupportFormV3 = ({
   selectedProjectRef,
 }: SupportFormV3Props) => {
   const { profile } = useProfile()
-  const respondToEmail = profile?.primary_email ?? 'your email'
 
   const [organizationSlug, projectRef, category, severity, subject, library] = useWatch({
     control: form.control,
@@ -303,7 +302,6 @@ export const SupportFormV3 = ({
         <div className="sticky bottom-0 z-10 -mx-5 mt-6 border-t bg-panel-footer-light px-5 py-4">
           <SubmitButton
             isSubmitting={state.type === 'submitting'}
-            userEmail={respondToEmail}
             onClick={handleSubmitButtonClick}
             descriptionClassName="pr-0"
           />
