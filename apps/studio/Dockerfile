@@ -49,6 +49,7 @@ ARG NEXT_PUBLIC_SENTRY_DISABLED=true
 ARG NEXT_PUBLIC_TELEMETRY_DISABLED=true
 ARG NEXT_PUBLIC_STORAGE_KEY=openstead-auth
 ARG NEXT_PUBLIC_STRIPE_PUBLIC_KEY
+ARG NEXT_PUBLIC_HCAPTCHA_SITE_KEY
 RUN node -e "for (const key of ['NEXT_PUBLIC_SITE_URL','NEXT_PUBLIC_API_URL','NEXT_PUBLIC_GOTRUE_URL']) { if (new URL(process.env[key]).protocol !== 'https:') throw new Error(key+' must use HTTPS') }"
 RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter studio run build
 
