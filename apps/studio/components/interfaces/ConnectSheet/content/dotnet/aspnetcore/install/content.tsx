@@ -4,10 +4,7 @@ import { INSTALL_COMMANDS } from '@/components/interfaces/ConnectSheet/connect.s
 import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Connect.types'
 import { useTrackConnectCopy } from '@/components/interfaces/ConnectSheet/useTrackConnectCopy'
 
-const command = [
-  INSTALL_COMMANDS.supabasedotnet,
-  'dotnet add package Supabase.Extensions.DependencyInjection',
-].join('\n')
+const command = INSTALL_COMMANDS.supabasedotnet
 
 const InstallContent = ({ state }: StepContentProps) => {
   const trackCopy = useTrackConnectCopy(state)

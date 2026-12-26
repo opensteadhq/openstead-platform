@@ -28,8 +28,8 @@ const InstallContent = ({ state }: StepContentProps) => {
       </div>
       <p className="text-sm text-foreground-light">
         Then open <span className="text-foreground">Window → NuGet → Manage NuGet Packages</span>,
-        search for <span className="text-foreground">Supabase</span>, and install it. If you build
-        with IL2CPP, preserve your model types from managed code stripping with a{' '}
+        search for <span className="text-foreground">Openstead.Client</span>, and install it. If you
+        build with IL2CPP, preserve your model types from managed code stripping with a{' '}
         <span className="text-foreground">link.xml</span>.
       </p>
     </div>

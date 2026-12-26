@@ -240,7 +240,7 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasepy',
-        label: 'Compatible Python SDK',
+        label: 'Openstead Python SDK',
         children: [],
         icon: 'openstead',
       },
@@ -259,7 +259,7 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'Compatible .NET SDK',
+            label: 'Openstead .NET SDK',
             icon: 'openstead',
             children: [],
           },
@@ -272,7 +272,7 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'Compatible .NET SDK',
+            label: 'Openstead .NET SDK',
             icon: 'openstead',
             children: [],
           },
@@ -285,7 +285,7 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'Compatible .NET SDK',
+            label: 'Openstead .NET SDK',
             icon: 'openstead',
             children: [],
           },
@@ -318,7 +318,7 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabaseflutter',
-        label: 'Compatible Flutter SDK',
+        label: 'Openstead Flutter SDK',
         children: [],
         icon: 'openstead',
       },
@@ -346,7 +346,7 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabaseswift',
-        label: 'Compatible Swift SDK',
+        label: 'Openstead Swift SDK',
         children: [],
         icon: 'openstead',
       },
@@ -360,7 +360,7 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabasekt',
-        label: 'Compatible Kotlin SDK',
+        label: 'Openstead Kotlin SDK',
         children: [],
         icon: 'openstead',
       },

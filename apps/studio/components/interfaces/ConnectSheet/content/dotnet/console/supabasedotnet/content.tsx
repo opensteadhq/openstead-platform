@@ -11,12 +11,13 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: 'Program.cs',
       language: 'csharp',
       code: `
+using Openstead;
 using Supabase;
 
 var url = "${opensteadUrl}";
 var key = "${opensteadKey}";
 
-var openstead = new Client(url, key, new SupabaseOptions
+var openstead = OpensteadClient.Create(url, key, new SupabaseOptions
 {
     AutoConnectRealtime = true
 });

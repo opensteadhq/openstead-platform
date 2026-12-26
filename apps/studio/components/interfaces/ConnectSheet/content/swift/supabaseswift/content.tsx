@@ -9,11 +9,11 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       language: 'swift',
       code: `
 import Foundation
-import Supabase
+import Openstead
 
-let openstead = SupabaseClient(
-  supabaseURL: URL(string: "${projectKeys.apiUrl ?? 'your-project-url'}")!,
-  supabaseKey: "${projectKeys.publishableKey ?? 'your-publishable-key'}"
+let openstead = try! createOpensteadClient(
+  url: URL(string: "${projectKeys.apiUrl ?? 'your-project-url'}")!,
+  publishableKey: "${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}"
 )
         `,
     },
@@ -33,7 +33,7 @@ struct Todo: Identifiable, Decodable {
       name: 'ContentView.swift',
       language: 'swift',
       code: `
-import Supabase
+import Openstead
 import SwiftUI
 
 struct ContentView: View {

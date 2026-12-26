@@ -60,7 +60,8 @@ function InstallContent({ state }: StepContentProps) {
       {isSwift ? (
         <p className="text-sm text-foreground-light">
           In Xcode, choose File → Add Package Dependencies. Add the package at the URL below and
-          select the <code>Supabase</code> product for your app target.
+          select version <code>0.1.0</code> or later and add the <code>Openstead</code> product to
+          your app target.
         </p>
       ) : null}
       <CodeBlock
@@ -73,9 +74,7 @@ function InstallContent({ state }: StepContentProps) {
       ></CodeBlock>
       {repository ? (
         <p className="text-sm text-foreground-light">
-          {library === 'supabasejs'
-            ? 'Use the Openstead packages with your project URL and publishable key.'
-            : 'Use the compatible package with your Openstead project URL and publishable key.'}{' '}
+          Use your Openstead project URL and publishable key.{' '}
           <InlineLink
             href={`https://github.com/opensteadhq/${repository}/tree/${['openstead-js', 'openstead-kt', 'openstead-csharp'].includes(repository) ? 'master' : 'main'}/openstead`}
           >

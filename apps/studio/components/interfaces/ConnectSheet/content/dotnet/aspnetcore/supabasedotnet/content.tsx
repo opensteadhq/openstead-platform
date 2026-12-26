@@ -23,26 +23,17 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: 'Program.cs',
       language: 'csharp',
       code: `
-using Supabase.Extensions.DependencyInjection;
+using Openstead;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Registers Supabase.Client and each of its sub-clients (Auth, Postgrest,
-// Storage, Functions, Realtime) in the DI container, backed by pooled
-// HttpClients from IHttpClientFactory.
-//
-// Blazor registers the client the same way: use this in your Blazor Server /
-// Web App Program.cs, or WebAssemblyHostBuilder.CreateDefault(args) for a
-// Blazor WebAssembly client.
-builder.Services.AddSupabase(
+builder.Services.AddScoped(_ => OpensteadClient.Create(
     builder.Configuration["Openstead:Url"]!,
     builder.Configuration["Openstead:Key"]!
-);
+));
 
 var app = builder.Build();
 
-// Inject Supabase.Client (or a single sub-client) wherever you need it — a
-// minimal API endpoint here, or a @inject in a Blazor component.
 app.MapGet("/todos", async (Supabase.Client openstead) =>
 {
     await openstead.InitializeAsync();

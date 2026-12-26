@@ -9,7 +9,7 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       language: 'kotlin',
       code: `// Apply the Kotlin serialization plugin at the same version as your Kotlin plugin.
 dependencies {
-    implementation("io.github.jan-tennert.supabase:postgrest-kt:3.2.6")
+    implementation("tech.openstead:openstead-kt:0.1.0")
     implementation("io.ktor:ktor-client-android:3.2.3")
 }`,
     },
@@ -27,16 +27,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.jan.supabase.createSupabaseClient
-import io.github.jan.supabase.postgrest.Postgrest
+import tech.openstead.createOpensteadClient
 import io.github.jan.supabase.postgrest.from
 
-val openstead = createSupabaseClient(
-    supabaseUrl = "${projectKeys.apiUrl ?? 'your-project-url'}",
-    supabaseKey = "${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}"
-  ) {
-    install(Postgrest)
-}
+val openstead = createOpensteadClient(
+    url = "${projectKeys.apiUrl ?? 'your-project-url'}",
+    publishableKey = "${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

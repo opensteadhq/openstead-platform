@@ -29,11 +29,11 @@ export function normalizeMcpFeatures(features: string[], isPlatform: boolean): s
  */
 export const INSTALL_COMMANDS: Record<string, string> = {
   supabasejs: 'npm install @openstead/client',
-  supabasepy: 'python -m pip install flask supabase python-dotenv',
-  supabaseflutter: 'flutter pub add supabase_flutter',
-  supabaseswift: 'https://github.com/supabase/supabase-swift',
-  supabasekt: 'implementation("io.github.jan-tennert.supabase:postgrest-kt:3.2.6")',
-  supabasedotnet: 'dotnet add package Supabase',
+  supabasepy: 'python -m pip install flask openstead python-dotenv',
+  supabaseflutter: 'flutter pub add openstead_flutter',
+  supabaseswift: 'https://github.com/opensteadhq/openstead-swift.git',
+  supabasekt: 'implementation("tech.openstead:openstead-kt:0.1.0")',
+  supabasedotnet: 'dotnet add package Openstead.Client',
 }
 
 /**

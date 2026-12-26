@@ -18,7 +18,7 @@ OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ??
       code: `
 import os
 from flask import Flask, render_template_string
-from supabase import create_client, Client
+from openstead import create_client, Client
 from dotenv import load_dotenv
 
 load_dotenv()

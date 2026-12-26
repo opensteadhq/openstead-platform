@@ -8,19 +8,20 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
 
   const files = [
     {
-      name: 'SupabaseManager.cs',
+      name: 'OpensteadManager.cs',
       language: 'csharp',
       code: `
 using System.Threading.Tasks;
+using Openstead;
 using Supabase;
 using UnityEngine;
 
 // Keep a single client alive for the whole game and expose it through a
 // MonoBehaviour singleton that survives scene loads.
-public class SupabaseManager : MonoBehaviour
+public class OpensteadManager : MonoBehaviour
 {
-    public static SupabaseManager Instance { get; private set; }
-    public Client Supabase { get; private set; }
+    public static OpensteadManager Instance { get; private set; }
+    public Client Openstead { get; private set; }
 
     // Await this before using the client. Awake returns at the first await, so
     // other scripts could run before InitializeAsync() finishes without it.
@@ -44,11 +45,11 @@ public class SupabaseManager : MonoBehaviour
 
     private async Task InitializeAsync()
     {
-        Supabase = new Client(Url, Key, new SupabaseOptions
+        Openstead = OpensteadClient.Create(Url, Key, new SupabaseOptions
         {
             AutoConnectRealtime = true
         });
-        await Supabase.InitializeAsync();
+        await Openstead.InitializeAsync();
     }
 }
 `,
@@ -70,10 +71,10 @@ public class TodoList : MonoBehaviour
 
     private async Task LoadTodosAsync()
     {
-        var manager = SupabaseManager.Instance;
+        var manager = OpensteadManager.Instance;
         await manager.InitializationTask;
 
-        var response = await manager.Supabase.From<Todo>().Get();
+        var response = await manager.Openstead.From<Todo>().Get();
         foreach (var todo in response.Models)
         {
             Debug.Log(todo.Name);
@@ -105,7 +106,7 @@ public class Todo : BaseModel
   return (
     <div className="flex flex-col gap-y-4">
       <p className="text-sm text-foreground-light">
-        Before running the sample, attach <code>SupabaseManager</code> to an active GameObject and
+        Before running the sample, attach <code>OpensteadManager</code> to an active GameObject and
         attach <code>TodoList</code> to an active GameObject in the scene.
       </p>
       <MultipleCodeBlock files={files} />

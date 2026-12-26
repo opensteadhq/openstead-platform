@@ -9,12 +9,15 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       language: 'dart',
       code: `
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:openstead_flutter/openstead_flutter.dart';
+
+late final SupabaseClient openstead;
 
 Future<void> main() async {
-  await Supabase.initialize(
+  WidgetsFlutterBinding.ensureInitialized();
+  openstead = await initializeOpenstead(
     url: '${projectKeys.apiUrl ?? 'your-project-url'}',
-    publishableKey: '${projectKeys.publishableKey ?? 'your-publishable-key'}',
+    publishableKey: '${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}',
   );
   runApp(MyApp());
 }
@@ -44,7 +47,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final _future = Supabase.instance.client
+  final _future = openstead
       .from('todos')
       .select();
 
