@@ -29,6 +29,10 @@ export function readProductionNetwork(env: NodeJS.ProcessEnv) {
       OPENSTEAD_RUNTIME_ORIGIN: endpoint.optional(),
       OPENSTEAD_RUNTIME_TOKEN: z.string().min(64).max(256).optional(),
       OPENSTEAD_PUBLIC_API_URL: endpoint.default('http://localhost:8083'),
+      OPENSTEAD_PROJECT_DOMAIN: z
+        .string()
+        .regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/)
+        .optional(),
       OPENSTEAD_RUNTIME_REGION: z
         .string()
         .regex(/^[a-z0-9-]+$/)
@@ -62,11 +66,40 @@ export function readProductionNetwork(env: NodeJS.ProcessEnv) {
 }
 
 export const productionNetwork = readProductionNetwork(process.env)
+const projectRefSchema = z.string().regex(/^[a-f0-9]{20}$/)
+
+export function legacyProjectBaseUrl(ref: string) {
+  return `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${projectRefSchema.parse(ref)}`
+}
+
+export function publicProjectBaseUrl(ref: string, settings = productionNetwork) {
+  const projectRef = projectRefSchema.parse(ref)
+  return settings.OPENSTEAD_PROJECT_DOMAIN
+    ? `https://${projectRef}.${settings.OPENSTEAD_PROJECT_DOMAIN}`
+    : `${settings.OPENSTEAD_PUBLIC_API_URL}/project/${projectRef}`
+}
+
 export const publicProjectUrl = (ref: string, service: string) =>
-  `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${z
-    .string()
-    .regex(/^[a-f0-9]{20}$/)
-    .parse(ref)}/${service}/v1`
+  `${publicProjectBaseUrl(ref)}/${service}/v1`
+
+export function projectHostRef(hostname: string, settings = productionNetwork) {
+  const domain = settings.OPENSTEAD_PROJECT_DOMAIN
+  if (!domain || !hostname.endsWith('.' + domain)) return undefined
+  const ref = projectRefSchema.safeParse(hostname.slice(0, -domain.length - 1))
+  return ref.success ? ref.data : undefined
+}
+
+export function projectPublicRequest(ref: string, requestUrl: string) {
+  const url = new URL(requestUrl)
+  const prefix = `/project/${ref}`
+  const branded = projectHostRef(url.hostname) === ref
+  return {
+    origin: branded ? publicProjectBaseUrl(ref) : process.env.NODE_ENV === 'production'
+      ? productionNetwork.OPENSTEAD_PUBLIC_API_URL
+      : url.origin,
+    pathPrefix: branded ? '' : prefix,
+  }
+}
 
 export const isRuntimePath = (path: string) =>
   /^\/(?:platform|v1)\/projects(?:\/|$)/.test(path) ||

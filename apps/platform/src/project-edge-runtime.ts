@@ -73,6 +73,11 @@ export async function startEdgeDeployment(
   const directory = join(edgeRoot, p.ref, id),
     name = `openstead-project-${p.ref}-edge-${id}`
   const secret = openRuntimeSecrets(p.runtime_secrets!)
+  // Host deploys keep mounted sources private to the runtime service account.
+  const runtimeUser =
+    process.env.OPENSTEAD_PROJECT_PROVISIONER === 'host'
+      ? ['--user', `${process.getuid!()}:${process.getgid!()}`]
+      : []
   try {
     await mkdir(join(directory, 'source'), { recursive: true, mode: 0o700 })
     await mkdir(join(directory, 'main'), { recursive: true, mode: 0o700 })
@@ -102,6 +107,7 @@ export async function startEdgeDeployment(
       await docker([
         'run',
         '--rm',
+        ...runtimeUser,
         '--network',
         `openstead-project-${p.ref}`,
         '--memory',
@@ -138,6 +144,7 @@ export async function startEdgeDeployment(
         ? `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${p.ref}`
         : `http://host.docker.internal:8083/project/${p.ref}`
     const env = {
+      DENO_DIR: '/tmp/deno',
       FUNCTION_ENTRYPOINT: entrypoint,
       ...(importMap ? { FUNCTION_IMPORT_MAP: edgeFile.parse(importMap) } : {}),
       OPENSTEAD_URL: url,
@@ -171,6 +178,7 @@ export async function startEdgeDeployment(
     await docker([
       'run',
       '-d',
+      ...runtimeUser,
       '--name',
       name,
       '--label',

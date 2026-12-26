@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
 import type { RuntimeProject } from './project-runtime.ts'
-import { productionNetwork } from './production-network.ts'
+import { projectPublicRequest } from './production-network.ts'
 
 export const projectStorageGateway = new Hono()
 projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
@@ -15,13 +15,10 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   if (p.status !== 'ACTIVE_HEALTHY' || !p.storage_port)
     throw new HTTPException(503, { message: 'Project Storage is unavailable.' })
   const incoming = new URL(c.req.url),
-    publicOrigin = new URL(
-      process.env.NODE_ENV === 'production'
-        ? productionNetwork.OPENSTEAD_PUBLIC_API_URL
-        : incoming.origin
-    ),
-    prefix = `/project/${ref}/storage/v1`,
-    path = incoming.pathname.slice(prefix.length)
+    { origin, pathPrefix } = projectPublicRequest(ref, c.req.url),
+    publicOrigin = new URL(origin),
+    prefix = `${pathPrefix}/storage/v1`,
+    path = incoming.pathname.slice(`/project/${ref}/storage/v1`.length) || '/'
   const headers = new Headers()
   for (const [name, value] of c.req.raw.headers) {
     if (
@@ -47,7 +44,7 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   headers.set('x-openstead-signing-host', publicOrigin.host)
   headers.set('x-forwarded-proto', publicOrigin.protocol.slice(0, -1))
   headers.set('x-forwarded-prefix', prefix)
-  headers.set('x-forwarded-path', incoming.pathname)
+  headers.set('x-forwarded-path', prefix + (path === '/' && !incoming.pathname.endsWith('/') ? '' : path))
   headers.set('host', publicOrigin.host)
   let response: Response
   try {

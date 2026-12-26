@@ -1,3 +1,4 @@
+import { projectPublicRequest } from './production-network.ts'
 import { runtimeApiKey } from './project-api-key-token.ts'
 export { runtimeApiKey } from './project-api-key-token.ts'
 import { verifyProjectAuthToken } from './project-signing-token.ts'
@@ -325,14 +326,16 @@ const dataGateway: Handler<Env> = async (c) => {
     if (value) output.set(name, value)
   }
   const location = output.get('location')
-  if (location?.startsWith('/')) output.set('location', prefix + location)
+  const { origin, pathPrefix } = projectPublicRequest(ref, c.req.url)
+  const publicPrefix = prefix.replace(`/project/${ref}`, pathPrefix)
+  if (location?.startsWith('/')) output.set('location', publicPrefix + location)
   output.set('Access-Control-Allow-Origin', '*')
   const body =
     path === '/' &&
     c.req.method === 'GET' &&
     response.ok &&
     response.headers.get('content-type')?.includes('openapi')
-      ? JSON.stringify(publicApiDocument(await response.json(), new URL(prefix, c.req.url)))
+      ? JSON.stringify(publicApiDocument(await response.json(), new URL(publicPrefix, origin)))
       : response.body
   return new Response(c.req.method === 'HEAD' ? null : body, {
     status: response.status,

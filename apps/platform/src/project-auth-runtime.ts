@@ -1,6 +1,6 @@
 import { managedSmtpEnvironment } from './project-service-providers.ts'
 import { ensureProjectServiceEgress } from './project-service-egress.ts'
-import { publicProjectUrl, productionNetwork } from './production-network.ts'
+import { legacyProjectBaseUrl, publicProjectUrl, productionNetwork } from './production-network.ts'
 import { publicSigningJwk } from './project-signing-key-schema.ts'
 import { drainAuthLogs } from './project-auth-log-collector.ts'
 import { generateKeyPair, exportJWK } from 'jose'
@@ -85,6 +85,8 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
   const hadPrevious = containers.includes(name) || containers.includes(previous)
   let movedPrevious = false
   const temp = await mkdtemp(join(tmpdir(), 'openstead-auth-'))
+  const authUrl = publicProjectUrl(ref, 'auth')
+  const verifyPath = new URL(authUrl).pathname + '/verify'
   const env: Record<string, string> = {
     ...authEnvironment(
       config,
@@ -99,14 +101,14 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_JWT_AUD: 'authenticated',
     GOTRUE_JWT_ADMIN_ROLES: 'service_role',
     GOTRUE_JWT_SECRET: secrets.jwtSecret,
-    GOTRUE_JWT_ISSUER: publicProjectUrl(ref, 'auth'),
-    API_EXTERNAL_URL: publicProjectUrl(ref, 'auth'),
+    GOTRUE_JWT_ISSUER: `${legacyProjectBaseUrl(ref)}/auth/v1`,
+    API_EXTERNAL_URL: authUrl,
+    GOTRUE_MAILER_URLPATHS_CONFIRMATION: verifyPath,
     GOTRUE_API_HOST: '0.0.0.0',
     PORT: '9999',
-    GOTRUE_MAILER_URLPATHS_CONFIRMATION: `/project/${ref}/auth/v1/verify`,
-    GOTRUE_MAILER_URLPATHS_RECOVERY: `/project/${ref}/auth/v1/verify`,
-    GOTRUE_MAILER_URLPATHS_INVITE: `/project/${ref}/auth/v1/verify`,
-    GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: `/project/${ref}/auth/v1/verify`,
+    GOTRUE_MAILER_URLPATHS_RECOVERY: verifyPath,
+    GOTRUE_MAILER_URLPATHS_INVITE: verifyPath,
+    GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: verifyPath,
     GOTRUE_SMTP_HOST: config.SMTP_HOST || 'host.docker.internal',
     ...managedSmtpEnvironment(config.SMTP_HOST, process.env, {
       rate: config.RATE_LIMIT_EMAIL_SENT,
@@ -155,7 +157,7 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     'WORKOS',
     'ZOOM',
   ])
-    env[`GOTRUE_EXTERNAL_${provider}_REDIRECT_URI`] = `${publicProjectUrl(ref, 'auth')}/callback`
+    env[`GOTRUE_EXTERNAL_${provider}_REDIRECT_URI`] = `${legacyProjectBaseUrl(ref)}/auth/v1/callback`
   try {
     await writeFile(
       join(temp, 'auth.env'),
@@ -270,6 +272,7 @@ function authRevision(config: ProjectAuthConfig) {
             ? {
                 config,
                 origin: productionNetwork.OPENSTEAD_PUBLIC_API_URL,
+                projectDomain: productionNetwork.OPENSTEAD_PROJECT_DOMAIN,
                 image: runtimeSettings.OPENSTEAD_AUTH_IMAGE,
                 managedSmtp: managedSmtpEnvironment(config.SMTP_HOST, process.env, {
                   rate: config.RATE_LIMIT_EMAIL_SENT,

@@ -44,6 +44,7 @@ export const useProjectApiUrl = (
   return {
     data: resolvedEndpoint,
     customEndpoint,
+    authProviderCallbackUrl: settings?.app_config?.auth_provider_callback_url,
     hostEndpoint,
     storageEndpoint,
     error: projectSettingsError || (hasCustomDomainsAddon ? customDomainsError : undefined),

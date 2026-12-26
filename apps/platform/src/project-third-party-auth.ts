@@ -1,4 +1,4 @@
-import { publicProjectUrl } from './production-network.ts'
+import { legacyProjectBaseUrl } from './production-network.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { lookup } from 'node:dns/promises'
@@ -172,7 +172,7 @@ export async function normalizeThirdPartyToken(ref: string, token: string, secre
         ...payload,
         role: 'authenticated',
         aud: 'authenticated',
-        iss: publicProjectUrl(ref, 'auth'),
+        iss: `${legacyProjectBaseUrl(ref)}/auth/v1`,
       }
       return await new SignJWT(claims)
         .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })

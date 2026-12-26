@@ -34,6 +34,7 @@ import { purgeExpiredAuditEvents } from './audit.ts'
 import { runAccountMaintenance } from './account-deletion.ts'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
+import { routeProjectHost } from './project-host-routing.ts'
 import { config } from './config.ts'
 import { productionNetwork } from './production-network.ts'
 import { attachRemoteRuntimeUpgrades } from './runtime-websocket.ts'
@@ -47,7 +48,7 @@ const ownsRuntimes =
   runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'disabled'
 const ownsAccounts = productionNetwork.OPENSTEAD_SERVICE_ROLE !== 'runtime'
 if (ownsRuntimes) void recoverSigningKeyRollouts()
-const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, () =>
+const server = serve({ fetch: routeProjectHost(app.fetch), hostname: config.HOST, port: config.PORT }, () =>
   console.log(`Openstead account API is listening on port ${config.PORT}`)
 )
 if (productionNetwork.OPENSTEAD_SERVICE_ROLE === 'control')

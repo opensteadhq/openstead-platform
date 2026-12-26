@@ -60,7 +60,7 @@ export const ProviderForm = ({ config, provider, isActive }: ProviderFormProps) 
   const [open, setOpen] = useState(false)
   const { mutate: updateAuthConfig, isPending: isUpdatingConfig } = useAuthConfigUpdateMutation()
 
-  const { data: endpoint } = useProjectApiUrl({ projectRef })
+  const { data: endpoint, authProviderCallbackUrl } = useProjectApiUrl({ projectRef })
 
   const { can: canUpdateConfig } = useAsyncCheckPermissionsV2(
     FGA_PERMISSIONS.PROJECT.AUTH_CONFIG_WRITE
@@ -264,7 +264,7 @@ export const ProviderForm = ({ config, provider, isActive }: ProviderFormProps) 
                       </Markdown>
                     }
                   >
-                    <Input copy readOnly value={endpoint ? `${endpoint}/auth/v1/callback` : ''} />
+                    <Input copy readOnly value={authProviderCallbackUrl ?? (endpoint ? `${endpoint}/auth/v1/callback` : '')} />
                   </FormItemLayout>
                 </SheetSection>
               )}

@@ -1,6 +1,6 @@
 import { blockStorageEnabled } from './project-block-storage.ts'
 import { entitlements } from './plan-entitlements.ts'
-import { productionNetwork, publicProjectUrl } from './production-network.ts'
+import { legacyProjectBaseUrl, productionNetwork, publicProjectBaseUrl, publicProjectUrl } from './production-network.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { haEligibility } from './project-ha.ts'
 import { listReplicaRecords } from './project-replica-runtime.ts'
@@ -285,6 +285,7 @@ projects.get('/:ref/settings', async (c) => {
       endpoint: base.host + base.pathname,
       db_schema: apiConfig.db_schema,
       storage_endpoint: '',
+      auth_provider_callback_url: `${legacyProjectBaseUrl(p.ref)}/auth/v1/callback`,
     },
     service_api_keys: p.runtime_secrets
       ? [
@@ -374,7 +375,7 @@ projects.get('/:ref/databases', async (c) => {
       db_host: '127.0.0.1',
       connectionString: `openstead-replica:${r.identifier}`,
       connection_string_read_only: null,
-      restUrl: `${productionNetwork.OPENSTEAD_PUBLIC_API_URL}/project/${p.ref}/replicas/${r.identifier}/rest/v1`,
+      restUrl: `${publicProjectBaseUrl(p.ref)}/replicas/${r.identifier}/rest/v1`,
       error: r.error,
     })),
   ])

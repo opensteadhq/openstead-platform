@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { MiddlewareHandler } from 'hono'
-import { productionNetwork, isRuntimePath } from './production-network.ts'
+import { productionNetwork, isRuntimePath, projectHostRef } from './production-network.ts'
 
 const transportHeader = 'x-openstead-runtime-token'
 const hopHeaders = [
@@ -28,7 +28,9 @@ export function runtimeRouting(
 ): MiddlewareHandler {
   return async (c, next) => {
     if (settings.OPENSTEAD_SERVICE_ROLE === 'runtime' && c.req.path !== '/health') {
-      if (!runtimeTokenMatches(c.req.header(transportHeader), settings.OPENSTEAD_RUNTIME_TOKEN))
+      const ref = projectHostRef(new URL(c.req.url).hostname, settings)
+      const onProjectHost = ref !== undefined && c.req.path.startsWith(`/project/${ref}/`)
+      if (!onProjectHost && !runtimeTokenMatches(c.req.header(transportHeader), settings.OPENSTEAD_RUNTIME_TOKEN))
         return c.json({ message: 'Runtime authentication required.' }, 401)
       if (!isRuntimePath(c.req.path)) return c.json({ message: 'Runtime route not found.' }, 404)
     }

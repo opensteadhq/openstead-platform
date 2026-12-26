@@ -1,4 +1,5 @@
 import { reserveRealtimeConnection } from './plan-entitlements.ts'
+import { projectHostRef } from './production-network.ts'
 import { runtimeUpgradeAllowed } from './runtime-websocket.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import { requireQuota } from './quota-worker.ts'
@@ -49,7 +50,9 @@ export function attachRealtimeUpgrades(server: Server) {
   server.on('close', () => websocketServer.close())
   server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
-    if (!runtimeUpgradeAllowed(req.headers)) {
+    const host = req.headers.host?.toLowerCase().replace(/:\d+$/, '') ?? ''
+    const brandedRef = projectHostRef(host)
+    if (!brandedRef && !runtimeUpgradeAllowed(req.headers)) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n')
       return
     }
@@ -66,8 +69,10 @@ export function attachRealtimeUpgrades(server: Server) {
     }
     try {
       const url = new URL(req.url ?? '/', 'http://localhost'),
-        match = /^\/project\/([a-f0-9]{20})\/realtime\/v1\/websocket$/.exec(url.pathname)
-      const p = match && (await target(match[1]))
+        ref = brandedRef
+          ? (url.pathname === '/realtime/v1/websocket' ? brandedRef : undefined)
+          : /^\/project\/([a-f0-9]{20})\/realtime\/v1\/websocket$/.exec(url.pathname)?.[1]
+      const p = ref && (await target(ref))
       if (!p) {
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
         return
