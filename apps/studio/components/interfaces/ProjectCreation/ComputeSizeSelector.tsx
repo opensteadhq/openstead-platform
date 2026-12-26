@@ -29,19 +29,13 @@ export const ComputeSizeSelector = ({ form }: ComputeSizeSelectorProps) => {
   const cloudProvider = useWatch({ control: form.control, name: 'cloudProvider' }) as CloudProvider
   const highAvailability = useWatch({ control: form.control, name: 'highAvailability' })
 
-  const sizeOptions = useMemo(
-    () =>
-      highAvailability
-        ? [
-            process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
-              ? 'micro'
-              : HIGH_AVAILABILITY_INSTANCE_SIZE,
-          ]
-        : sizes.filter((option) =>
-            instanceSizeSpecs[option].cloud_providers.includes(cloudProvider)
-          ),
-    [highAvailability, cloudProvider]
-  )
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const sizeOptions = useMemo(() => {
+    if (isOpenstead) return sizes.filter((option) => option === 'micro')
+    if (highAvailability) return [HIGH_AVAILABILITY_INSTANCE_SIZE]
+
+    return sizes.filter((option) => instanceSizeSpecs[option].cloud_providers.includes(cloudProvider))
+  }, [cloudProvider, highAvailability, isOpenstead])
 
   return (
     <Panel.Content>

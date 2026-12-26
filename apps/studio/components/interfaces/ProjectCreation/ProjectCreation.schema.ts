@@ -57,6 +57,7 @@ export const FormSchema = z
   .superRefine(
     (
       {
+        dbPass,
         dbPassStrength,
         dbPassStrengthWarning,
         highAvailability,
@@ -67,6 +68,22 @@ export const FormSchema = z
       },
       ctx
     ) => {
+      if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && dbPass.length > 0) {
+        if (dbPass.length < 12 || dbPass.length > 128) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['dbPass'],
+            message: 'Use 12 to 128 characters for the database password.',
+          })
+        } else if (/[\r\n\0]/.test(dbPass)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['dbPass'],
+            message: 'Remove line breaks and null characters from the database password.',
+          })
+        }
+      }
+
       if (dbPassStrength < DEFAULT_MINIMUM_PASSWORD_STRENGTH) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
