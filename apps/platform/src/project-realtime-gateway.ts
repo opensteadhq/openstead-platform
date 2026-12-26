@@ -1,3 +1,4 @@
+import { reserveRealtimeConnection } from './plan-entitlements.ts'
 import { runtimeUpgradeAllowed } from './runtime-websocket.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import { requireQuota } from './quota-worker.ts'
@@ -56,6 +57,8 @@ export function attachRealtimeUpgrades(server: Server) {
     let projectRef: string | undefined
     const subscriptions = new Map<string, () => void>()
     let legacy = false
+    let releaseConnection: (() => void) | undefined
+    socket.once('close', () => releaseConnection?.())
     const close = () => {
       if (client?.readyState === WebSocket.OPEN) client.close(1008, 'Project access changed')
       else socket.destroy()
@@ -70,6 +73,12 @@ export function attachRealtimeUpgrades(server: Server) {
         return
       }
       await requireQuota(p.ref, 'EGRESS')
+      const [billing] =
+        await sql`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${p.organization_id}`
+      releaseConnection = reserveRealtimeConnection(
+        String(p.organization_id),
+        billing?.plan ?? 'free'
+      )
       projectRef = p.ref
       const normalize = async (value: string) =>
         sql.begin(async (tx) => {
@@ -227,6 +236,17 @@ export function attachRealtimeUpgrades(server: Server) {
             outgoing = outgoing.then(async () => {
               try {
                 if (accepted.readyState !== WebSocket.OPEN) return
+                const raw = Array.isArray(data)
+                  ? Buffer.concat(data)
+                  : Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data)
+                const message = JSON.parse(raw.toString())
+                const event = Array.isArray(message) ? message[3] : message.event
+                if (
+                  ['broadcast', 'postgres_changes', 'presence_diff', 'presence_state'].includes(
+                    event
+                  )
+                )
+                  await consumeQuota(p.ref, 'REALTIME_MESSAGES', 1)
                 await consumeQuota(p.ref, 'EGRESS', size)
                 if (accepted.readyState === WebSocket.OPEN) accepted.send(data, { binary })
               } catch {

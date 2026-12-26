@@ -39,8 +39,7 @@ export const orgResponse = (o: {
     opt_in_tags: o.opt_in_tags ?? [],
     restriction_data: {},
     restriction_status: null,
-    usage_billing_enabled:
-      o.billing_plan !== undefined && o.billing_plan !== 'free' && o.spend_cap === false,
+    usage_billing_enabled: false,
     organization_requires_mfa: o.mfa_enforced ?? false,
     requires_indirect_tax_declaration: false,
     organization_missing_address: true,

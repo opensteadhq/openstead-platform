@@ -40,7 +40,7 @@ mock.method(s.prices, 'retrieve', async (id) => ({
   id,
   active: true,
   currency: 'usd',
-  unit_amount: id === 'price_pro' ? 1500 : 4900,
+  unit_amount: id === 'price_pro' ? 2900 : 7900,
   recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
 }))
 mock.method(s.customers, 'create', async (b) => {
@@ -240,7 +240,7 @@ try {
   result = await req(base + '/billing/plans')
   assert.deepEqual(
     result.data.plans.filter((p) => ['pro', 'team'].includes(p.id)).map((p) => p.price),
-    [15, 49]
+    [29, 79]
   )
   result = await req(base + '/billing/subscription')
   assert.equal(result.data.plan.id, 'free')

@@ -5,6 +5,8 @@ export const quotaMetric = z.enum([
   'DATABASE_SIZE',
   'STORAGE_SIZE',
   'MONTHLY_ACTIVE_USERS',
+  'AUTH_EMAILS',
+  'REALTIME_MESSAGES',
 ])
 export type QuotaMetric = z.infer<typeof quotaMetric>
 export const quotaLimits = {
@@ -13,21 +15,27 @@ export const quotaLimits = {
     FUNCTION_INVOCATIONS: 500000,
     DATABASE_SIZE: 500e6,
     STORAGE_SIZE: 1e9,
-    MONTHLY_ACTIVE_USERS: 50000,
+    MONTHLY_ACTIVE_USERS: 1000,
+    AUTH_EMAILS: 100,
+    REALTIME_MESSAGES: 100000,
   },
   pro: {
-    EGRESS: 250e9,
+    EGRESS: 20e9,
     FUNCTION_INVOCATIONS: 2000000,
-    DATABASE_SIZE: 8e9,
-    STORAGE_SIZE: 100e9,
-    MONTHLY_ACTIVE_USERS: 100000,
+    DATABASE_SIZE: 2e9,
+    STORAGE_SIZE: 20e9,
+    MONTHLY_ACTIVE_USERS: 10000,
+    AUTH_EMAILS: 1000,
+    REALTIME_MESSAGES: 1000000,
   },
   team: {
-    EGRESS: 250e9,
+    EGRESS: 50e9,
     FUNCTION_INVOCATIONS: 2000000,
-    DATABASE_SIZE: 8e9,
+    DATABASE_SIZE: 5e9,
     STORAGE_SIZE: 100e9,
-    MONTHLY_ACTIVE_USERS: 100000,
+    MONTHLY_ACTIVE_USERS: 25000,
+    AUTH_EMAILS: 5000,
+    REALTIME_MESSAGES: 3000000,
   },
 } as const
 export function quotaPeriod(date = new Date()) {
@@ -35,7 +43,7 @@ export function quotaPeriod(date = new Date()) {
 }
 export function quotaDecision(
   plan: string,
-  spendCap: boolean,
+  _spendCap: boolean,
   metric: QuotaMetric,
   quantity: number
 ) {
@@ -53,7 +61,7 @@ export function quotaDecision(
   return {
     limit,
     ratio,
-    blocked: (plan === 'free' || spendCap) && quantity >= limit,
+    blocked: quantity >= limit,
     threshold: ratio >= 1 ? 100 : ratio >= 0.8 ? 80 : 0,
   }
 }

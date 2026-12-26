@@ -1,3 +1,4 @@
+import { entitlements } from './plan-entitlements.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -98,6 +99,16 @@ async function performOrganizationSubscriptionChange(
   userId: string,
   key: string
 ) {
+  const targetLimits = entitlements(normalized(b.tier))
+  const [allocation] =
+    await sql`select (select count(*) from openstead.projects where organization_id=${orgId} and status not in ('REMOVED','INIT_FAILED')) as projects,(select count(*) from openstead.memberships where organization_id=${orgId})+(select count(*) from openstead.invitations where organization_id=${orgId} and expires_at>now()) as members`
+  if (
+    Number(allocation.projects) > targetLimits.projects ||
+    Number(allocation.members) > targetLimits.members
+  )
+    throw new HTTPException(409, {
+      message: 'Remove extra projects or members before changing to this plan.',
+    })
   const org = { id: orgId },
     customer = await ensureCustomer(orgId),
     client = stripeClient(),
@@ -108,7 +119,7 @@ async function performOrganizationSubscriptionChange(
     a = await billingAccount(Number(org.id)),
     item = sub?.items.data[0]
   if (sub && tier === a.plan) {
-    await sql`update openstead.billing_accounts set spend_cap=${b.tier !== 'tier_payg'} where organization_id=${org.id}`
+    await sql`update openstead.billing_accounts set spend_cap=true where organization_id=${org.id}`
     return { pending_payment_intent_secret: null }
   }
   if (b.address || b.billing_name || b.tax_id)

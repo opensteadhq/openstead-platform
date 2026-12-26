@@ -1,3 +1,4 @@
+import { entitlements } from './plan-entitlements.ts'
 import { sql } from './database.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 import { Hono, type Context } from 'hono'
@@ -13,7 +14,7 @@ export const realtimeConfigSchema = z
     private_only: z.boolean().optional(),
     connection_pool: limits.max(5).optional(),
     postgres_changes_pool: limits.max(5).optional(),
-    max_concurrent_users: limits.max(200).optional(),
+    max_concurrent_users: limits.max(250).optional(),
     max_events_per_second: limits.max(100).optional(),
     max_bytes_per_second: limits.max(100000).optional(),
     max_channels_per_client: limits.max(100).optional(),
@@ -52,7 +53,13 @@ projectRealtime.patch('/platform/projects/:ref/config/realtime', authenticate, a
   const p = await access(c, true),
     body = realtimeConfigSchema.parse(await c.req.json())
   const secret = openRuntimeSecrets(p.runtime_secrets!)
+  const [billing] =
+    await sql`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${p.organization_id}`
   const config = { ...realtimeDefaults, ...p.realtime_config, ...body }
+  config.max_concurrent_users = Math.min(
+    config.max_concurrent_users,
+    entitlements(billing?.plan).realtimeConnections
+  )
   const r = await realtimeAdmin(p, `/api/tenants/${p.ref}`, 'PUT', {
     tenant: {
       ...config,

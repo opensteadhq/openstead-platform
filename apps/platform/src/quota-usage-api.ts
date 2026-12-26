@@ -75,7 +75,7 @@ for (const daily of [false, true])
                   unit_price_desc: 'Included usage; overages require configured billing meters',
                   available_in_plan: true,
                   unlimited: false,
-                  capped: plan === 'free' || cap,
+                  capped: true,
                   pricing_strategy: 'UNIT',
                   pricing_per_unit_price: 0,
                   pricing_free_units: decision.limit / unit,

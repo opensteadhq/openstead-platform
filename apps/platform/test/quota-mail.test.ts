@@ -29,8 +29,8 @@ after(async () => {
 })
 test('quota boundaries, spend caps, UTC rollover and retry backoff', () => {
   assert.equal(quotaDecision('free', false, 'EGRESS', 5e9).blocked, true)
-  assert.equal(quotaDecision('pro', false, 'EGRESS', 250e9).blocked, false)
-  assert.equal(quotaDecision('pro', true, 'EGRESS', 250e9).blocked, true)
+  assert.equal(quotaDecision('pro', false, 'EGRESS', 20e9).blocked, true)
+  assert.equal(quotaDecision('pro', true, 'EGRESS', 20e9).blocked, true)
   assert.equal(quotaDecision('free', true, 'EGRESS', 4e9).threshold, 80)
   assert.equal(quotaDecision('free', true, 'EGRESS', 3999999999).threshold, 0)
   assert.equal(

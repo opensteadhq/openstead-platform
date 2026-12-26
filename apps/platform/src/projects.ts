@@ -1,3 +1,4 @@
+import { entitlements } from './plan-entitlements.ts'
 import { productionNetwork, publicProjectUrl } from './production-network.ts'
 import { publicApiDocument } from './project-openapi.ts'
 import { haEligibility } from './project-ha.ts'
@@ -189,12 +190,14 @@ export async function createProject(
       throw new HTTPException(409, {
         message: 'This region is at capacity. No project or charge was created.',
       })
+    const [billing] =
+      await tx`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${org.id}`
     const [{ owned }] = await tx<
       { owned: number }[]
-    >`select count(distinct p.ref)::int as owned from openstead.projects p join openstead.memberships m on m.organization_id=p.organization_id where m.user_id=${actor.id} and p.status not in ('REMOVED','INIT_FAILED') and not exists(select 1 from openstead.project_branches b where b.project_ref=p.ref)`
-    if (!branch && owned >= 2)
-      throw new HTTPException(409, {
-        message: 'Your account has reached the two-project development limit.',
+    >`select count(*)::int as owned from openstead.projects where organization_id=${org.id} and status not in ('REMOVED','INIT_FAILED')`
+    if (owned >= entitlements(billing?.plan).projects)
+      throw new HTTPException(402, {
+        message: 'The included project limit is reached. Upgrade the plan or remove a project.',
       })
     if (branch) {
       const [parent] =

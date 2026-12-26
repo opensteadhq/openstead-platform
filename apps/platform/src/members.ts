@@ -1,3 +1,4 @@
+import { requireMemberCapacity } from './plan-entitlements.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -64,6 +65,7 @@ members.post('/:slug/members/invitations', async (c) => {
           await tx`select 1 from openstead.memberships m join auth.users u on u.id=m.user_id where m.organization_id=${org.id} and lower(u.email)=${email}`
         if (exists.length)
           throw new HTTPException(409, { message: 'This user is already an organization member.' })
+        await requireMemberCapacity(tx, org.id, email)
         await tx`insert into openstead.invitations(organization_id,email,role,token_hash,created_by,expires_at) values(${org.id},${email},${role},${tokenHash(token)},${c.get('account').id},now()+interval '7 days') on conflict(organization_id,email) do update set token_hash=excluded.token_hash,role=excluded.role,created_at=now(),expires_at=excluded.expires_at,created_by=excluded.created_by`
         await sendInvitation(email, org.name, org.slug, token, tx)
         await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${org.id},'organization.invitation.sent',${tx.json({ email, role })})`
@@ -109,6 +111,7 @@ members.post('/:slug/members/invitations/:token', async (c) => {
       throw new HTTPException(403, {
         message: 'Use the invited verified email and a current invitation.',
       })
+    await requireMemberCapacity(tx, invite.organization_id, invite.email)
     await tx`insert into openstead.memberships(organization_id,user_id,role) values(${invite.organization_id},${c.get('account').id},${invite.role}) on conflict do nothing`
     await tx`delete from openstead.invitations where id=${invite.id}`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${invite.organization_id},'organization.invitation.accepted',${tx.json({ user_id: c.get('account').id, role: invite.role })})`

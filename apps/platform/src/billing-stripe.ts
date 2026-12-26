@@ -1,3 +1,4 @@
+import { entitlements } from './plan-entitlements.ts'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -145,7 +146,7 @@ export async function planPrices() {
         p.currency !== 'usd' ||
         p.recurring?.interval !== 'month' ||
         p.recurring.interval_count !== 1 ||
-        p.unit_amount === null ||
+        p.unit_amount !== entitlements(tier).price ||
         p.recurring.usage_type !== 'licensed'
       )
         throw new HTTPException(503, { message: 'The billing plan needs configuration.' })

@@ -1,3 +1,4 @@
+import { consumeQuota } from './quota-consumption.ts'
 import { recordAuthRequest } from './project-auth-analytics.ts'
 import { prepareAuthHooks } from './project-auth-hooks.ts'
 import { Hono, type Context } from 'hono'
@@ -260,6 +261,8 @@ projectAuth.all('/project/:ref/auth/v1/*', async (c) => {
   }
   if (subpath.startsWith('/admin') && !service)
     throw new HTTPException(403, { message: 'A server-only API key is required.' })
+  if (c.req.method === 'POST' && /^\/(signup|recover|otp|resend|invite)$/.test(subpath))
+    await consumeQuota(ref, 'AUTH_EMAILS', 1)
   const headers = new Headers({
     'Content-Type': c.req.header('content-type') ?? 'application/json',
   })

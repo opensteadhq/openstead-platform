@@ -6,7 +6,7 @@ import { quotaDecision, quotaPeriod } from './quota-policy.ts'
 
 export async function consumeQuota(
   ref: string,
-  metric: 'EGRESS' | 'FUNCTION_INVOCATIONS',
+  metric: 'EGRESS' | 'FUNCTION_INVOCATIONS' | 'AUTH_EMAILS' | 'REALTIME_MESSAGES',
   quantity: number,
   id: string = randomUUID()
 ) {
@@ -35,7 +35,7 @@ export async function consumeQuota(
     const [usage] =
       await tx`select coalesce(sum(quantity),0)::float8 as quantity from openstead.quota_usage where organization_id=${p.organization_id} and metric=${metric} and period_start=${period}`
     const state = quotaDecision(p.plan, p.cap, metric, usage.quantity)
-    if ((p.plan === 'free' || p.cap) && usage.quantity + quantity > state.limit)
+    if (Number(usage.quantity) + quantity > state.limit)
       throw new HTTPException(402, {
         message: 'The usage limit is reached. Review usage or update the billing plan.',
       })

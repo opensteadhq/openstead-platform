@@ -228,7 +228,7 @@ billingApi.get('/platform/organizations/:slug/billing/subscription', async (c) =
     current_period_start: item?.current_period_start ?? start,
     current_period_end: item?.current_period_end ?? end,
     next_invoice_at: item?.current_period_end ?? end,
-    usage_billing_enabled: fresh.plan !== 'free' && !fresh.spend_cap,
+    usage_billing_enabled: false,
     plan: {
       id: fresh.plan,
       name: fresh.plan === 'free' ? 'Free' : fresh.plan === 'pro' ? 'Pro' : 'Team',

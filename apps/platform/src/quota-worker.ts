@@ -102,7 +102,7 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
     await requireQuota(ref, 'STORAGE_SIZE')
   if (service === 'rest' && ['POST', 'PUT', 'PATCH'].includes(c.req.method))
     await requireQuota(ref, 'DATABASE_SIZE')
-  if (service === 'auth' && /^\/signup(\/|$)/.test(path))
+  if (service === 'auth' && /^\/(signup|token|callback)(\/|$)/.test(path))
     await requireQuota(ref, 'MONTHLY_ACTIVE_USERS')
   await next()
   if (!c.res.body || c.req.method === 'HEAD') return
