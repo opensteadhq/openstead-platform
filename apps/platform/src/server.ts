@@ -51,6 +51,19 @@ const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.POR
 if (productionNetwork.OPENSTEAD_SERVICE_ROLE === 'control')
   attachRemoteRuntimeUpgrades(server as Server)
 else attachRealtimeUpgrades(server as Server)
+let endpointsRunning = false
+const endpointsTimer = setInterval(async () => {
+  if (!ownsRuntimes || endpointsRunning) return
+  endpointsRunning = true
+  try {
+    await reconcileRuntimeEndpoints()
+  } catch {
+    console.error('Runtime endpoint reconciliation failed; it will be retried.')
+  } finally {
+    endpointsRunning = false
+  }
+}, 10000)
+endpointsTimer.unref()
 let quotaRunning = false
 const quotaPass = async () => {
   if (!ownsRuntimes) return
@@ -198,6 +211,7 @@ async function shutdown() {
   // Stream collectors must not leave a deployment or watch restart waiting indefinitely.
   const deadline = setTimeout(() => process.exit(1), 15000)
   deadline.unref()
+  clearInterval(endpointsTimer)
   clearInterval(quotaTimer)
   clearInterval(mailTimer)
   clearInterval(pipelineMeterTimer)
