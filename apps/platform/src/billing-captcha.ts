@@ -20,14 +20,15 @@ export async function checkBillingCaptcha(token?: string) {
   )
     return
   const secret = process.env.HCAPTCHA_SECRET_KEY
-  if (!secret)
+  const sitekey = process.env.HCAPTCHA_SITE_KEY
+  if (!secret || !sitekey)
     throw new HTTPException(503, {
       message: 'Billing verification needs configuration. Contact your organization owner.',
     })
   if (!token) throw new HTTPException(400, { message: 'Complete the verification and try again.' })
   const response = await fetch('https://api.hcaptcha.com/siteverify', {
     method: 'POST',
-    body: new URLSearchParams({ secret, response: token }),
+    body: new URLSearchParams({ secret, sitekey, response: token }),
     signal: AbortSignal.timeout(10000),
   })
   const result = z
@@ -37,7 +38,9 @@ export async function checkBillingCaptcha(token?: string) {
       'error-codes': z.array(z.string()).optional(),
     })
     .parse(await response.json())
-  if (!response.ok || !result.success || result.hostname !== new URL(config.SITE_URL).hostname) {
+  // hCaptcha's hostname is informational and can report the parent domain or not-provided.
+  // The provider validates the expected sitekey in the verification request instead.
+  if (!response.ok || !result.success) {
     console.warn('Billing verification rejected', {
       success: result.success,
       hostname: result.hostname,
