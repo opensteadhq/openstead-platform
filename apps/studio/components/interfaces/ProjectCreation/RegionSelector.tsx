@@ -70,11 +70,16 @@ const getDisplayNameForSmartRegion = (name: string): string => {
 
 const isLocal = process.env.NEXT_PUBLIC_ENVIRONMENT === 'local'
 
-const BestAvailableRegionIcon = () => (
-  <div className="w-5 h-4 border border-brand-500 rounded-xs bg-brand-300 flex items-center justify-center">
-    <EarthIcon size={10} className="text-brand" />
-  </div>
-)
+const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+
+const BestAvailableRegionIcon = () =>
+  isOpenstead ? (
+    <RegionFlag className="w-5" region="us-east-1" />
+  ) : (
+    <div className="w-5 h-4 border border-brand-500 rounded-xs bg-brand-300 flex items-center justify-center">
+      <EarthIcon size={10} className="text-brand" />
+    </div>
+  )
 
 export const RegionSelector = ({
   form,
@@ -132,7 +137,7 @@ export const RegionSelector = ({
   const smartRegions = highAvailability ? [] : allSmartRegions
 
   const hasAutoOption =
-    (!highAvailability || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') &&
+    (!highAvailability || isOpenstead) &&
     availableRegionsData?.all.auto !== undefined
   const isAutoRecommended =
     hasAutoOption && availableRegionsData?.recommendations.auto !== undefined
