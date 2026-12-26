@@ -1,3 +1,4 @@
+import { quotaState } from './quota-worker.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { normalizeThirdPartyToken } from './project-third-party-auth.ts'
@@ -44,7 +45,8 @@ async function resolve(
           'GraphQL requires the pg_graphql database extension. Use a GraphQL-enabled runtime.',
       })
     return await db.begin(async (tx) => {
-      if (readOnly) await tx`set transaction read only`
+      if (readOnly || (await quotaState(p.ref, 'DATABASE_SIZE')).blocked)
+        await tx`set transaction read only`
       await tx`set local role ${tx(role)}`
       await tx`select set_config('request.jwt.claims',${JSON.stringify(claims)},true),set_config('search_path',${schemas.map((s) => '"' + s.replaceAll('"', '""') + '"').join(',')},true)`
       const [result] =

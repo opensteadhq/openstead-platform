@@ -1,3 +1,4 @@
+import { requireQuota } from './quota-worker.ts'
 import { publicProjectUrl } from './production-network.ts'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -67,6 +68,12 @@ async function authorize(c: Context<Env>, write = false) {
   return p
 }
 async function upstream(p: RuntimeProject, path: string, method = 'GET', body?: unknown) {
+  if (
+    ['POST', 'PUT', 'PATCH'].includes(method) &&
+    path.startsWith('/object/') &&
+    !/^\/object\/(list|sign|info)(\/|$)/.test(path)
+  )
+    await requireQuota(p.ref, 'STORAGE_SIZE')
   const secret = openRuntimeSecrets(p.runtime_secrets!)
   try {
     return await fetch(`http://127.0.0.1:${p.storage_port}${path}`, {
