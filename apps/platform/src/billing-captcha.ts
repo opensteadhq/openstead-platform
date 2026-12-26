@@ -31,8 +31,18 @@ export async function checkBillingCaptcha(token?: string) {
     signal: AbortSignal.timeout(10000),
   })
   const result = z
-    .object({ success: z.boolean(), hostname: z.string().optional() })
+    .object({
+      success: z.boolean(),
+      hostname: z.string().optional(),
+      'error-codes': z.array(z.string()).optional(),
+    })
     .parse(await response.json())
-  if (!response.ok || !result.success || result.hostname !== new URL(config.SITE_URL).hostname)
+  if (!response.ok || !result.success || result.hostname !== new URL(config.SITE_URL).hostname) {
+    console.warn('Billing verification rejected', {
+      success: result.success,
+      hostname: result.hostname,
+      codes: result['error-codes'],
+    })
     throw new HTTPException(400, { message: 'Verification expired. Try again.' })
+  }
 }
