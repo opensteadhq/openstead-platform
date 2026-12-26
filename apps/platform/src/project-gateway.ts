@@ -12,6 +12,7 @@ import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
+import { checkProjectEdgeHealth } from './project-edge-runtime.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 export const projectGateway = new Hono<Env>()
 projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
@@ -73,8 +74,9 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
       ).ok
     } catch {}
   }
-  return c.json(
-    ['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
+  const functionsStatus = await checkProjectEdgeHealth(p)
+  return c.json([
+    ...['db', 'rest', 'auth', 'storage', 'realtime'].map((name) => ({
       name,
       healthy:
         name === 'realtime'
@@ -119,8 +121,9 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
                 p.runtime_secrets && openRuntimeSecrets(p.runtime_secrets).dataApi ? 'public' : '',
             }
           : {},
-    }))
-  )
+    })),
+    { name: 'functions', healthy: functionsStatus === 'ACTIVE_HEALTHY', status: functionsStatus },
+  ])
 })
 projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))

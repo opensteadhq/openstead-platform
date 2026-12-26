@@ -1,3 +1,4 @@
+import { sql } from './database.ts'
 import { productionNetwork } from './production-network.ts'
 import { drainEdgeLogs } from './project-edge-log-collector.ts'
 import { mkdir, writeFile, rm, readFile } from 'node:fs/promises'
@@ -11,7 +12,7 @@ import {
   runtimeSettings,
   type RuntimeProject,
 } from './project-runtime.ts'
-import { runtimeApiKey } from './project-gateway.ts'
+import { runtimeApiKey } from './project-api-key-token.ts'
 import { engineImage, validateEngineImage } from './project-engine-source.ts'
 export const edgeSlug = z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/)
 export const edgeFile = z
@@ -30,6 +31,34 @@ export const edgeRoot = resolve(
   process.env.OPENSTEAD_EDGE_DIR ?? join(homedir(), '.local/share/openstead/functions')
 )
 export type EdgeSource = { name: string; content: string }
+async function getEdgeRuntimeImage() {
+  return validateEngineImage(
+    'edge',
+    JSON.parse(await docker(['image', 'inspect', engineImage('edge')]))
+  )
+}
+
+export async function checkProjectEdgeHealth(project: RuntimeProject) {
+  if (project.status === 'INACTIVE' || runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'disabled')
+    return 'DISABLED'
+  if (project.status === 'COMING_UP') return 'COMING_UP'
+  if (project.status !== 'ACTIVE_HEALTHY') return 'UNHEALTHY'
+
+  try {
+    await getEdgeRuntimeImage()
+    const deployments = await sql<{ port: number | null }[]>`
+      select d.port
+      from openstead.edge_functions f
+      left join openstead.edge_deployments d on d.id = f.active_deployment
+      where f.project_ref = ${project.ref} and f.status = 'ACTIVE'
+    `
+    const checks = await Promise.all(deployments.map(({ port }) => probeEdgeDeployment(port)))
+    return checks.every(Boolean) ? 'ACTIVE_HEALTHY' : 'UNHEALTHY'
+  } catch {
+    return 'UNHEALTHY'
+  }
+}
+
 export async function startEdgeDeployment(
   p: RuntimeProject,
   id: string,
@@ -40,10 +69,7 @@ export async function startEdgeDeployment(
   if (!/^[a-f0-9]{20}$/.test(p.ref)) throw Error('Invalid project.')
   z.string().uuid().parse(id)
   edgeFile.parse(entrypoint)
-  const image = validateEngineImage(
-    'edge',
-    JSON.parse(await docker(['image', 'inspect', engineImage('edge')]))
-  )
+  const image = await getEdgeRuntimeImage()
   const directory = join(edgeRoot, p.ref, id),
     name = `openstead-project-${p.ref}-edge-${id}`
   const secret = openRuntimeSecrets(p.runtime_secrets!)
@@ -205,16 +231,23 @@ export async function startEdgeDeployment(
     throw error
   }
 }
+async function probeEdgeDeployment(port: number | null) {
+  if (!port) return false
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/_internal/health`, {
+      signal: AbortSignal.timeout(1000),
+    })
+    await response.body?.cancel()
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 export async function waitForEdgeDeployment(port: number) {
   let ready = false
   for (let i = 0; i < 60 && !ready; i++) {
-    let response: Response | undefined
-    try {
-      response = await fetch(`http://127.0.0.1:${port}/_internal/health`, {
-        signal: AbortSignal.timeout(1000),
-      })
-    } catch {}
-    ready = response?.ok ?? false
+    ready = await probeEdgeDeployment(port)
     if (!ready) await new Promise((r) => setTimeout(r, 300))
   }
   if (!ready) throw Error('Function failed validation. The previous deployment remains active.')

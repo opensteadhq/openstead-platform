@@ -12,10 +12,11 @@ export type ProjectServiceStatusVariables = {
 }
 
 // Omit the 'healthy' field as it's equivalent to status = 'ACTIVE_HEALTHY'
-export type ServiceHealthResponse = Omit<
-  components['schemas']['V1ServiceHealthResponse_Output'],
-  'healthy'
->
+type ServiceHealth = components['schemas']['V1ServiceHealthResponse_Output']
+export type ServiceHealthResponse = Omit<ServiceHealth, 'healthy' | 'name' | 'status'> & {
+  readonly name: ServiceHealth['name'] | 'functions'
+  readonly status: ServiceHealth['status'] | 'DISABLED'
+}
 export type ProjectServiceStatus = ServiceHealthResponse['status']
 
 export async function getProjectServiceStatus(
@@ -28,7 +29,10 @@ export async function getProjectServiceStatus(
     params: {
       path: { ref: projectRef },
       query: {
-        services: ['auth', 'realtime', 'rest', 'storage', 'db'],
+        services:
+          process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+            ? 'auth,realtime,rest,storage,db,functions'
+            : ['auth', 'realtime', 'rest', 'storage', 'db'],
       },
     },
     signal,

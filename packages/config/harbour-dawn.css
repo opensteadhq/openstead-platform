@@ -1,4 +1,4 @@
-/* Openstead uses Harbour Dawn accents with Pale Noir dark surfaces. */
+/* Studio uses Harbour Dawn accents with neutral charcoal content surfaces. */
 :root {
   --openstead-ink: #121316;
   --openstead-paper: #edebe6;
@@ -22,18 +22,20 @@
 
 [data-theme='dark'],
 .dark {
-  --surface: 0.187;
-  --surface-hue: 270;
-  --background: var(--openstead-ink);
+  --surface: 0.205;
+  --chroma: 0;
+  --background: #171717;
+  --background-dash-sidebar: var(--openstead-ink);
   --foreground: color-mix(
     in oklch,
     var(--openstead-paper) calc(var(--contrast-text) * 100%),
-    var(--openstead-ink)
+    var(--background)
   );
-  --foreground-contrast: var(--openstead-ink);
+  --foreground-contrast: var(--background);
   --primary: var(--openstead-apricot);
   --primary-foreground: var(--openstead-ink);
   --primary-bright: var(--openstead-apricot);
+  --sidebar-background: var(--background-dash-sidebar);
   --sidebar-accent: var(--openstead-steel);
   --openstead-diagram-ink: #a9c0cc;
 }

@@ -16,7 +16,6 @@ import { DynamicLink } from '@/components/ui/DynamicLink'
 import { InlineLink } from '@/components/ui/InlineLink'
 import { SingleStat } from '@/components/ui/SingleStat'
 import { branchesQueryOptions } from '@/data/branches/branches-query'
-import { useEdgeFunctionServiceStatusQuery } from '@/data/service-status/edge-functions-status-query'
 import {
   useProjectServiceStatusQuery,
   type ServiceHealthResponse,
@@ -168,19 +167,12 @@ export const ServiceStatus = () => {
       },
     }
   )
-  const { data: edgeFunctionsStatus } = useEdgeFunctionServiceStatusQuery(
-    { projectRef: ref },
-    {
-      enabled: edgeFunctionsEnabled,
-      refetchInterval: (query) => (!query.state.data?.healthy ? 5000 : false),
-    }
-  )
-
   const authStatus = status?.find((service) => service.name === 'auth')
   const restStatus = status?.find((service) => service.name === 'rest')
   const realtimeStatus = status?.find((service) => service.name === 'realtime')
   const storageStatus = status?.find((service) => service.name === 'storage')
   const dbStatus = status?.find((service) => service.name === 'db')
+  const edgeFunctionsStatus = status?.find((service) => service.name === 'functions')
 
   const isMigrationLoading =
     project?.status === 'COMING_UP' ||
@@ -262,11 +254,7 @@ export const ServiceStatus = () => {
             error: undefined,
             docsUrl: `${DOCS_URL}/guides/functions/troubleshooting`,
             isLoading,
-            status: edgeFunctionsStatus?.healthy
-              ? ('ACTIVE_HEALTHY' as const)
-              : isLoading
-                ? ('COMING_UP' as const)
-                : ('UNHEALTHY' as const),
+            status: edgeFunctionsStatus?.status,
             logsUrl: isUnifiedLogsEnabled
               ? '/logs?filter=log_type:eq:edge+function'
               : '/logs/edge-functions-logs',
