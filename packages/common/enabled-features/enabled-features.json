@@ -27,7 +27,7 @@
   "dashboard_auth:sign_in_with_github": true,
   "dashboard_auth:sign_in_with_chatgpt": false,
   "dashboard_auth:sign_in_with_claude": false,
-  "dashboard_auth:sign_in_with_sso": false,
+  "dashboard_auth:sign_in_with_sso": true,
   "dashboard_auth:sign_in_with_email": true,
   "dashboard_auth:show_testimonial": false,
   "dashboard_auth:show_tos": true,
