@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
 import { HttpResponse } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
 
 import { PlanCards } from './PlanCards'
 import { customRender } from '@/tests/lib/custom-render'
@@ -11,7 +11,8 @@ describe('PlanCards', () => {
     addAPIMock({
       method: 'get',
       path: '/platform/projects/:ref',
-      response: () => HttpResponse.json<APIErrorBody>({ message: 'No project selected' }, { status: 404 }),
+      response: () =>
+        HttpResponse.json<APIErrorBody>({ message: 'No project selected' }, { status: 404 }),
     })
     customRender(
       <PlanCards

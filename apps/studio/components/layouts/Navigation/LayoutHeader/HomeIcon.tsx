@@ -4,7 +4,7 @@ import { DynamicLink } from '@/components/ui/DynamicLink'
 import { useOrganizationsQuery } from '@/data/organizations/organizations-query'
 import { useLastVisitedOrganization } from '@/hooks/misc/useLastVisitedOrganization'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
-import { IS_PLATFORM } from '@/lib/constants'
+import { BASE_PATH, IS_PLATFORM } from '@/lib/constants'
 import { useTrack } from '@/lib/telemetry/track'
 
 export const HomeIcon = ({ className }: { className?: string }) => {
@@ -32,7 +32,16 @@ export const HomeIcon = ({ className }: { className?: string }) => {
           className={cn('items-center justify-center shrink-0 flex', className)}
           tabIndex={0}
         >
-          <span className="text-foreground text-lg font-semibold">Openstead</span>
+          <img
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/openstead-wordmark-white.svg`}
+            className="hidden dark:block h-6 w-auto"
+          />
+          <img
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/openstead-wordmark-black.svg`}
+            className="dark:hidden h-6 w-auto"
+          />
           <span className="sr-only">Back to organization home</span>
         </DynamicLink>
       </TooltipTrigger>

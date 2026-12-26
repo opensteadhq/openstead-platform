@@ -31,8 +31,8 @@ function MaintenancePage() {
   const imgUrl = useMemo(
     () =>
       isDarkMode
-        ? `${BASE_PATH}/img/openstead/wordmark-white.svg`
-        : `${BASE_PATH}/img/openstead/wordmark-black.svg`,
+        ? `${BASE_PATH}/img/openstead/openstead-wordmark-white.svg`
+        : `${BASE_PATH}/img/openstead/openstead-wordmark-black.svg`,
     [isDarkMode]
   )
 

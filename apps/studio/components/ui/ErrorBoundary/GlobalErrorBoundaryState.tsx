@@ -5,6 +5,7 @@ import { ClientSideExceptionHandler } from './ClientSideExceptionHandler'
 import { InsertBeforeRemoveChildErrorHandler } from './InsertBeforeRemoveChildErrorHandler'
 import { useChunkLoadReload } from './useChunkLoadReload'
 import { useRoutePattern } from '@/hooks/misc/useRoutePattern'
+import { BASE_PATH } from '@/lib/constants'
 
 export type FallbackProps = {
   error: unknown
@@ -38,7 +39,16 @@ export const GlobalErrorBoundaryState = ({ error, resetErrorBoundary }: Fallback
     <div className="w-screen mx-auto h-screen flex items-center justify-center">
       <header className="h-12 absolute top-0 w-full border-b px-4 flex items-center">
         <Link to="/" className="items-center justify-center">
-          <span className="text-foreground text-lg font-semibold">Openstead</span>
+          <img
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/openstead-wordmark-white.svg`}
+            className="hidden dark:block h-6 w-auto"
+          />
+          <img
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/openstead-wordmark-black.svg`}
+            className="dark:hidden h-6 w-auto"
+          />
         </Link>
       </header>
 
