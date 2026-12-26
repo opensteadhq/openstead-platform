@@ -92,6 +92,7 @@ export async function ensureProjectRealtime(p: RuntimeProject) {
     await db`do $$ begin if not exists(select from pg_roles where rolname='supabase_admin') then create role supabase_admin nologin; end if; if not exists(select from pg_roles where rolname='dashboard_user') then create role dashboard_user nologin; end if; end $$`
     const [publication] = await db`select 1 from pg_publication where pubname='supabase_realtime'`
     if (!publication) await db`create publication supabase_realtime`
+    await db`alter publication supabase_realtime owner to postgres`
     await db`grant anon,authenticated,service_role to supabase_admin with admin true,inherit false,set false`
     const [pluginAllowlist] =
       await db`select setting from pg_settings where name='output_plugin_libraries'`

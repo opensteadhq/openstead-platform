@@ -35,7 +35,7 @@ try {
     '-p',
     '127.0.0.1::5432',
     'openstead/project-postgres:17-integrations',
-    ...postgresPreloadArguments('openstead/project-postgres:17-integrations'),
+    ...(await postgresPreloadArguments('openstead/project-postgres:17-integrations')),
   ])
   const port = Number((await docker(['port', name, '5432/tcp'])).trim().split(':').at(-1))
   admin = postgres({

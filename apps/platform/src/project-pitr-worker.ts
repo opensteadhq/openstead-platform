@@ -251,7 +251,7 @@ export async function restorePitr(
       '-p',
       `127.0.0.1:${p.db_port}:5432`,
       image,
-      ...postgresPreloadArguments(image),
+      ...(await postgresPreloadArguments(image)),
       '-D',
       stage,
       '-c',

@@ -1,7 +1,15 @@
 import type postgres from 'postgres'
 
-export function postgresPreloadArguments(image: string) {
-  if (image.endsWith(':17-integrations'))
+export async function postgresPreloadArguments(image: string) {
+  const { docker } = await import('./project-runtime.ts')
+  const [metadata] = JSON.parse(await docker(['image', 'inspect', image]))
+  if (!metadata?.Os || !metadata?.Architecture || !metadata?.Config)
+    throw Error('The configured PostgreSQL image is not a runnable platform image.')
+  return preloadArgumentsForImage(image, metadata.Config.Labels ?? {})
+}
+
+export function preloadArgumentsForImage(image: string, labels: Record<string, string>) {
+  if (labels['org.openstead.pg_cron.revision'] || image.endsWith(':17-integrations'))
     return [
       '-c',
       'shared_preload_libraries=supabase_vault,pg_cron,pg_net,pg_stat_statements',
@@ -10,7 +18,7 @@ export function postgresPreloadArguments(image: string) {
       '-c',
       'cron.use_background_workers=on',
     ]
-  return image.endsWith(':17-wrappers')
+  return labels['org.openstead.wrappers.revision'] || image.endsWith(':17-wrappers')
     ? ['-c', 'shared_preload_libraries=supabase_vault,pg_stat_statements']
     : ['-c', 'shared_preload_libraries=pg_stat_statements']
 }

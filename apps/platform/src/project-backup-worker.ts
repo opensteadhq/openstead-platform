@@ -198,7 +198,7 @@ async function restore(p: RuntimeProject, j: Restore, b: Backup) {
       `127.0.0.1:${p.db_port}:5432`,
       image,
       'postgres',
-      ...postgresPreloadArguments(image),
+      ...(await postgresPreloadArguments(image)),
       '-D',
       `/var/lib/postgresql/data/restore-${j.id}`,
       '-c',
