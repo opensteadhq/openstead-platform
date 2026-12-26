@@ -140,6 +140,7 @@ export async function removeProjectRuntime(ref: string) {
   for (const name of [
     ...deployments,
     `openstead-project-${ref}-realtime`,
+    `openstead-project-${ref}-service-egress`,
     `openstead-project-${ref}-analytics-adapter`,
     `openstead-project-${ref}-analytics-catalog`,
     `openstead-project-${ref}-analytics-objects`,
@@ -152,6 +153,7 @@ export async function removeProjectRuntime(ref: string) {
     n.db,
   ])
     if (containers.includes(name)) await docker(['rm', '--force', '-v', name])
+  await (await import('./project-r2.ts')).purgeProjectR2Objects(ref)
   const edge = await import('./project-edge-runtime.ts')
   await rm(join(edge.edgeRoot, ref), { recursive: true, force: true })
   await (await import('./project-upgrade-worker.ts')).removeUpgradeArtifacts(ref)
@@ -174,6 +176,7 @@ export async function removeProjectRuntime(ref: string) {
   const networks = (await docker(['network', 'ls', '--format', '{{.Name}}'])).split('\n')
   if (networks.includes(n.network)) await docker(['network', 'rm', n.network])
   await sql`delete from openstead.project_connections where project_ref=${ref}`
+  await (await import('./project-service-egress.ts')).removeProjectServiceEgress(ref)
   purgeAuthLogStore(ref)
   await (await import('./project-service-logs.ts')).purgeServiceLogs(ref)
 }

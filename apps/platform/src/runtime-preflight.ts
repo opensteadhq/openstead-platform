@@ -1,3 +1,5 @@
+import { projectServiceProviders } from './project-service-providers.ts'
+import { SERVICE_EGRESS_IMAGE } from './project-service-egress.ts'
 import { mkdir, stat, open, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -23,6 +25,12 @@ export function validateRuntimeHost(value: unknown) {
 
 export async function runtimePreflight() {
   if (process.env.OPENSTEAD_PROJECT_PROVISIONER !== 'host') return
+  const providers = projectServiceProviders()
+  if (!providers.r2 || !providers.smtp)
+    throw Error(
+      'Production runtime requires managed project SMTP and private R2 storage configuration.'
+    )
+  await docker(['image', 'inspect', SERVICE_EGRESS_IMAGE])
   validateRuntimeHost(JSON.parse(await docker(['info', '--format', '{{json .}}'])))
   for (const image of [
     runtimeSettings.OPENSTEAD_POSTGRES_IMAGE,

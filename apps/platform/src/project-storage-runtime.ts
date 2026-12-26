@@ -1,3 +1,5 @@
+import { r2StorageEnvironment } from './project-service-providers.ts'
+import { ensureProjectServiceEgress } from './project-service-egress.ts'
 import { verificationKeys } from './project-signing-key-schema.ts'
 import { ensureAdvancedStorage } from './project-storage-advanced-runtime.ts'
 import { STORAGE_IMAGE, validateStorageImage } from './project-storage-source.ts'
@@ -27,6 +29,7 @@ export async function ensureProjectStorage(project: RuntimeProject) {
       'Build the pinned Openstead Storage fork with scripts/build-storage.ts before provisioning.'
     )
   }
+  await ensureProjectServiceEgress(ref)
   const secrets = openRuntimeSecrets(project.runtime_secrets)
   const base = `openstead-project-${ref}`
   const db = postgres({
@@ -148,6 +151,7 @@ export async function ensureProjectStorage(project: RuntimeProject) {
     }
     if (project.storage_advanced)
       Object.assign(env, await ensureAdvancedStorage(project, temp, names))
+    Object.assign(env, r2StorageEnvironment())
     if (verificationKeys(secrets).length) {
       env.JWT_JWKS = JSON.stringify({
         keys: [

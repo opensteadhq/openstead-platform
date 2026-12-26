@@ -1,3 +1,5 @@
+import { managedSmtpEnvironment } from './project-service-providers.ts'
+import { ensureProjectServiceEgress } from './project-service-egress.ts'
 import { publicProjectUrl, productionNetwork } from './production-network.ts'
 import { publicSigningJwk } from './project-signing-key-schema.ts'
 import { drainAuthLogs } from './project-auth-log-collector.ts'
@@ -29,6 +31,7 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     .regex(/^[a-f0-9]{20}$/)
     .parse(p.ref)
   if (!p.runtime_secrets || !p.db_port) throw Error('The project database is unavailable.')
+  await ensureProjectServiceEgress(ref)
   const secrets = openRuntimeSecrets(p.runtime_secrets)
   const config = desired ?? (await projectAuthConfig(p))
   if (config.OAUTH_SERVER_ENABLED && !secrets.authSigningKey) {
@@ -105,6 +108,10 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
     GOTRUE_MAILER_URLPATHS_INVITE: `/project/${ref}/auth/v1/verify`,
     GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: `/project/${ref}/auth/v1/verify`,
     GOTRUE_SMTP_HOST: config.SMTP_HOST || 'host.docker.internal',
+    ...managedSmtpEnvironment(config.SMTP_HOST, process.env, {
+      rate: config.RATE_LIMIT_EMAIL_SENT,
+      frequency: config.SMTP_MAX_FREQUENCY,
+    }),
   }
   if (secrets.authSigningKey || secrets.signingKeys.length) {
     env.GOTRUE_JWT_KEY_ID = secrets.authSigningKey?.kid ?? 'legacy'
@@ -257,13 +264,17 @@ export async function ensureProjectAuth(p: RuntimeProject, desired?: ProjectAuth
 function authRevision(config: ProjectAuthConfig) {
   return createHash('sha256')
     .update(
-      '2:' +
+      '3:' +
         JSON.stringify(
           process.env.NODE_ENV === 'production'
             ? {
                 config,
                 origin: productionNetwork.OPENSTEAD_PUBLIC_API_URL,
                 image: runtimeSettings.OPENSTEAD_AUTH_IMAGE,
+                managedSmtp: managedSmtpEnvironment(config.SMTP_HOST, process.env, {
+                  rate: config.RATE_LIMIT_EMAIL_SENT,
+                  frequency: config.SMTP_MAX_FREQUENCY,
+                }),
               }
             : config
         )
