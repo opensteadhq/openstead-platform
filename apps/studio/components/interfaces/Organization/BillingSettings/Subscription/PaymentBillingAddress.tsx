@@ -38,7 +38,7 @@ import type { OrganizationTaxIdData } from '@/data/organizations/organization-ta
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 interface BillingAddressEditFormProps {
   address: CustomerAddress

@@ -96,7 +96,7 @@ const formSchema = onboardingSurveySchema.extend({
 
 type FormState = z.infer<typeof formSchema>
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 const FORM_ID = 'new-org-form'
 

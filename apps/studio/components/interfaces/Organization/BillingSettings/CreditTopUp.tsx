@@ -49,7 +49,7 @@ import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 import { formatCurrency } from '@/lib/helpers'
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 const FORM_ID = 'credit-top-up'
 const MIN_TOP_UP_AMOUNT = 300

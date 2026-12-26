@@ -47,7 +47,7 @@ import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganizati
 import { LOCAL_BILLING_VERIFICATION } from '@/lib/billing/local-verification'
 import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 type SavedPaymentMethod = { card?: { last4?: string; exp_month?: number; exp_year?: number } }
 

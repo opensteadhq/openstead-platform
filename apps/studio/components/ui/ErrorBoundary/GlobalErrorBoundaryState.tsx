@@ -4,9 +4,7 @@ import { isError } from 'lodash'
 import { ClientSideExceptionHandler } from './ClientSideExceptionHandler'
 import { InsertBeforeRemoveChildErrorHandler } from './InsertBeforeRemoveChildErrorHandler'
 import { useChunkLoadReload } from './useChunkLoadReload'
-import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useRoutePattern } from '@/hooks/misc/useRoutePattern'
-import { BASE_PATH } from '@/lib/constants'
 
 export type FallbackProps = {
   error: unknown
@@ -16,8 +14,6 @@ export type FallbackProps = {
 export const GlobalErrorBoundaryState = ({ error, resetErrorBoundary }: FallbackProps) => {
   const routePattern = useRoutePattern()
   const checkIsError = isError(error)
-
-  const largeLogo = useIsFeatureEnabled('branding:large_logo')
 
   // Render nothing rather than flash the error state while the reload is in
   // flight. The boundary's `onError` reloads on the first catch; the hook also
@@ -42,11 +38,7 @@ export const GlobalErrorBoundaryState = ({ error, resetErrorBoundary }: Fallback
     <div className="w-screen mx-auto h-screen flex items-center justify-center">
       <header className="h-12 absolute top-0 w-full border-b px-4 flex items-center">
         <Link to="/" className="items-center justify-center">
-          <img
-            alt="Openstead"
-            src={`${BASE_PATH}/img/openstead/openstead-header-v1.svg`}
-            className={largeLogo ? 'h-[20px]' : 'h-[18px]'}
-          />
+          <span className="text-foreground text-lg font-semibold">Openstead</span>
         </Link>
       </header>
 

@@ -41,7 +41,7 @@ import { PRICING_TIER_PRODUCT_IDS, STRIPE_PUBLIC_KEY } from '@/lib/constants'
 import { formatCurrency } from '@/lib/helpers'
 import { useTrack } from '@/lib/telemetry/track'
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 interface Props {
   selectedTier: 'tier_free' | 'tier_pro' | 'tier_team' | undefined

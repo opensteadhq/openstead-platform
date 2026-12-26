@@ -1,5 +1,6 @@
 import { cn, Separator } from 'ui'
 import { PageContainer } from 'ui-patterns/PageContainer'
+import { Admonition } from 'ui-patterns/Admonition'
 import {
   PageHeader,
   PageHeaderMeta,
@@ -19,6 +20,7 @@ import { useOrgSubscriptionQuery } from '@/data/subscriptions/org-subscription-q
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import { MANAGED_BY } from '@/lib/constants/infrastructure'
+import { STRIPE_PUBLIC_KEY } from '@/lib/constants'
 
 export const BillingSettings = () => {
   const {
@@ -42,6 +44,27 @@ export const BillingSettings = () => {
     isBillingAccountDataEnabledOnProfileLevel && isNotOrgWithPartnerBilling
   const billingPaymentMethodsEnabled =
     isBillingPaymentMethodsEnabledOnProfileLevel && (isNotOrgWithPartnerBilling || isStripeOrg)
+
+  if (!STRIPE_PUBLIC_KEY) {
+    return (
+      <>
+        <PageHeader>
+          <PageHeaderMeta>
+            <PageHeaderSummary>
+              <PageHeaderTitle>Billing</PageHeaderTitle>
+            </PageHeaderSummary>
+          </PageHeaderMeta>
+        </PageHeader>
+        <PageContainer>
+          <Admonition
+            type="default"
+            title="Billing setup is pending"
+            description="Your current plan remains active. Return to Usage to review your organization's usage."
+          />
+        </PageContainer>
+      </>
+    )
+  }
 
   return (
     <>

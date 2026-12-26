@@ -20,7 +20,7 @@ interface AddNewPaymentMethodModalProps {
   onConfirm: () => void
 }
 
-const stripePromise = loadStripe(STRIPE_PUBLIC_KEY)
+const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
 const AddNewPaymentMethodModal = ({
   visible,
