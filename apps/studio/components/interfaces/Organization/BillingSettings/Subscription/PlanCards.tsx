@@ -1,5 +1,6 @@
 import { useParams } from 'common'
 import { plans as subscriptionsPlans } from 'shared-data/plans'
+import { Admonition } from 'ui-patterns/Admonition'
 
 import { AwsMarketplacePurchaseCallout } from './AwsMarketplacePurchaseCallout'
 import { EnterpriseCard } from './EnterpriseCard'
@@ -41,6 +42,16 @@ export function PlanCards({
   const currentPlanIndex = subscriptionsPlans.findIndex(
     (plan) => plan.planId === currentSubscriptionPlanId
   )
+
+  if (!isLoadingPlans && availablePlans.length === 0) {
+    return (
+      <Admonition
+        type="default"
+        title="Plan changes are unavailable"
+        description="Your current plan remains active. Close this panel to return to billing."
+      />
+    )
+  }
 
   return (
     <div className="w-full py-6 grid grid-cols-12 gap-3 xl:gap-x-0">

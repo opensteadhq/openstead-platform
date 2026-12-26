@@ -37,8 +37,13 @@ export const HomeIcon = ({ className }: { className?: string }) => {
         >
           <img
             alt="Openstead"
-            src={`${BASE_PATH}/img/openstead/favicon.svg`}
-            className={largeLogo ? 'h-[20px]' : 'h-[18px]'}
+            src={`${BASE_PATH}/img/openstead/wordmark-white.svg`}
+            className={cn('w-auto dark:block hidden', largeLogo ? 'h-6' : 'h-5')}
+          />
+          <img
+            alt="Openstead"
+            src={`${BASE_PATH}/img/openstead/wordmark-black.svg`}
+            className={cn('w-auto dark:hidden', largeLogo ? 'h-6' : 'h-5')}
           />
           <span className="sr-only">Back to organization home</span>
         </DynamicLink>

@@ -35,10 +35,12 @@ for (const daily of [false, true])
       const rows = daily
         ? await sql`select metric,to_char(occurred_at at time zone 'UTC','YYYY-MM-DD') as date,sum(quantity)::float8 as quantity from openstead.pipeline_usage_events where organization_id=${org.id} and occurred_at>=${start} and occurred_at<${end} and (${q.project_ref ?? null}::text is null or project_ref=${q.project_ref ?? null}) group by metric,date order by date`
         : await sql`select metric,sum(quantity)::float8 as quantity,jsonb_agg(jsonb_build_object('ref',project_ref,'name',name,'quantity',quantity)) as allocations from (select e.metric,e.project_ref,coalesce(p.name,'Deleted project') as name,sum(e.quantity)::float8 as quantity from openstead.pipeline_usage_events e left join openstead.projects p on p.ref=e.project_ref where e.organization_id=${org.id} and e.occurred_at>=${start} and e.occurred_at<${end} and (${q.project_ref ?? null}::text is null or e.project_ref=${q.project_ref ?? null}) group by e.metric,e.project_ref,p.name) aggregated group by metric`
-      const rates =
-        config.NODE_ENV === 'production' ? pipelineRates() : { hour: 0, copy: 0, stream: 0 }
       const [billing] =
         await sql`select enabled from openstead.pipeline_billing_accounts where organization_id=${org.id}`
+      const rates =
+        config.NODE_ENV === 'production' && billing?.enabled
+          ? pipelineRates()
+          : { hour: 0, copy: 0, stream: 0 }
       const values = daily
         ? rows
         : ['PIPELINES_PIPELINE', 'PIPELINES_COPY_BACKFILL_DATA', 'PIPELINES_REPLICATED_DATA'].map(

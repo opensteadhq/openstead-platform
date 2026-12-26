@@ -310,6 +310,7 @@ function ErrorBoundaryRoute({ error }: ErrorComponentProps) {
       }
     })
     reportGlobalCrashMetric(error)
+    console.error(String(error))
     console.error(error instanceof Error ? error.stack : error)
   }, [error, isReloading])
 
