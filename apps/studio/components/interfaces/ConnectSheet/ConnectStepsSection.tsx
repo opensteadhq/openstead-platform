@@ -32,6 +32,7 @@ import {
 } from './ConnectStepsSection.utils'
 import { CopyPromptButton } from './CopyPromptAdmonition'
 import { buildConnectionStringPooler, getConnectionStrings } from './DatabaseSettings.utils'
+import { useConnectionStringDatabases } from './useConnectionStringDatabases'
 import { useTrackConnectCopy } from './useTrackConnectCopy'
 import { getAddons } from '@/components/interfaces/Billing/Subscription/Subscription.utils'
 import { DocsButton } from '@/components/ui/DocsButton'
@@ -233,7 +234,17 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
   const stepsContainerRef = useRef<HTMLDivElement | null>(null)
   const deploymentMode = useDeploymentMode()
   const isHighAvailability = useIsHighAvailability()
-  const connectionStringPooler = useConnectionStringPooler(deploymentMode)
+  const legacyConnections = useConnectionStringPooler(deploymentMode)
+  const isOpensteadHosted =
+    deploymentMode.isPlatform && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const runtimeConnections = useConnectionStringDatabases(deploymentMode)
+  const connectionStringPooler = isOpensteadHosted
+    ? (runtimeConnections[ref ?? ''] ?? {
+        transactionShared: '',
+        sessionShared: '',
+        ipv4SupportedForDedicatedPooler: false,
+      })
+    : legacyConnections
 
   const { projectAuthAll, projectAddonsDedicatedIpv4Address } = useIsFeatureEnabled([
     'project_auth:all',
@@ -260,7 +271,7 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
     isHighAvailability,
   })
   const showSessionPoolerNotice = shouldShowSessionPoolerNotice({
-    isPlatform: deploymentMode.isPlatform,
+    isPlatform: deploymentMode.isPlatform && !isOpensteadHosted,
     mode: state.mode,
     connectionMethod: state.connectionMethod,
   })
@@ -286,16 +297,13 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
     isPending: isDataApiConfigPending,
     isError: isDataApiConfigError,
   })
-  if (
-    (state.mode === 'mcp' && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') ||
-    (!projectAuthAll && state.mode === 'server')
-  ) {
+  if (!projectAuthAll && state.mode === 'server') {
     return (
       <Admonition
         className="m-8"
         type="note"
         title="This connection method is not configured"
-        description="Use Direct or a client library to connect to the database and Data API. Server authentication and MCP access require additional project services."
+        description="Use Direct or a client library to connect to the database and Data API. Server authentication requires additional project services."
       />
     )
   }
@@ -308,6 +316,20 @@ export function ConnectStepsSection({ steps, state, projectKeys }: ConnectStepsS
           <h3>Follow these steps</h3>
           <CopyPromptButton stepsContainerRef={stepsContainerRef} />
         </div>
+
+        {isOpensteadHosted && (state.mode === 'direct' || state.mode === 'orm') && (
+          <Admonition
+            type="note"
+            title="Postgres access is private"
+            description="These addresses are on the Openstead runtime host. Run the client there or forward the displayed ports over an existing secure tunnel. The project HTTPS URL serves the Data API."
+            actions={[
+              <DocsButton
+                key="docs"
+                href={`${DOCS_URL}/guides/database/connecting-to-postgres#get-your-connection-string`}
+              />,
+            ]}
+          />
+        )}
 
         {showDataApiDisabledWarning && (
           <Admonition

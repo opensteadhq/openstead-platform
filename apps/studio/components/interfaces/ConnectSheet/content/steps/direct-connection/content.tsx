@@ -2,7 +2,6 @@ import { CheckIcon, KeyRoundIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from 'ui'
 import { CodeBlock } from 'ui-patterns/CodeBlock'
-import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 
 import {
   CONNECTION_SOURCE_LOAD_BALANCER,
@@ -115,9 +114,9 @@ function DirectConnectionContent({ state, deploymentMode }: StepContentProps) {
 
   if (!resolvedConnectionString) {
     return (
-      <div className="p-4">
-        <GenericSkeletonLoader />
-      </div>
+      <p className="text-sm text-foreground-light">
+        This connection is unavailable for the selected database.
+      </p>
     )
   }
 
@@ -133,8 +132,18 @@ function DirectConnectionContent({ state, deploymentMode }: StepContentProps) {
   const showPasswordPlaceholder = connectionString.includes(PASSWORD_PLACEHOLDER)
   const showSelfHostedDirectNotice = deploymentMode.isSelfHosted && connectionMethod === 'direct'
   const showPoolerTitle = deploymentMode.isPlatform && !!poolerBadge && !isHighAvailability
-  const titleBadge = isLoadBalancerSelected ? 'Read-only' : poolerBadge
-  const showTitleBadge = isLoadBalancerSelected || showPoolerTitle
+  const isOpensteadHosted =
+    deploymentMode.isPlatform && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const titleBadge = isLoadBalancerSelected
+    ? 'Read-only'
+    : isOpensteadHosted
+      ? connectionMethod === 'direct'
+        ? 'Runtime host'
+        : connectionMethod === 'session'
+          ? 'Session pooler'
+          : 'Transaction pooler'
+      : poolerBadge
+  const showTitleBadge = isLoadBalancerSelected || showPoolerTitle || isOpensteadHosted
   const showResetInTitle =
     deploymentMode.isPlatform && showPasswordPlaceholder && !temporaryDatabasePassword
   const showStringTitleRow = showTitleBadge || showResetInTitle
@@ -195,7 +204,7 @@ function DirectConnectionContent({ state, deploymentMode }: StepContentProps) {
           >
             configurable
           </InlineLink>{' '}
-          for self-hosted Supabase.
+          for self-hosted Openstead.
         </p>
       )}
       <ConnectionParameters

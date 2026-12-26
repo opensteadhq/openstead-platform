@@ -4,6 +4,7 @@ import {
   appendHighAvailabilitySslParams,
   buildConnectionStringPooler,
   getConnectionStrings,
+  getOpensteadRuntimeConnections,
   getHighAvailabilityLoadBalancerConnectionInfo,
   getSelfHostedDirectStrings,
   getSelfHostedPoolerStrings,
@@ -264,4 +265,17 @@ describe('getHighAvailabilityLoadBalancerConnectionInfo', () => {
       `postgresql://postgres:[YOUR-DATABASE-PASSWORD]@db.proj.supabase.co:5433/postgres?${HIGH_AVAILABILITY_SSL_PARAMS}`
     )
   })
+})
+
+test('preserves the distinct Openstead runtime ports and omits missing poolers', () => {
+  const connections = getOpensteadRuntimeConnections({
+    directPort: 35400,
+    transactionPort: 36432,
+    sessionPort: 39800,
+  })
+  expect(new URL(connections.direct!).port).toBe('35400')
+  expect(new URL(connections.transactionShared).port).toBe('36432')
+  expect(new URL(connections.sessionShared).port).toBe('39800')
+  expect(new URL(connections.sessionShared).searchParams.get('sslmode')).toBe('require')
+  expect(getOpensteadRuntimeConnections({ directPort: 35400 }).sessionShared).toBe('')
 })

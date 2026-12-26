@@ -6,6 +6,7 @@ import type { DeploymentMode } from './Connect.types'
 import {
   buildConnectionStringPooler,
   getConnectionStrings,
+  getOpensteadRuntimeConnections,
   getHighAvailabilityLoadBalancerConnectionInfo,
 } from './DatabaseSettings.utils'
 import { getAddons } from '@/components/interfaces/Billing/Subscription/Subscription.utils'
@@ -74,6 +75,21 @@ export const useConnectionStringDatabases = (deploymentMode: DeploymentMode) => 
 
     const connectionStringsByIdentifier = Object.fromEntries(
       databases.map((db) => {
+        if (
+          deploymentMode.isPlatform &&
+          !isHighAvailability &&
+          process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+        ) {
+          const pool = db.identifier === projectRef ? pgbouncerConfig : undefined
+          return [
+            db.identifier,
+            getOpensteadRuntimeConnections({
+              directPort: db.status === 'ACTIVE_HEALTHY' ? db.db_port : undefined,
+              sessionPort: pool?.session_port,
+              transactionPort: pool?.db_port,
+            }),
+          ]
+        }
         const connectionInfo = pluckObjectFields(db || emptyState, DB_FIELDS)
         const poolingConfigurationShared = supavisorConfig?.find(
           (x) => x.identifier === db.identifier
@@ -97,7 +113,7 @@ export const useConnectionStringDatabases = (deploymentMode: DeploymentMode) => 
             ? getConnectionStrings({
                 connectionInfo,
                 poolingInfo: {
-                  connectionString: poolingConfigurationDedicated.connection_string.replace(
+                  connectionString: (poolingConfigurationDedicated.connection_string ?? '').replace(
                     projectRef ?? '_',
                     db.identifier
                   ),

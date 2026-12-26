@@ -8,20 +8,20 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env',
       language: 'bash',
       code: `
-REACT_APP_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}
-REACT_APP_SUPABASE_KEY=${projectKeys.publishableKey ?? 'your-publishable-key'}
+REACT_APP_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}
+REACT_APP_OPENSTEAD_KEY=${projectKeys.publishableKey ?? 'your-publishable-key'}
         `,
     },
     {
-      name: 'src/supabaseClient.tsx',
+      name: 'src/opensteadClient.tsx',
       language: 'ts',
       code: `
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@openstead/client'
 
-const supabaseUrl = process.env.REACT_APP_SUPABASE_URL
-const supabaseKey = process.env.REACT_APP_SUPABASE_KEY
+const opensteadUrl = process.env.REACT_APP_OPENSTEAD_URL
+const opensteadKey = process.env.REACT_APP_OPENSTEAD_KEY
 
-export const supabase = createClient(supabaseUrl, supabaseKey)
+export const openstead = createClient(opensteadUrl, opensteadKey)
 `,
     },
     {
@@ -45,19 +45,19 @@ import '@ionic/react/css/core.css';
 /* Theme variables */
 import './theme/variables.css';
 
-import { supabase } from './supabaseClient';
+import { openstead } from './opensteadClient';
 
 setupIonicReact();
 
 export default function App() {
-  const [todos, setTodos] = useState([]);
+  const [todos, setTodos] = useState<{ id: number; name: string }[]>([]);
   useEffect(() => {
     getTodos();
   }, []);
 
   const getTodos = async () => {
     try {
-      const { data, error } = await supabase.from('todos').select();
+      const { data, error } = await openstead.from('todos').select();
 
       if (error) {
         console.error('Error fetching todos:', error.message);

@@ -65,8 +65,8 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasejs',
-            label: 'supabase-js',
-            icon: 'supabase',
+            label: 'Openstead JavaScript SDK',
+            icon: 'openstead',
             children: [],
           },
         ],
@@ -78,9 +78,9 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasejs',
-            label: 'Compatible JavaScript SDK',
+            label: 'Openstead JavaScript SDK',
             children: [],
-            icon: 'supabase',
+            icon: 'openstead',
           },
         ],
       },
@@ -94,9 +94,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -113,9 +113,9 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasejs',
-            label: 'Compatible JavaScript SDK',
+            label: 'Openstead JavaScript SDK',
             children: [],
-            icon: 'supabase',
+            icon: 'openstead',
           },
         ],
       },
@@ -126,8 +126,8 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasejs',
-            label: 'supabase-js',
-            icon: 'supabase',
+            label: 'Openstead JavaScript SDK',
+            icon: 'openstead',
             children: [],
           },
         ],
@@ -142,9 +142,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -156,9 +156,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -171,9 +171,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -185,9 +185,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -195,13 +195,12 @@ export const FRAMEWORKS: ConnectionType[] = [
     key: 'astro',
     label: 'Astro',
     icon: 'astro',
-    guideLink: 'https://docs.astro.build/en/guides/backend/supabase/',
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -213,9 +212,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -227,9 +226,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -241,9 +240,9 @@ export const FRAMEWORKS: ConnectionType[] = [
     children: [
       {
         key: 'supabasepy',
-        label: 'supabase-py',
+        label: 'Compatible Python SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -260,8 +259,8 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'supabase-dotnet',
-            icon: 'supabase',
+            label: 'Compatible .NET SDK',
+            icon: 'openstead',
             children: [],
           },
         ],
@@ -273,8 +272,8 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'supabase-dotnet',
-            icon: 'supabase',
+            label: 'Compatible .NET SDK',
+            icon: 'openstead',
             children: [],
           },
         ],
@@ -286,8 +285,8 @@ export const FRAMEWORKS: ConnectionType[] = [
         children: [
           {
             key: 'supabasedotnet',
-            label: 'supabase-dotnet',
-            icon: 'supabase',
+            label: 'Compatible .NET SDK',
+            icon: 'openstead',
             children: [],
           },
         ],
@@ -305,9 +304,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -319,9 +318,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabaseflutter',
-        label: 'supabase-flutter',
+        label: 'Compatible Flutter SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -333,9 +332,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -347,9 +346,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabaseswift',
-        label: 'supabase-swift',
+        label: 'Compatible Swift SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -361,9 +360,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabasekt',
-        label: 'supabase-kt',
+        label: 'Compatible Kotlin SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -375,9 +374,9 @@ export const MOBILES: ConnectionType[] = [
     children: [
       {
         key: 'supabasejs',
-        label: 'Compatible JavaScript SDK',
+        label: 'Openstead JavaScript SDK',
         children: [],
-        icon: 'supabase',
+        icon: 'openstead',
       },
     ],
   },
@@ -388,7 +387,7 @@ export const ORMS: ConnectionType[] = [
     key: 'prisma',
     label: 'Prisma',
     icon: 'prisma',
-    guideLink: 'https://supabase.com/partners/integrations/prisma',
+    guideLink: 'https://www.prisma.io/docs/orm',
     children: [],
   },
   {

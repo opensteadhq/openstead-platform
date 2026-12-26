@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { mkdir, readFile, writeFile, readdir, realpath } from 'node:fs/promises'
 import { resolve, join, sep } from 'node:path'
+import { accessToken, hostedApi, login } from './login.js'
 
 const args = process.argv.slice(2)
 const help =
-  'Openstead migrations CLI\n\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\n\nSet OPENSTEAD_ACCESS_TOKEN to an Openstead access token. Files live in openstead/migrations/. This development CLI does not start local services or deploy applications.'
+  'Openstead migrations CLI\n\nopenstead login\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\n\nSign in with openstead login, or set OPENSTEAD_ACCESS_TOKEN for automation. Files live in openstead/migrations/. This development CLI does not start local services or deploy applications.'
 const directory = resolve('openstead'),
   configFile = join(directory, 'config.json'),
   migrations = join(directory, 'migrations')
@@ -35,7 +36,7 @@ async function config() {
   )
     throw Error('Run openstead link again.')
   const origin = apiUrl(value.apiUrl)
-  if (origin !== apiUrl(process.env.OPENSTEAD_API_URL ?? 'http://localhost:8083'))
+  if (origin !== apiUrl(process.env.OPENSTEAD_API_URL ?? hostedApi))
     throw Error('Set OPENSTEAD_API_URL to the linked API origin before continuing.')
   return { projectRef: value.projectRef as string, apiUrl: origin }
 }
@@ -46,8 +47,7 @@ async function call(
   name?: string,
   version?: string
 ) {
-  const token = process.env.OPENSTEAD_ACCESS_TOKEN
-  if (!token) throw Error('Set OPENSTEAD_ACCESS_TOKEN to your Openstead access token.')
+  const token = await accessToken(c.apiUrl)
   const r = await fetch(
     c.apiUrl + '/v1/projects/' + c.projectRef + '/database/migrations' + suffix,
     {
@@ -108,6 +108,10 @@ async function main() {
     console.log(help)
     return
   }
+  if (args[0] === 'login' && args.length === 1) {
+    await login()
+    return
+  }
   const command = args.slice(0, 2).join(' ')
   if (args[0] === 'init' && args.length === 1) {
     await mkdir(migrations, { recursive: true })
@@ -129,9 +133,7 @@ async function main() {
       throw Error('Provide a valid project reference.')
     const c = {
       projectRef,
-      apiUrl: apiUrl(
-        option('--api-url') ?? process.env.OPENSTEAD_API_URL ?? 'http://localhost:8083'
-      ),
+      apiUrl: apiUrl(option('--api-url') ?? process.env.OPENSTEAD_API_URL ?? hostedApi),
     }
     await call(c)
     await mkdir(migrations, { recursive: true })
@@ -249,6 +251,6 @@ async function main() {
   throw Error('Unknown command. Run openstead --help.')
 }
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : 'Openstead migration command failed.')
+  console.error(error instanceof Error ? error.message : 'Openstead command failed.')
   process.exitCode = 1
 })

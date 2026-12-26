@@ -8,8 +8,8 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env',
       language: 'bash',
       code: `
-SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}
-SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
+OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}
+OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
         `,
     },
     {
@@ -17,7 +17,7 @@ SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 
       language: 'python',
       code: `
 import os
-from flask import Flask
+from flask import Flask, render_template_string
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
@@ -25,25 +25,23 @@ load_dotenv()
 
 app = Flask(__name__)
 
-supabase: Client = create_client(
-    os.environ.get("SUPABASE_URL"),
-    os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+openstead: Client = create_client(
+    os.environ["OPENSTEAD_URL"],
+    os.environ["OPENSTEAD_PUBLISHABLE_KEY"]
 )
 
 @app.route('/')
 def index():
-    response = supabase.table('todos').select("*").execute()
+    response = openstead.table('todos').select("*").execute()
     todos = response.data
 
-    html = '<h1>Todos</h1><ul>'
-    for todo in todos:
-        html += f'<li>{todo["name"]}</li>'
-    html += '</ul>'
-
-    return html
+    return render_template_string(
+        "<h1>Todos</h1><ul>{% for todo in todos %}<li>{{ todo.name }}</li>{% endfor %}</ul>",
+        todos=todos,
+    )
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run()
 `,
     },
   ]

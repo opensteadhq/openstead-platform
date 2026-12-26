@@ -3,8 +3,8 @@ import { MultipleCodeBlock } from 'ui-patterns/MultipleCodeBlock'
 import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Connect.types'
 
 const ContentFile = ({ projectKeys }: StepContentProps) => {
-  const supabaseUrl = projectKeys.apiUrl ?? 'your-project-url'
-  const supabaseKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
+  const opensteadUrl = projectKeys.apiUrl ?? 'your-project-url'
+  const opensteadKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
 
   const files = [
     {
@@ -13,16 +13,16 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       code: `
 using Supabase;
 
-var url = "${supabaseUrl}";
-var key = "${supabaseKey}";
+var url = "${opensteadUrl}";
+var key = "${opensteadKey}";
 
-var supabase = new Client(url, key, new SupabaseOptions
+var openstead = new Client(url, key, new SupabaseOptions
 {
     AutoConnectRealtime = true
 });
-await supabase.InitializeAsync();
+await openstead.InitializeAsync();
 
-var response = await supabase.From<Todo>().Get();
+var response = await openstead.From<Todo>().Get();
 foreach (var todo in response.Models)
 {
     Console.WriteLine(todo.Name);

@@ -41,6 +41,22 @@ describe('useConnectState', () => {
   // Initial State Tests
   // ============================================================================
 
+  test('hosted Openstead MCP exposes only the supported client and read-only setup', () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', 'true')
+    try {
+      const { result } = renderHook(() =>
+        useConnectState({ mode: 'mcp', mcpClient: 'unsupported' })
+      )
+      expect(result.current.state.mcpClient).toBe('codex')
+      expect(activeFieldIds(result)).toEqual(['mcpClient'])
+      expect(result.current.resolvedSteps.map((step) => step.content)).toEqual([
+        'steps/mcp/openstead',
+      ])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   describe('initial state', () => {
     test('should initialize with framework defaults (Next.js app router + supabase-js)', () => {
       const { result } = renderHook(() => useConnectState())
@@ -430,10 +446,10 @@ describe('useConnectState', () => {
       const { result } = renderHook(() => useConnectState({ mode: 'direct' }))
       const options = result.current.getFieldOptions('connectionMethod')
       expect(options.find((o) => o.value === 'direct')?.description).toBe(
-        'Manually configurable for self-hosted Supabase.'
+        'Manually configurable for self-hosted Openstead.'
       )
       expect(options.find((o) => o.value === 'session')?.description).toBe(
-        'Supavisor (default pooler for self-hosted Supabase).'
+        'Supavisor (default pooler for self-hosted Openstead).'
       )
     })
 

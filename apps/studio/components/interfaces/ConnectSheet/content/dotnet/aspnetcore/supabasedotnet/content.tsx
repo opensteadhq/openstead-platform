@@ -3,8 +3,8 @@ import { MultipleCodeBlock } from 'ui-patterns/MultipleCodeBlock'
 import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Connect.types'
 
 const ContentFile = ({ projectKeys }: StepContentProps) => {
-  const supabaseUrl = projectKeys.apiUrl ?? 'your-project-url'
-  const supabaseKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
+  const opensteadUrl = projectKeys.apiUrl ?? 'your-project-url'
+  const opensteadKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
 
   const files = [
     {
@@ -12,9 +12,9 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       language: 'json',
       code: `
 {
-  "Supabase": {
-    "Url": "${supabaseUrl}",
-    "Key": "${supabaseKey}"
+  "Openstead": {
+    "Url": "${opensteadUrl}",
+    "Key": "${opensteadKey}"
   }
 }
 `,
@@ -35,18 +35,18 @@ var builder = WebApplication.CreateBuilder(args);
 // Web App Program.cs, or WebAssemblyHostBuilder.CreateDefault(args) for a
 // Blazor WebAssembly client.
 builder.Services.AddSupabase(
-    builder.Configuration["Supabase:Url"]!,
-    builder.Configuration["Supabase:Key"]!
+    builder.Configuration["Openstead:Url"]!,
+    builder.Configuration["Openstead:Key"]!
 );
 
 var app = builder.Build();
 
 // Inject Supabase.Client (or a single sub-client) wherever you need it — a
 // minimal API endpoint here, or a @inject in a Blazor component.
-app.MapGet("/todos", async (Supabase.Client supabase) =>
+app.MapGet("/todos", async (Supabase.Client openstead) =>
 {
-    await supabase.InitializeAsync();
-    var response = await supabase.From<Todo>().Get();
+    await openstead.InitializeAsync();
+    var response = await openstead.From<Todo>().Get();
     return response.Models;
 });
 

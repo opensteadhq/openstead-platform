@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from 'ui'
 import { MultipleCodeBlock } from 'ui-patterns/MultipleCodeBlock'
-import { GenericSkeletonLoader } from 'ui-patterns/ShimmeringLoader'
 
 import {
   CONNECTION_SOURCE_LOAD_BALANCER,
@@ -87,7 +86,7 @@ function DirectFilesContent({ state, deploymentMode }: StepContentProps) {
               code: `import postgres from 'postgres'
 
 const connectionString = process.env.DATABASE_URL
-const sql = postgres(connectionString)
+const sql = postgres(connectionString${connectionMethod === 'transaction' ? ', { prepare: false }' : ''})
 
 export default sql`,
             },
@@ -231,7 +230,7 @@ except Exception as e:
       default:
         return null
     }
-  }, [connectionType, safeConnectionString, connectionParams])
+  }, [connectionType, safeConnectionString, connectionParams, connectionMethod])
 
   const defaultFile = config?.files[0]?.name ?? ''
   const [activeFile, setActiveFile] = useState(defaultFile)
@@ -242,9 +241,9 @@ except Exception as e:
 
   if (!resolvedConnectionString) {
     return (
-      <div className="p-4">
-        <GenericSkeletonLoader />
-      </div>
+      <p className="text-sm text-foreground-light">
+        This connection is unavailable for the selected database.
+      </p>
     )
   }
 

@@ -8,21 +8,21 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
-        `SUPABASE_KEY=${projectKeys?.publishableKey ?? projectKeys?.anonKey ?? 'your-publishable-key'}`,
+        `VITE_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `VITE_OPENSTEAD_KEY=${projectKeys?.publishableKey ?? projectKeys?.anonKey ?? 'your-publishable-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'src/utility/supabaseClient.ts',
+      name: 'src/utility/opensteadClient.ts',
       language: 'ts',
       code: `
-import { createClient } from "@refinedev/supabase";
+import { createClient } from "@openstead/client";
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_KEY;
+const OPENSTEAD_URL = import.meta.env.VITE_OPENSTEAD_URL;
+const OPENSTEAD_KEY = import.meta.env.VITE_OPENSTEAD_KEY;
 
-export const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
+export const opensteadClient = createClient(OPENSTEAD_URL, OPENSTEAD_KEY, {
   db: {
     schema: "public",
   },
@@ -48,7 +48,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import "./App.css";
 import authProvider from "./authProvider";
-import { supabaseClient } from "./utility";
+import { opensteadClient } from "./utility/opensteadClient";
 import { CountriesCreate, CountriesEdit, CountriesList, CountriesShow } from "./pages/countries";
 
 function App() {
@@ -56,8 +56,8 @@ function App() {
     <BrowserRouter>
       <RefineKbarProvider>
         <Refine
-          dataProvider={dataProvider(supabaseClient)}
-          liveProvider={liveProvider(supabaseClient)}
+          dataProvider={dataProvider(opensteadClient)}
+          liveProvider={liveProvider(opensteadClient)}
           authProvider={authProvider}
           routerProvider={routerProvider}
           options={{

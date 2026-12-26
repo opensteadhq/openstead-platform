@@ -10,6 +10,7 @@ export type TokenGrant = {
 }
 // The same descriptors drive enforcement and the endpoint list shown by the original token UI.
 export const tokenEndpoints = [
+  { method: 'POST', path: '/platform/projects/{ref}/mcp', permission: 'project_config_read' },
   ...[
     'customer',
     'tax-ids',

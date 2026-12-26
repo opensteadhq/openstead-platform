@@ -8,37 +8,37 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `VITE_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `VITE_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
         projectKeys?.publishableKey
-          ? `VITE_SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
-          : `VITE_SUPABASE_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
+          ? `VITE_OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
+          : `VITE_OPENSTEAD_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'utils/supabase.ts',
+      name: 'src/utils/openstead.ts',
       language: 'ts',
       code: `
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@openstead/client";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.${projectKeys.publishableKey ? 'VITE_SUPABASE_PUBLISHABLE_KEY' : 'VITE_SUPABASE_ANON_KEY'};
+const opensteadUrl = import.meta.env.VITE_OPENSTEAD_URL;
+const opensteadKey = import.meta.env.${projectKeys.publishableKey ? 'VITE_OPENSTEAD_PUBLISHABLE_KEY' : 'VITE_OPENSTEAD_ANON_KEY'};
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const openstead = createClient(opensteadUrl, opensteadKey);
         `,
     },
     {
-      name: 'App.vue',
+      name: 'src/App.vue',
       language: 'html',
       code: `
 <script setup>
   import { ref, onMounted } from 'vue'
-  import { supabase } from '../utils/supabase'
+  import { openstead } from './utils/openstead'
   
   const todos = ref([])
 
   async function getTodos() {
-    const { data } = await supabase.from('todos').select()
+    const { data } = await openstead.from('todos').select()
     todos.value = data
   }
 

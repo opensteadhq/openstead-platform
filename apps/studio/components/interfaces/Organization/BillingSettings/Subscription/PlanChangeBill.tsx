@@ -216,8 +216,9 @@ export const PlanChangeBill = ({
   onDocsLinkClick,
 }: PlanChangeBillProps) => {
   const { computeProjects, computeTotal, perProjectMonthlyPrice, projectCount } = summary
-  const hasActiveProjects = computeProjects.length > 0
-  const canShowHourlyPanel = !isCondensed
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const hasItemizedCompute = computeProjects.length > 0
+  const canShowHourlyPanel = !isCondensed && (!isOpenstead || hasItemizedCompute)
 
   return (
     <div className="divide-y rounded-md border bg-surface-200">
@@ -231,7 +232,19 @@ export const PlanChangeBill = ({
         amount={formatCurrency(summary.planAmount)}
       />
 
-      {isCondensed ? (
+      {isOpenstead && !hasItemizedCompute ? (
+        <BillRow
+          label="Projects"
+          amount={String(projectCount)}
+          description={
+            pausedProjects.length > 0
+              ? `${pausedProjects.length} paused. Paused projects can be resumed from the dashboard.`
+              : projectCount === 0
+                ? 'This organization has no projects yet.'
+                : 'Projects in this organization carry over to the new plan.'
+          }
+        />
+      ) : isCondensed ? (
         <div className="flex items-start justify-between gap-4 px-5 py-4">
           <div>
             <p className="text-base text-foreground">
@@ -273,7 +286,7 @@ export const PlanChangeBill = ({
           <div className="mt-3">
             {/* The region stays mounted so screen readers announce the warning when it appears. */}
             <div role="status">
-              {!hasActiveProjects && (
+              {projectCount === 0 && pausedProjects.length === 0 && (
                 <div className="mb-2 flex items-start gap-2 rounded-md border border-warning-500 bg-warning-200 px-3 py-2 text-sm text-warning-600">
                   <TriangleAlertIcon size={14} className="mt-px shrink-0" aria-hidden="true" />
                   <span>
@@ -316,7 +329,9 @@ export const PlanChangeBill = ({
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-base text-foreground">Estimated monthly total</p>
-            <p className="text-xs text-foreground-lighter">Plus usage beyond plan quotas</p>
+            {!isOpenstead && (
+              <p className="text-xs text-foreground-lighter">Plus usage beyond plan quotas</p>
+            )}
           </div>
           <MonthlyTotal total={summary.monthlyTotal} tax={summary.monthlyTax} />
         </div>

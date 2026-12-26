@@ -8,25 +8,25 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `NEXT_PUBLIC_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `NEXT_PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
         projectKeys?.publishableKey
-          ? `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
-          : `NEXT_PUBLIC_SUPABASE_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
+          ? `NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
+          : `NEXT_PUBLIC_OPENSTEAD_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'page.tsx',
+      name: 'app/page.tsx',
       language: 'tsx',
       code: `
-import { createClient } from '@/utils/supabase/server'
+import { createClient } from '../utils/openstead/server'
 import { cookies } from 'next/headers'
 
 export default async function Page() {
   const cookieStore = await cookies()
-  const supabase = createClient(cookieStore)
+  const openstead = createClient(cookieStore)
 
-  const { data: todos } = await supabase.from('todos').select()
+  const { data: todos } = await openstead.from('todos').select()
 
   return (
     <ul>
@@ -39,19 +39,19 @@ export default async function Page() {
 `,
     },
     {
-      name: 'utils/supabase/server.ts',
+      name: 'utils/openstead/server.ts',
       language: 'ts',
       code: `
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient } from "@openstead/ssr";
 import { cookies } from "next/headers";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'};
+const opensteadUrl = process.env.NEXT_PUBLIC_OPENSTEAD_URL;
+const opensteadKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_OPENSTEAD_ANON_KEY'};
 
 export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) => {
   return createServerClient(
-    supabaseUrl!,
-    supabaseKey!,
+    opensteadUrl!,
+    opensteadKey!,
     {
       cookies: {
         getAll() {
@@ -73,42 +73,42 @@ export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) =
 `,
     },
     {
-      name: 'utils/supabase/client.ts',
+      name: 'utils/openstead/client.ts',
       language: 'ts',
       code: `
-import { createBrowserClient } from "@supabase/ssr";
+import { createBrowserClient } from "@openstead/ssr";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'};
+const opensteadUrl = process.env.NEXT_PUBLIC_OPENSTEAD_URL;
+const opensteadKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_OPENSTEAD_ANON_KEY'};
 
 export const createClient = () =>
   createBrowserClient(
-    supabaseUrl!,
-    supabaseKey!,
+    opensteadUrl!,
+    opensteadKey!,
   );
 `,
     },
     {
-      name: 'utils/supabase/middleware.ts',
+      name: 'proxy.ts',
       language: 'ts',
       code: `
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient } from "@openstead/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'};
+const opensteadUrl = process.env.NEXT_PUBLIC_OPENSTEAD_URL;
+const opensteadKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_OPENSTEAD_ANON_KEY'};
 
-export const createClient = (request: NextRequest) => {
+export async function proxy(request: NextRequest) {
   // Create an unmodified response
-  let supabaseResponse = NextResponse.next({
+  let opensteadResponse = NextResponse.next({
     request: {
       headers: request.headers,
     },
   });
 
-  const supabase = createServerClient(
-    supabaseUrl!,
-    supabaseKey!,
+  const openstead = createServerClient(
+    opensteadUrl!,
+    opensteadKey!,
     {
       cookies: {
         getAll() {
@@ -116,19 +116,22 @@ export const createClient = (request: NextRequest) => {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
-          supabaseResponse = NextResponse.next({
+          opensteadResponse = NextResponse.next({
             request,
           })
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            opensteadResponse.cookies.set(name, value, options)
           )
         },
       },
     },
   );
 
-  return supabaseResponse
-};
+  await openstead.auth.getUser()
+  return opensteadResponse
+}
+
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] }
 `,
     },
   ]

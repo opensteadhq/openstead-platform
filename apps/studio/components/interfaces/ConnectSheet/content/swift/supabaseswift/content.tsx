@@ -5,13 +5,13 @@ import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Conn
 const ContentFile = ({ projectKeys }: StepContentProps) => {
   const files = [
     {
-      name: 'Supabase.swift',
+      name: 'Openstead.swift',
       language: 'swift',
       code: `
 import Foundation
 import Supabase
 
-let supabase = SupabaseClient(
+let openstead = SupabaseClient(
   supabaseURL: URL(string: "${projectKeys.apiUrl ?? 'your-project-url'}")!,
   supabaseKey: "${projectKeys.publishableKey ?? 'your-publishable-key'}"
 )
@@ -47,7 +47,7 @@ struct ContentView: View {
       .navigationTitle("Todos")
       .task {
         do {
-          todos = try await supabase.from("todos").select().execute().value
+          todos = try await openstead.from("todos").select().execute().value
         } catch {
           debugPrint(error)
         }

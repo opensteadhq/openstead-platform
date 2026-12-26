@@ -1,6 +1,6 @@
-# Openstead migrations CLI
+# Openstead CLI
 
-Development migration commands for the Openstead platform. Requires Node 26 and a running platform API. This private workspace package is not a published CLI release; local services, application deployments, schema diffing and full CLI distribution belong to the later developer tooling feature.
+Sign in to Openstead and manage SQL migrations for hosted projects. The CLI requires Node.js 26 or later and is available as a workspace build.
 
 Build from the repository root:
 
@@ -11,8 +11,7 @@ pnpm --filter @openstead/cli build
 Run the compiled entry point directly, or install the workspace package with your package manager so `openstead` is on your PATH. The examples below assume the command is installed.
 
 ```sh
-export OPENSTEAD_API_URL=http://localhost:8083
-# Set OPENSTEAD_ACCESS_TOKEN securely in your environment.
+openstead login
 openstead init
 openstead link --project-ref YOUR_PROJECT_REF
 openstead migration new initial_schema
@@ -22,7 +21,9 @@ openstead db push
 openstead migration list
 ```
 
-Use an account or organization-scoped access token with `database_migrations_read` and `database_migrations_write`. Read-only listing requires only the read permission. Project-scoped tokens are not currently supported. Credentials are read from the environment and never written to the project configuration. For a remote API, set `OPENSTEAD_API_URL` to its HTTPS origin before linking and running commands. A linked configuration cannot silently redirect the token to a different origin.
+Open the link printed by `openstead login`, authorize the CLI in the Openstead Dashboard, then paste the verification code into your terminal. The CLI saves the 30-day session token in your user directory. For CI, set `OPENSTEAD_ACCESS_TOKEN` to an account or organization-scoped token. Migration listing requires `database_migrations_read` and applying migrations requires `database_migrations_write`.
+
+The default API origin is `https://api.openstead.tech`. To target a local platform API, set `OPENSTEAD_API_URL=http://localhost:8083` and supply a token for that instance through `OPENSTEAD_ACCESS_TOKEN`. Saved browser credentials are used only with the hosted Openstead API.
 
 Migration files use `YYYYMMDDHHmmss_name.sql` under `openstead/migrations/`. Configuration stores only the project reference and API origin. Keep applied files unchanged and available locally. The push command checks remote SQL against the original local files, applies pending versions in order, and stops at the first failure. Missing or edited applied files and legacy history without verifiable SQL require reconciliation before pushing; they are never silently reapplied.
 

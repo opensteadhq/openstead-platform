@@ -37,6 +37,8 @@ const poolResponse = (state: Awaited<ReturnType<typeof ensureConnections>>) => (
   database: 'postgres',
   db_host: '127.0.0.1',
   db_port: state.port,
+  session_port: state.sessionPort,
+  connection_string: `postgresql://postgres:[YOUR-DATABASE-PASSWORD]@127.0.0.1:${state.port}/postgres?sslmode=require`,
   db_user: 'postgres',
 })
 projectConnectionApi.get('/platform/projects/:ref/config/pgbouncer', authenticate, async (c) =>

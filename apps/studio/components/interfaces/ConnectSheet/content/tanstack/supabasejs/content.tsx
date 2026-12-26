@@ -8,19 +8,19 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env',
       language: 'bash',
       code: `
-VITE_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}
-VITE_SUPABASE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
+VITE_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}
+VITE_OPENSTEAD_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
         `,
     },
     {
-      name: 'src/utils/supabase.ts',
+      name: 'src/utils/openstead.ts',
       language: 'ts',
       code: `
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@openstead/client";
 
-export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_KEY
+export const openstead = createClient(
+  import.meta.env.VITE_OPENSTEAD_URL,
+  import.meta.env.VITE_OPENSTEAD_KEY
 );
         `,
     },
@@ -29,11 +29,11 @@ export const supabase = createClient(
       language: 'tsx',
       code: `
 import { createFileRoute } from '@tanstack/react-router'
-import { supabase } from '../utils/supabase'
+import { openstead } from '../utils/openstead'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
-    const { data: todos } = await supabase.from('todos').select()
+    const { data: todos } = await openstead.from('todos').select()
     return { todos }
   },
   component: Home,

@@ -8,20 +8,20 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: `
-SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}
-SUPABASE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
+PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}
+PUBLIC_OPENSTEAD_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
         `,
     },
     {
-      name: 'src/db/supabase.js',
+      name: 'src/db/openstead.js',
       language: 'js',
       code: `
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@openstead/client";
 
-const supabaseUrl = import.meta.env.SUPABASE_URL;
-const supabaseKey = import.meta.env.SUPABASE_KEY;
+const opensteadUrl = import.meta.env.PUBLIC_OPENSTEAD_URL;
+const opensteadKey = import.meta.env.PUBLIC_OPENSTEAD_KEY;
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const openstead = createClient(opensteadUrl, opensteadKey);
         `,
     },
     {
@@ -29,9 +29,9 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
       language: 'html',
       code: `
 ---
-import { supabase } from '../db/supabase';
+import { openstead } from '../db/openstead';
 
-const { data, error } = await supabase.from("todos").select('*');
+const { data, error } = await openstead.from("todos").select('*');
 ---
 
 {

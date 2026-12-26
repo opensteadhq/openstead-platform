@@ -8,29 +8,29 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env',
       language: 'bash',
       code: [
-        `VITE_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
         projectKeys?.publishableKey
-          ? `VITE_SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
-          : `VITE_SUPABASE_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
+          ? `OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
+          : `OPENSTEAD_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'app/utils/supabase.server.ts',
+      name: 'app/utils/openstead.server.ts',
       language: 'ts',
       code: `
 import {
   createServerClient,
   parseCookieHeader,
   serializeCookieHeader,
-} from "@supabase/ssr";
+} from "@openstead/ssr";
 
 export function createClient(request: Request) {
   const headers = new Headers();
 
-  const supabase = createServerClient(
-    process.env.VITE_SUPABASE_URL!,
-    process.env.VITE_${projectKeys.publishableKey ? 'SUPABASE_PUBLISHABLE_KEY' : 'SUPABASE_ANON_KEY'}!,
+  const openstead = createServerClient(
+    process.env.OPENSTEAD_URL!,
+    process.env.VITE_${projectKeys.publishableKey ? 'OPENSTEAD_PUBLISHABLE_KEY' : 'OPENSTEAD_ANON_KEY'}!,
     {
       cookies: {
         getAll() {
@@ -51,22 +51,28 @@ export function createClient(request: Request) {
     }
   );
 
-  return { supabase, headers };
+  return { openstead, headers };
 }
 `,
     },
     {
-      name: 'app/routes/_index.tsx',
+      name: 'app/routes/home.tsx',
       language: 'tsx',
       code: `
+import { data } from "react-router";
 import type { Route } from "./+types/home";
-import { createClient } from "~/utils/supabase.server";
+import { createClient } from "~/utils/openstead.server";
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const { supabase } = createClient(request);
-  const { data: todos } = await supabase.from("todos").select();
+  const { openstead, headers } = createClient(request);
+  await openstead.auth.getUser();
+  const { data: todos } = await openstead.from("todos").select();
 
-  return { todos };
+  return data({ todos }, { headers });
+}
+
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+  return loaderHeaders
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {

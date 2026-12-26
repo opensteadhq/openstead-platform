@@ -8,8 +8,8 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
-        `SUPABASE_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}`,
+        `NUXT_PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `NUXT_PUBLIC_OPENSTEAD_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}`,
         '',
       ].join('\n'),
     },
@@ -20,28 +20,28 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
 export default defineNuxtConfig({
   runtimeConfig: {
     public: {
-      supabaseUrl: process.env.SUPABASE_URL,
-      supabaseKey: process.env.SUPABASE_KEY,
+      opensteadUrl: process.env.NUXT_PUBLIC_OPENSTEAD_URL,
+      opensteadKey: process.env.NUXT_PUBLIC_OPENSTEAD_KEY,
     },
   },
 })
 `,
     },
     {
-      name: 'app.vue',
+      name: 'app/app.vue',
       language: 'html',
       code: `
 <script setup>
 import { ref, onMounted } from 'vue'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@openstead/client'
 
 const config = useRuntimeConfig()
-const supabase = createClient(config.public.supabaseUrl, config.public.supabaseKey)
+const openstead = createClient(config.public.opensteadUrl, config.public.opensteadKey)
 
 const todos = ref([])
 
 async function getTodos() {
-  const { data } = await supabase.from('todos').select()
+  const { data } = await openstead.from('todos').select()
   todos.value = data
 }
 

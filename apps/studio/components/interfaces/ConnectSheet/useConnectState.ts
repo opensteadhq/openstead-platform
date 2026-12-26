@@ -121,7 +121,12 @@ function getFieldOptionsFromSource({
     case 'connectionMethods': {
       const all = Object.values(connectionStringMethodOptions)
       const allowed: string[] =
-        deploymentMode.isCli || databases.some((db) => db.region === 'local')
+        deploymentMode.isCli ||
+        databases.some((db) => db.region === 'local') ||
+        (deploymentMode.isPlatform &&
+          process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+          state.connectionSource &&
+          state.connectionSource !== projectRef)
           ? ['direct']
           : deploymentMode.isSelfHosted
             ? ['session', 'transaction', 'direct']
@@ -173,7 +178,12 @@ function getFieldOptionsFromSource({
       }))
 
     case 'mcpClients':
-      return MCP_CLIENTS.map((c) => ({
+      return MCP_CLIENTS.filter(
+        (client) =>
+          !(
+            deploymentMode.isPlatform && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+          ) || ['claude-code', 'codex', 'cursor', 'vscode'].includes(client.key)
+      ).map((c) => ({
         value: c.key,
         label: c.label,
         icon: c.icon,
@@ -250,6 +260,8 @@ export function useConnectState(initialState?: Partial<ConnectState>): UseConnec
   const { hasAccess: hasDedicatedPooler } = useCheckEntitlements('dedicated_pooler')
   const isHighAvailability = useIsHighAvailability()
   const deploymentMode = useDeploymentMode()
+  const isOpensteadHosted =
+    deploymentMode.isPlatform && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
 
   const [state, setState] = useState<ConnectState>(() => {
     const defaults = getDefaultState({ schema: connectSchema })
@@ -386,7 +398,26 @@ export function useConnectState(initialState?: Partial<ConnectState>): UseConnec
   // falls back to the primary, since HA sources are only the primary and the
   // load balancer.
   const resolvedState = useMemo(() => {
-    if (!isHighAvailability) return state
+    if (state.mode === 'framework' && state.frameworkUi && isOpensteadHosted)
+      return { ...state, frameworkUi: false }
+
+    if (
+      state.mode === 'mcp' &&
+      isOpensteadHosted &&
+      !['claude-code', 'codex', 'cursor', 'vscode'].includes(String(state.mcpClient))
+    )
+      return { ...state, mcpClient: 'codex' }
+
+    if (!isHighAvailability) {
+      if (
+        isOpensteadHosted &&
+        state.mode === 'direct' &&
+        state.connectionSource &&
+        state.connectionSource !== projectRef
+      )
+        return { ...state, connectionMethod: 'direct', useSharedPooler: false }
+      return state
+    }
 
     const next: ConnectState = { ...state, connectionMethod: 'direct', useSharedPooler: false }
     const hasValidSource =
@@ -395,10 +426,15 @@ export function useConnectState(initialState?: Partial<ConnectState>): UseConnec
       state.connectionSource === CONNECTION_SOURCE_LOAD_BALANCER
     if (!hasValidSource) next.connectionSource = projectRef ?? '_'
     return next
-  }, [state, isHighAvailability, projectRef])
+  }, [state, isHighAvailability, projectRef, isOpensteadHosted])
 
   const activeFields = useMemo(() => {
     let fields = getActiveFields(connectSchema, resolvedState)
+    if (isOpensteadHosted) {
+      fields = fields.filter(
+        (f) => !['frameworkUi', 'mcpReadonly', 'mcpFeatures', 'useSharedPooler'].includes(f.id)
+      )
+    }
     if (!hasDedicatedPooler || !deploymentMode.isPlatform) {
       // useSharedPooler is a platform-only toggle (CLI has no pooler; self-hosted
       // already uses Supavisor shared)
@@ -410,12 +446,35 @@ export function useConnectState(initialState?: Partial<ConnectState>): UseConnec
         .map((f) => (f.id === 'connectionType' ? { ...f, label: 'Connection Type' } : f))
     }
     return fields
-  }, [resolvedState, hasDedicatedPooler, isHighAvailability, deploymentMode.isPlatform])
+  }, [
+    resolvedState,
+    hasDedicatedPooler,
+    isHighAvailability,
+    deploymentMode.isPlatform,
+    isOpensteadHosted,
+  ])
 
-  const resolvedSteps = useMemo(
-    () => resolveSteps(connectSchema, resolvedState).filter((step) => step.id !== 'install-skills'),
-    [resolvedState]
-  )
+  const resolvedSteps = useMemo(() => {
+    if (isOpensteadHosted && resolvedState.mode === 'mcp')
+      return [
+        {
+          id: 'openstead-mcp',
+          title: 'Configure Openstead MCP',
+          description: 'Read project metadata with a scoped token.',
+          content: 'steps/mcp/openstead',
+        },
+      ]
+    if (isOpensteadHosted && resolvedState.mode === 'server')
+      return [
+        {
+          id: 'openstead-server',
+          title: 'Set up the server adapter',
+          description: 'Authenticate project users and query with their permissions.',
+          content: 'server/openstead',
+        },
+      ]
+    return resolveSteps(connectSchema, resolvedState).filter((step) => step.id !== 'install-skills')
+  }, [resolvedState, isOpensteadHosted])
 
   const getFieldOptions = useCallback(
     (fieldId: string): FieldOption[] => {

@@ -54,6 +54,7 @@ import { projectReplicas } from './project-replicas.ts'
 import { projectDisk } from './project-disk.ts'
 import { projectCompute } from './project-compute.ts'
 import { projectApiConfig } from './project-api-config.ts'
+import { projectMcp } from './project-mcp.ts'
 import { projectOverview } from './project-overview.ts'
 import { projectLifecycle } from './project-lifecycle.ts'
 import { projectGateway } from './project-gateway.ts'
@@ -255,6 +256,7 @@ app.route('/', projectThirdPartyAuth)
 app.route('/', projectApiConfig)
 app.route('/', projectConnectionApi)
 app.route('/', projectOverview)
+app.route('/', projectMcp)
 app.route('/', projectDatabaseConfig)
 app.route('/', projectStorageGateway)
 app.route('/', projectEdgeGateway)

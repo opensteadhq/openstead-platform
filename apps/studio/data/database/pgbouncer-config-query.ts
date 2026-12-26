@@ -21,7 +21,10 @@ export async function getPgbouncerConfig(
     signal,
   })
   if (error) handleError(error)
-  return data
+  if (!data) return data
+  const sessionPort =
+    'session_port' in data && typeof data.session_port === 'number' ? data.session_port : undefined
+  return { ...data, session_port: sessionPort }
 }
 
 export type PgbouncerConfigData = Awaited<ReturnType<typeof getPgbouncerConfig>>

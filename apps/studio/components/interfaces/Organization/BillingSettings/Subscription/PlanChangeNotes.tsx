@@ -27,42 +27,53 @@ interface PlanChangeNotesProps {
 export const PlanChangeNotes = ({
   exampleProjectRef,
   onProjectTransferDocsClick,
-}: PlanChangeNotesProps) => (
-  <ul className="space-y-3">
-    <Note icon={<ClockIcon size={16} />}>
-      <span className="text-foreground">Projects never pause.</span> Every project bills around the
-      clock, even when idle.{' '}
-      <a
-        href={`${DOCS_URL}/guides/platform/project-transfer`}
-        target="_blank"
-        rel="noreferrer"
-        className="underline"
-        onClick={onProjectTransferDocsClick}
-      >
-        Transfer
-      </a>{' '}
-      or delete one to stop its charges.
-    </Note>
-
-    <Note icon={<TrendingUpIcon size={16} />}>
-      <span className="text-foreground">Compute stays as it is.</span> Upgrade to Micro in{' '}
-      {exampleProjectRef ? (
+}: PlanChangeNotesProps) =>
+  process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+    <ul className="space-y-3">
+      <Note icon={<ClockIcon size={16} />}>
+        Running projects on paid plans stay active when idle.
+      </Note>
+      <Note icon={<TrendingUpIcon size={16} />}>
+        Your projects keep their current compute size.
+      </Note>
+      <Note icon={<RefreshCwIcon size={16} />}>Renews monthly until you cancel.</Note>
+    </ul>
+  ) : (
+    <ul className="space-y-3">
+      <Note icon={<ClockIcon size={16} />}>
+        <span className="text-foreground">Projects never pause.</span> Every project bills around
+        the clock, even when idle.{' '}
         <a
-          href={getInfrastructurePath(exampleProjectRef)}
+          href={`${DOCS_URL}/guides/platform/project-transfer`}
           target="_blank"
           rel="noreferrer"
           className="underline"
+          onClick={onProjectTransferDocsClick}
         >
-          Infrastructure settings
-        </a>
-      ) : (
-        <span>Infrastructure settings</span>
-      )}{' '}
-      <span>at the same price, after a short restart.</span>
-    </Note>
+          Transfer
+        </a>{' '}
+        or delete one to stop its charges.
+      </Note>
 
-    <Note icon={<RefreshCwIcon size={16} />}>
-      <span className="text-foreground">Renews monthly</span> until you cancel.
-    </Note>
-  </ul>
-)
+      <Note icon={<TrendingUpIcon size={16} />}>
+        <span className="text-foreground">Compute stays as it is.</span> Upgrade to Micro in{' '}
+        {exampleProjectRef ? (
+          <a
+            href={getInfrastructurePath(exampleProjectRef)}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Infrastructure settings
+          </a>
+        ) : (
+          <span>Infrastructure settings</span>
+        )}{' '}
+        <span>at the same price, after a short restart.</span>
+      </Note>
+
+      <Note icon={<RefreshCwIcon size={16} />}>
+        <span className="text-foreground">Renews monthly</span> until you cancel.
+      </Note>
+    </ul>
+  )

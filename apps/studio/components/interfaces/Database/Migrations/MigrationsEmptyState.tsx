@@ -10,6 +10,15 @@ export const MigrationsEmptyState = () => {
 
   const commands = [
     {
+      comment: 'Sign in to Openstead',
+      command: 'openstead login',
+      jsx: () => (
+        <>
+          <span className="text-brand-600">openstead</span> login
+        </>
+      ),
+    },
+    {
       comment: 'Link your project',
       command: `openstead link --project-ref ${ref}`,
       jsx: () => {

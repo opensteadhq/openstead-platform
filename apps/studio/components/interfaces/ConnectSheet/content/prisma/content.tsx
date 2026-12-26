@@ -85,32 +85,88 @@ DIRECT_URL="${connectionStringPooler.sessionShared}"
 
 const ContentFile = ({ connectionStringPooler, deploymentMode }: StepContentProps) => {
   const isHighAvailability = useIsHighAvailability()
-  const envCode = getEnvCode({ connectionStringPooler, deploymentMode, isHighAvailability })
+  const isOpensteadHosted =
+    deploymentMode.isPlatform && process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const direct = connectionStringPooler.direct
+  if (isOpensteadHosted && !direct)
+    return (
+      <p className="text-sm text-foreground-light">
+        Resume your project to show its database configuration.
+      </p>
+    )
+
+  const runtime = connectionStringPooler.transactionShared || direct
+  const envCode = isOpensteadHosted
+    ? `DATABASE_URL="${runtime}"
+DIRECT_URL="${direct}"`
+    : getEnvCode({ connectionStringPooler, deploymentMode, isHighAvailability })
 
   const files = [
     {
-      name: '.env.local',
+      name: '.env',
       language: 'bash',
       code: envCode,
     },
     {
       name: 'prisma/schema.prisma',
       language: 'bash',
-      code: `
-generator client {
-  provider = "prisma-client-js"
+      code: `generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
-        `,
+
+model Todo {
+  id    Int    @id @default(autoincrement())
+  title String
+
+  @@map("todos")
+}`,
+    },
+    {
+      name: 'prisma.config.ts',
+      language: 'ts',
+      code: `import 'dotenv/config'
+import { defineConfig, env } from 'prisma/config'
+
+export default defineConfig({
+  schema: 'prisma/schema.prisma',
+  migrations: { path: 'prisma/migrations' },
+  datasource: { url: env('DIRECT_URL') },
+})`,
+    },
+    {
+      name: 'db.ts',
+      language: 'ts',
+      code: `import 'dotenv/config'
+import { PrismaPg } from '@prisma/adapter-pg'
+import { PrismaClient } from './generated/prisma/client'
+
+const connectionString = process.env.DATABASE_URL
+if (!connectionString) throw new Error('Set DATABASE_URL')
+const adapter = new PrismaPg({ connectionString })
+export const prisma = new PrismaClient({ adapter })`,
+    },
+    {
+      name: 'Generate client',
+      language: 'bash',
+      code: 'npx prisma generate',
     },
   ]
 
-  return <MultipleCodeBlock files={files} />
+  return (
+    <div className="flex flex-col gap-3">
+      <MultipleCodeBlock files={files} />
+      <p className="text-sm text-foreground-light">
+        For an existing database, run <code>npx prisma db pull</code> before generating the client.
+        For a new schema, create migrations on a development database and apply the reviewed files
+        with <code>npx prisma migrate deploy</code>.
+      </p>
+    </div>
+  )
 }
 
 export default ContentFile

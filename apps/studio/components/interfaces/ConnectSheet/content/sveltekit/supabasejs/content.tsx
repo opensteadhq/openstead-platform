@@ -8,34 +8,34 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `PUBLIC_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
         projectKeys?.publishableKey
-          ? `PUBLIC_SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
-          : `PUBLIC_SUPABASE_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
+          ? `PUBLIC_OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
+          : `PUBLIC_OPENSTEAD_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'src/lib/supabaseClient.js',
+      name: 'src/lib/opensteadClient.js',
       language: 'js',
       code: `
-import { createClient } from "@supabase/supabase-js";
-import { PUBLIC_SUPABASE_URL, ${projectKeys.publishableKey ? 'PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'PUBLIC_SUPABASE_ANON_KEY'} } from "$env/static/public"
+import { createClient } from "@openstead/client";
+import { PUBLIC_OPENSTEAD_URL, ${projectKeys.publishableKey ? 'PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'PUBLIC_OPENSTEAD_ANON_KEY'} } from "$env/static/public"
 
-const supabaseUrl = PUBLIC_SUPABASE_URL;
-const supabaseKey = ${projectKeys.publishableKey ? 'PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'PUBLIC_SUPABASE_ANON_KEY'};
+const opensteadUrl = PUBLIC_OPENSTEAD_URL;
+const opensteadKey = ${projectKeys.publishableKey ? 'PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'PUBLIC_OPENSTEAD_ANON_KEY'};
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const openstead = createClient(opensteadUrl, opensteadKey);
         `,
     },
     {
       name: 'src/routes/+page.server.js',
       language: 'js',
       code: `
-import { supabase } from "$lib/supabaseClient";
+import { openstead } from "$lib/opensteadClient";
 
 export async function load() {
-  const { data } = await supabase.from("countries").select();
+  const { data } = await openstead.from("countries").select();
   return {
     countries: data ?? [],
   };

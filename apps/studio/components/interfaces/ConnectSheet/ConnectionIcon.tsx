@@ -30,9 +30,11 @@ export const ConnectionIcon = ({
 
   const iconImgSrc = icon.startsWith('http')
     ? icon
-    : `${BASE_PATH}/img/${imageFolder}/${icon.toLowerCase()}${
-        shouldUseDarkMode && resolvedTheme?.includes('dark') ? '-dark' : ''
-      }${imageExtension}.svg`
+    : icon === 'openstead'
+      ? `${BASE_PATH}/img/openstead/${resolvedTheme?.includes('dark') ? 'mark-light' : 'mark-dark'}.svg`
+      : `${BASE_PATH}/img/${imageFolder}/${icon.toLowerCase()}${
+          shouldUseDarkMode && resolvedTheme?.includes('dark') ? '-dark' : ''
+        }${imageExtension}.svg`
 
   return (
     <img className={className} src={iconImgSrc} alt={`${icon} logo`} width={size} height={size} />

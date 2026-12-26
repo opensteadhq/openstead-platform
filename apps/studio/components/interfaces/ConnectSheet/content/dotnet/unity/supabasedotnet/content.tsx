@@ -3,8 +3,8 @@ import { MultipleCodeBlock } from 'ui-patterns/MultipleCodeBlock'
 import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Connect.types'
 
 const ContentFile = ({ projectKeys }: StepContentProps) => {
-  const supabaseUrl = projectKeys.apiUrl ?? 'your-project-url'
-  const supabaseKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
+  const opensteadUrl = projectKeys.apiUrl ?? 'your-project-url'
+  const opensteadKey = projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'
 
   const files = [
     {
@@ -26,8 +26,8 @@ public class SupabaseManager : MonoBehaviour
     // other scripts could run before InitializeAsync() finishes without it.
     public Task InitializationTask { get; private set; }
 
-    private const string Url = "${supabaseUrl}";
-    private const string Key = "${supabaseKey}";
+    private const string Url = "${opensteadUrl}";
+    private const string Key = "${opensteadKey}";
 
     private void Awake()
     {

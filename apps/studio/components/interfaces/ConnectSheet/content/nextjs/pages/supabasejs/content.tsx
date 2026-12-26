@@ -8,23 +8,23 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: [
-        `NEXT_PUBLIC_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
+        `NEXT_PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}`,
         projectKeys?.publishableKey
-          ? `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
-          : `NEXT_PUBLIC_SUPABASE_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
+          ? `NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY=${projectKeys.publishableKey}`
+          : `NEXT_PUBLIC_OPENSTEAD_ANON_KEY=${projectKeys.anonKey ?? 'your-anon-key'}`,
         '',
       ].join('\n'),
     },
     {
-      name: 'utils/supabase.ts',
+      name: 'utils/openstead.ts',
       language: 'ts',
       code: `
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@openstead/client";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_SUPABASE_ANON_KEY'}!;
+const opensteadUrl = process.env.NEXT_PUBLIC_OPENSTEAD_URL!;
+const opensteadKey = process.env.${projectKeys?.publishableKey ? 'NEXT_PUBLIC_OPENSTEAD_PUBLISHABLE_KEY' : 'NEXT_PUBLIC_OPENSTEAD_ANON_KEY'}!;
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const openstead = createClient(opensteadUrl, opensteadKey);
 `,
     },
     {
@@ -32,14 +32,14 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
       language: 'tsx',
       code: `
 import { useState, useEffect } from 'react'
-import { supabase } from '../utils/supabase'
+import { openstead } from '../utils/openstead'
 
 export default function Page() {
-  const [todos, setTodos] = useState([])
+  const [todos, setTodos] = useState<{ id: number; name: string }[]>([])
 
   useEffect(() => {
     async function getTodos() {
-      const { data: todos } = await supabase.from('todos').select()
+      const { data: todos } = await openstead.from('todos').select()
 
       if (todos) {
         setTodos(todos)

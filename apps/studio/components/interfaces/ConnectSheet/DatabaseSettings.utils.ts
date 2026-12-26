@@ -322,3 +322,26 @@ export const buildConnectionStringPooler = ({
     direct: connectionStringsShared.direct.uri,
   }
 }
+
+/** Hosted Openstead binds the database and both pool modes to the runtime host. */
+export function getOpensteadRuntimeConnections({
+  directPort,
+  transactionPort,
+  sessionPort,
+}: {
+  directPort?: number | null
+  transactionPort?: number | null
+  sessionPort?: number | null
+}): ConnectionStringPooler {
+  const uri = (port: number | null | undefined, secure = false) =>
+    port && Number.isInteger(port) && port > 0 && port <= 65535
+      ? `postgresql://postgres:[YOUR-DATABASE-PASSWORD]@127.0.0.1:${port}/postgres${secure ? '?sslmode=require' : ''}`
+      : ''
+
+  return {
+    direct: uri(directPort),
+    transactionShared: uri(transactionPort, true),
+    sessionShared: uri(sessionPort, true),
+    ipv4SupportedForDedicatedPooler: false,
+  }
+}

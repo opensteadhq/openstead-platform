@@ -5,37 +5,37 @@ import type { StepContentProps } from '@/components/interfaces/ConnectSheet/Conn
 const ContentFile = ({ projectKeys }: StepContentProps) => {
   const files = [
     {
-      name: 'environments/environment.ts',
+      name: 'src/environments/environment.ts',
       language: 'ts',
       code: `
 export const environment = {
-  supabaseUrl: '${projectKeys.apiUrl ?? 'your-project-url'}',
-  supabaseKey: '${projectKeys.publishableKey ?? 'your-publishable-key'}',
+  opensteadUrl: '${projectKeys.apiUrl ?? 'your-project-url'}',
+  opensteadKey: '${projectKeys.publishableKey ?? 'your-publishable-key'}',
 };
 `,
     },
     {
-      name: 'src/app/supabase.service.ts',
+      name: 'src/app/openstead.service.ts',
       language: 'ts',
       code: `
 import { Injectable } from '@angular/core';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@openstead/client';
 import { environment } from '../environments/environment';
 
 @Injectable({
   providedIn: 'root',
 })
-export class SupabaseService {
-  private supabase: SupabaseClient;
+export class OpensteadService {
+  private openstead: SupabaseClient;
   constructor() {
-    this.supabase = createClient(
-      environment.supabaseUrl,
-      environment.supabaseKey
+    this.openstead = createClient(
+      environment.opensteadUrl,
+      environment.opensteadKey
     );
   }
 
   getTodos() {
-    return this.supabase.from('todos').select('*');
+    return this.openstead.from('todos').select('*');
   }
 }
 `,
@@ -45,7 +45,7 @@ export class SupabaseService {
       language: 'ts',
       code: `
 import { Component, OnInit } from '@angular/core';
-import { SupabaseService } from './supabase.service';
+import { OpensteadService } from './openstead.service';
 
 @Component({
   selector: 'app-root',
@@ -55,14 +55,14 @@ import { SupabaseService } from './supabase.service';
 export class AppComponent implements OnInit {
   todos: any[] = [];
 
-  constructor(private supabaseService: SupabaseService) {}
+  constructor(private opensteadService: OpensteadService) {}
 
   async ngOnInit() {
     await this.loadTodos();
   }
 
   async loadTodos() {
-    const { data, error } = await this.supabaseService.getTodos();
+    const { data, error } = await this.opensteadService.getTodos();
     if (error) {
       console.error('Error fetching todos:', error);
     } else {
@@ -103,7 +103,7 @@ import { RouterModule } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 
 import { AppComponent } from './app.component';
-import { SupabaseService } from './supabase.service';
+import { OpensteadService } from './openstead.service';
 
 @NgModule({
   imports: [
@@ -113,7 +113,7 @@ import { SupabaseService } from './supabase.service';
     IonicModule.forRoot({ mode: 'ios' }),
   ],
   declarations: [AppComponent],
-  providers: [SupabaseService],
+  providers: [OpensteadService],
   bootstrap: [AppComponent],
 })
 export class AppModule {}

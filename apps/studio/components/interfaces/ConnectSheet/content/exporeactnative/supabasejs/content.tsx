@@ -8,20 +8,21 @@ const ContentFile = ({ projectKeys }: StepContentProps) => {
       name: '.env.local',
       language: 'bash',
       code: `
-EXPO_PUBLIC_SUPABASE_URL=${projectKeys.apiUrl ?? 'your-project-url'}
-EXPO_PUBLIC_SUPABASE_KEY=${projectKeys.publishableKey ?? 'your-publishable-key'}
+EXPO_PUBLIC_OPENSTEAD_URL=${projectKeys.apiUrl ?? 'your-project-url'}
+EXPO_PUBLIC_OPENSTEAD_KEY=${projectKeys.publishableKey ?? projectKeys.anonKey ?? 'your-publishable-key'}
         `,
     },
     {
-      name: 'utils/supabase.ts',
+      name: 'utils/openstead.ts',
       language: 'ts',
       code: `
+import 'react-native-url-polyfill/auto'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@openstead/client'
 
-export const supabase = createClient(
-  process.env.EXPO_PUBLIC_SUPABASE_URL!,
-  process.env.EXPO_PUBLIC_SUPABASE_KEY!,
+export const openstead = createClient(
+  process.env.EXPO_PUBLIC_OPENSTEAD_URL!,
+  process.env.EXPO_PUBLIC_OPENSTEAD_KEY!,
   {
     auth: {
       storage: AsyncStorage,
@@ -38,15 +39,15 @@ export const supabase = createClient(
       code: `
 import React, { useState, useEffect } from 'react';
 import { View, Text, FlatList } from 'react-native';
-import { supabase } from '../utils/supabase';
+import { openstead } from './utils/openstead';
 
 export default function App() {
-  const [todos, setTodos] = useState([]);
+  const [todos, setTodos] = useState<{ id: number; name: string }[]>([]);
 
   useEffect(() => {
     const getTodos = async () => {
       try {
-        const { data: todos, error } = await supabase.from('todos').select();
+        const { data: todos, error } = await openstead.from('todos').select();
 
         if (error) {
           console.error('Error fetching todos:', error.message);

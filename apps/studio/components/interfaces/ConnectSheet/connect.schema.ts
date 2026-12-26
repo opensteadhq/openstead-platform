@@ -28,12 +28,12 @@ export function normalizeMcpFeatures(features: string[], isPlatform: boolean): s
  * Base install commands for each library.
  */
 export const INSTALL_COMMANDS: Record<string, string> = {
-  supabasejs: 'npm install @supabase/supabase-js',
-  supabasepy: 'pip install supabase',
+  supabasejs: 'npm install @openstead/client',
+  supabasepy: 'python -m pip install flask supabase python-dotenv',
   supabaseflutter: 'flutter pub add supabase_flutter',
-  supabaseswift: 'swift package add-dependency https://github.com/supabase/supabase-swift',
-  supabasekt: 'implementation("io.github.jan-tennert.supabase:supabase-kt:VERSION")',
-  supabasedotnet: 'dotnet add package Openstead',
+  supabaseswift: 'https://github.com/supabase/supabase-swift',
+  supabasekt: 'implementation("io.github.jan-tennert.supabase:postgrest-kt:3.2.6")',
+  supabasedotnet: 'dotnet add package Supabase',
 }
 
 /**
@@ -44,8 +44,10 @@ export const INSTALL_COMMANDS: Record<string, string> = {
  */
 export const EXTRA_PACKAGES: Record<string, Record<string, string[]>> = {
   supabasejs: {
-    'nextjs/app': ['@supabase/ssr'],
-    remix: ['@supabase/ssr'],
+    'nextjs/app': ['@openstead/ssr'],
+    exporeactnative: ['@react-native-async-storage/async-storage', 'react-native-url-polyfill'],
+    refine: ['@refinedev/supabase'],
+    remix: ['@openstead/ssr'],
   },
 }
 
