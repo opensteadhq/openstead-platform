@@ -15,7 +15,7 @@ import { BASE_PATH, DOCS_URL } from '@/lib/constants'
 import { navigateToUrl } from '@/lib/navigation'
 import { useTrack } from '@/lib/telemetry/track'
 
-const DISCORD_URL = 'https://discord.supabase.com'
+const DISCORD_URL = 'https://discord.openstead.tech'
 const STATUS_URL = 'https://status.openstead.tech'
 
 type HelpOptionsListProps = {

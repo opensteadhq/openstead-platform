@@ -21,7 +21,7 @@ export const useSupportCommands = () => {
           id: 'discord-community',
           name: 'Ask Discord community',
           value: 'Support: Ask Discord community',
-          route: 'https://discord.supabase.com',
+          route: 'https://discord.openstead.tech',
           icon: () => <LifeBuoyIcon />,
         },
         {
