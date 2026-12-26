@@ -1,0 +1,57 @@
+.slide {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  will-change: opacity;
+}
+
+.active {
+  z-index: 1;
+  animation: reveal 2.4s ease-in-out both;
+}
+
+.halftone {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  animation: drift 24s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+
+[data-moving='true'] .halftone {
+  animation-play-state: running;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06) translate(-1%, -1%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide {
+    animation: none;
+    will-change: auto;
+  }
+  .halftone {
+    animation: none;
+  }
+}
+
+.backdrop {
+  background-image: url('data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAABwBQCdASogABIAPrVQoEwnJKMiKAqo4BaJQBYj5ohW3gAFm0+MfrjbpIVn8qHFBXIAopiAAP7ymeKd1KDsoBIMkE84JtVfXhffD7tgLfksZZtCZ4L9PdK8XSYhyneI2wsbYeSQuNubMB7tTReLr1JUz6CEntSaog7z0f/moTeHnTkgfHBcsAAA');
+  background-size: cover;
+  background-position: right;
+}

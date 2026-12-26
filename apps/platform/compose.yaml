@@ -84,6 +84,18 @@ services:
       GOTRUE_RATE_LIMIT_EMAIL_SENT: 200
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: /verify
       GOTRUE_MAILER_TEMPLATES_RECOVERY: http://host.docker.internal:8083/auth-templates/recovery
+      GOTRUE_MAILER_TEMPLATES_INVITE: http://host.docker.internal:8083/auth-templates/invite
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://host.docker.internal:8083/auth-templates/confirmation
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://host.docker.internal:8083/auth-templates/magic-link
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://host.docker.internal:8083/auth-templates/email-change
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://host.docker.internal:8083/auth-templates/reauthentication
+      GOTRUE_MAILER_TEMPLATES_PASSWORD_CHANGED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/password-changed-notification
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/email-changed-notification
+      GOTRUE_MAILER_TEMPLATES_PHONE_CHANGED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/phone-changed-notification
+      GOTRUE_MAILER_TEMPLATES_IDENTITY_LINKED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/identity-linked-notification
+      GOTRUE_MAILER_TEMPLATES_IDENTITY_UNLINKED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/identity-unlinked-notification
+      GOTRUE_MAILER_TEMPLATES_MFA_FACTOR_ENROLLED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/mfa-factor-enrolled-notification
+      GOTRUE_MAILER_TEMPLATES_MFA_FACTOR_UNENROLLED_NOTIFICATION: http://host.docker.internal:8083/auth-templates/mfa-factor-unenrolled-notification
       GOTRUE_MAILER_URLPATHS_RECOVERY: /verify
       GOTRUE_MAILER_URLPATHS_INVITE: /verify
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /verify

@@ -4,6 +4,7 @@ import { getAccessToken } from 'common'
 import { PropsWithChildren, useEffect } from 'react'
 import { cn } from 'ui'
 
+import { HalftoneBackground } from './HalftoneBackground'
 import { useStatusBanner } from '@/components/layouts/AppLayout/useStatusBanner'
 import {
   DestinationLogo,
@@ -251,13 +252,7 @@ export const SignInLayout = ({
             )}
           </main>
 
-          <aside className="relative hidden flex-1 overflow-hidden xl:flex" aria-hidden="true">
-            <img
-              src={`${BASE_PATH}/img/openstead/auth-halftone.webp`}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          </aside>
+          <HalftoneBackground />
         </div>
       </div>
     </>
