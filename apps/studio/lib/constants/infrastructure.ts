@@ -1,4 +1,4 @@
-import { AWS_REGIONS } from 'shared-data'
+import { AWS_REGIONS, plans } from 'shared-data'
 
 import type { components } from '@/data/api'
 import { useCustomContent } from '@/hooks/custom-content/useCustomContent'
@@ -17,11 +17,11 @@ export const MANAGED_BY = {
 
 export type ManagedBy = (typeof MANAGED_BY)[keyof typeof MANAGED_BY]
 
-export const PRICING_TIER_LABELS_ORG = {
-  FREE: 'Free - $0/month',
-  PRO: 'Pro - $25/month',
-  TEAM: 'Team - $599/month',
-}
+export const PRICING_TIER_LABELS_ORG = Object.fromEntries(
+  plans
+    .filter((plan) => typeof plan.priceMonthly === 'number')
+    .map((plan) => [plan.planId.toUpperCase(), `${plan.name} - $${plan.priceMonthly}/month`])
+)
 
 export const PRICING_TIER_PRODUCT_IDS = {
   FREE: 'tier_free',
