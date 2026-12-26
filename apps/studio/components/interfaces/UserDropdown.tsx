@@ -25,7 +25,7 @@ import { ProfileImage } from '@/components/ui/ProfileImage'
 import { UpgradePlanButton } from '@/components/ui/UpgradePlanButton'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useShowUpgradeCta } from '@/hooks/misc/useShowUpgradeCta'
-import { IS_PLATFORM } from '@/lib/constants'
+import { CHANGELOG_URL, IS_PLATFORM } from '@/lib/constants'
 import { useProfileNameAndPicture } from '@/lib/profile'
 import { useTrack } from '@/lib/telemetry/track'
 import { useAppStateSnapshot } from '@/state/app-state'
@@ -124,7 +124,7 @@ export function UserDropdown({
                 Feature previews
               </DropdownMenuItem>
               <DropdownMenuItem className="flex gap-2 cursor-pointer" asChild>
-                <a href="https://supabase.com/changelog" target="_blank" rel="noopener noreferrer">
+                <a href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer">
                   <ScrollTextIcon size={14} strokeWidth={1.5} className="text-foreground-lighter" />
                   Changelog
                 </a>

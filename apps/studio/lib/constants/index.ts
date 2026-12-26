@@ -82,6 +82,7 @@ export const STRIPE_PUBLIC_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLIC_KEY || ''
 
 export const USAGE_APPROACHING_THRESHOLD = 0.75
 
+export const CHANGELOG_URL = 'https://openstead.tech/changelog'
 export const DOCS_URL = process.env.NEXT_PUBLIC_DOCS_URL || 'https://openstead.tech/docs'
 export const SPECIAL_SYMBOLS_IN_PASSWORDS_DOCS_URL = `${DOCS_URL}/guides/database/postgres/roles#special-symbols-in-passwords`
 

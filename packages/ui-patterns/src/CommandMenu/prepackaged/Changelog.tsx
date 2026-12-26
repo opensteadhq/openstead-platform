@@ -1,16 +1,14 @@
 import { useRegisterCommands } from '..'
 import { Inbox } from 'lucide-react'
 
-import { BASE_PATH } from './shared/constants'
-
-const useChangelogCommand = ({ enabled = true }: { enabled?: boolean } = {}) => {
+const useChangelogCommand = ({ route, enabled = true }: { route: string; enabled?: boolean }) => {
   useRegisterCommands(
     'Updates',
     [
       {
         id: 'changelog',
         name: 'View changelog',
-        route: BASE_PATH ? 'https://supabase.com/changelog' : '/changelog',
+        route,
         icon: () => <Inbox />,
       },
     ],

@@ -27,6 +27,7 @@ import {
 } from '@/components/layouts/SQLEditorLayout/SqlEditor.Commands'
 import { useProjectLevelTableEditorCommands } from '@/components/layouts/TableEditorLayout/TableEditor.Commands'
 import { useLayoutNavCommands } from '@/components/layouts/useLayoutNavCommands'
+import { CHANGELOG_URL } from '@/lib/constants'
 
 export function CommandMenuInnerContent() {
   return (
@@ -58,7 +59,7 @@ export function StudioCommandMenu() {
     options: { orderSection: orderCommandSectionsByPriority, sectionMeta: { priority: 3 } },
   })
   useSupportCommands()
-  useChangelogCommand({ enabled: IS_PLATFORM })
+  useChangelogCommand({ route: CHANGELOG_URL, enabled: IS_PLATFORM })
   useThemeSwitcherCommands()
   useContextSearchCommands()
   useDatabaseEntitySearchCommands()
