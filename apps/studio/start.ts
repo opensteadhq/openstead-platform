@@ -1,7 +1,4 @@
-import {
-  sentryGlobalFunctionMiddleware,
-  sentryGlobalRequestMiddleware,
-} from '@sentry/tanstackstart-react'
+import { captureException } from '@instatus/otel/browser'
 import { createMiddleware, createStart } from '@tanstack/react-start'
 
 import { isCrossOriginRequest } from '@/lib/api/cross-origin'
@@ -51,13 +48,16 @@ const deploymentMiddleware = createMiddleware({ type: 'function' }).client(({ ne
   return next({ headers: deploymentId ? { 'x-deployment-id': deploymentId } : {} })
 })
 
-// Sentry's global middlewares go at the FRONT so they wrap the whole request /
-// server-function lifecycle — including errors that downstream code swallows
-// into a 500, which manual capture calls never see. The SDK's
-// Vite plugin can auto-wrap these arrays instead, but we disable that
-// (`autoInstrumentMiddleware: false` in vite.config.ts) and wire them
-// explicitly so the instrumentation is visible in source.
+const reportFunctionError = createMiddleware({ type: 'function' }).server(async ({ next }) => {
+  try {
+    return await next()
+  } catch (error) {
+    captureException(error)
+    throw error
+  }
+})
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [sentryGlobalRequestMiddleware, platformApiGuard, crossOriginGuard],
-  functionMiddleware: [sentryGlobalFunctionMiddleware, deploymentMiddleware],
+  requestMiddleware: [platformApiGuard, crossOriginGuard],
+  functionMiddleware: [reportFunctionError, deploymentMiddleware],
 }))

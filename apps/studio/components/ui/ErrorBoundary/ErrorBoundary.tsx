@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { AlertCircleIcon } from 'lucide-react'
 import { ErrorInfo } from 'react'
 import { ErrorBoundary as ReactErrorBoundary } from 'react-error-boundary'
@@ -61,14 +61,14 @@ export const ErrorBoundary = ({
   onReset,
 }: ErrorBoundaryProps) => {
   const handleError = (error: Error, info: ErrorInfo) => {
-    Sentry.withScope((scope) => {
+    Instatus.withScope((scope) => {
       scope.setExtra('componentStack', info.componentStack)
       if (sentryContext) {
         Object.entries(sentryContext).forEach(([key, value]) => {
           scope.setExtra(key, value)
         })
       }
-      Sentry.captureException(error)
+      Instatus.captureException(error)
     })
   }
 

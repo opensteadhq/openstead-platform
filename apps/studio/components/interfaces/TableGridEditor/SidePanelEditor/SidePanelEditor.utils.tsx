@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { PGTablePrimaryKey } from '@supabase/pg-meta'
 import pgMeta, {
   getAddForeignKeySQL,
@@ -606,7 +606,7 @@ export const createTable = async ({
   // Execute all table creation SQL in a single transaction
   toast.loading(`Creating table ${payload.name}...`, { id: toastId })
 
-  await Sentry.startSpan(
+  await Instatus.startSpan(
     { name: 'create_table.execute_sql', op: 'db.sql.transaction' },
     async (span) => {
       span.setAttribute('sql.statement_count', sqlStatements.length)
@@ -637,7 +637,7 @@ export const createTable = async ({
   }
 
   // Fetch the created table
-  const table = await Sentry.startSpan(
+  const table = await Instatus.startSpan(
     { name: 'create_table.fetch_table', op: 'db.table.fetch' },
     async () => {
       return await getTableQuery({
@@ -651,7 +651,7 @@ export const createTable = async ({
 
   // If the user is importing data via a spreadsheet
   if (importContent !== undefined) {
-    await Sentry.startSpan(
+    await Instatus.startSpan(
       { name: 'create_table.import_data', op: 'db.table.import' },
       async (span) => {
         const rowCount = importContent.file
@@ -752,7 +752,7 @@ export const createTable = async ({
     )
   }
 
-  await Sentry.startSpan(
+  await Instatus.startSpan(
     { name: 'create_table.prefetch_editor', op: 'db.table.prefetch' },
     async () => {
       await prefetchEditorTablePage({

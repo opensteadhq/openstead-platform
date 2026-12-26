@@ -3,7 +3,7 @@ import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 
 import { routeTree } from './routeTree.gen'
-import { initSentryTanStackClient } from './sentry.tanstack'
+import { initInstatusBrowser } from './instatus.tanstack'
 import { getQueryClient } from '@/data/query-client'
 import { parseSearch, stringifySearch } from '@/lib/router-search-params'
 
@@ -38,10 +38,8 @@ export function getRouter() {
     basepath: process.env.NEXT_PUBLIC_BASE_PATH || undefined,
   })
 
-  // Sentry init happens here — the earliest point with access to the router
-  // instance, which the tracing integration needs.
-  // No-op on the server and when no DSN is configured (see module).
-  initSentryTanStackClient(router)
+  // Initialize browser error capture before the router renders.
+  initInstatusBrowser()
 
   setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient })
 

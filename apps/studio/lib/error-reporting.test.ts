@@ -1,10 +1,10 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { describe, expect, it, vi } from 'vitest'
 
 import { captureCriticalError } from './error-reporting'
 import { classifyResponseError } from '@/data/error-classification'
 
-vi.mock('@sentry/react', () => ({
+vi.mock('@instatus/otel/browser', () => ({
   captureException: vi.fn(),
   withScope: vi.fn((cb: (scope: any) => void) => {
     const scope = { setTag: vi.fn() }
@@ -43,7 +43,7 @@ describe('captureCriticalError', () => {
   ])('does not capture %s', (_, error) => {
     captureCriticalError(error, 'context')
 
-    expect(Sentry.captureException).not.toHaveBeenCalled()
+    expect(Instatus.captureException).not.toHaveBeenCalled()
   })
 
   it.each<[string, Parameters<typeof captureCriticalError>[0], string]>([
@@ -80,7 +80,7 @@ describe('captureCriticalError', () => {
   ])('captures %s', (_, error, message) => {
     captureCriticalError(error, 'context')
 
-    expect(Sentry.captureException).toHaveBeenCalledWith(
+    expect(Instatus.captureException).toHaveBeenCalledWith(
       expect.objectContaining({ message, name: 'CriticalError' })
     )
   })

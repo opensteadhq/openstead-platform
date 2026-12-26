@@ -1,3 +1,5 @@
+import { RealUsers } from '@instatus/otel/tanstack-router'
+import { browserKey, release, serviceName } from '@/lib/instatus'
 /// <reference types="vite/client" />
 
 import 'react-data-grid/lib/styles.css'
@@ -17,7 +19,7 @@ import '@/styles/stripe.css'
 import '@/styles/ui.css'
 import 'ui-patterns/ShimmeringLoader/index.css'
 
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 import type { QueryClient } from '@tanstack/react-query'
 import { ReactQueryDevtoolsPanel } from '@tanstack/react-query-devtools'
@@ -301,10 +303,10 @@ function ErrorBoundaryRoute({ error }: ErrorComponentProps) {
   useEffect(() => {
     if (isReloading) return
 
-    Sentry.withScope((scope) => {
+    Instatus.withScope((scope) => {
       scope.setTag('routerErrorComponent', true)
       if (isChunkLoadError(error)) scope.setTag('chunkLoadError', true)
-      const eventId = Sentry.captureException(error)
+      const eventId = Instatus.captureException(error)
       if (eventId && error && typeof error === 'object') {
         Object.assign(error, { sentryId: eventId })
       }
@@ -477,6 +479,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
             ]}
           />
         )}
+        <RealUsers browserKey={browserKey} serviceName={serviceName} release={release} environment={import.meta.env.MODE} sessionSampleRate={0.25} />
         <Scripts />
       </body>
     </html>

@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { JwtPayload } from '@supabase/supabase-js'
 
 import { IS_PLATFORM } from '../constants'
@@ -85,7 +85,7 @@ export function createApiHandlers<M extends ApiMethod>(
         if (error instanceof InvalidJsonError) {
           return Response.json({ error: { message: 'Invalid JSON' } }, { status: 400 })
         }
-        Sentry.captureException(error)
+        Instatus.captureException(error)
         return Response.json({ error: { message: 'Internal Server Error' } }, { status: 500 })
       }
     }

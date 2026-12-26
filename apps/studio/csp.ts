@@ -158,6 +158,8 @@ export function getCSP() {
       : []),
     PUSHER_URL_WS,
     SENTRY_URL,
+    'https://api.instatus.com',
+    'https://api.dashboard.instatus.com',
   ].join(' ')
 
   const imgSrcDirective = [
@@ -211,6 +213,8 @@ export function getCSP() {
       : []),
     PUSHER_URL_WS,
     SENTRY_URL,
+    'https://api.instatus.com',
+    'https://api.dashboard.instatus.com',
     METRICS_URL,
   ].join(' ')
 

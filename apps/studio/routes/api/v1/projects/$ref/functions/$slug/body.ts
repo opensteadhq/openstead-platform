@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getFunctionsArtifactStore } from '@/lib/api/self-hosted/functions'
@@ -90,7 +90,7 @@ const GET = async ({ params }: { params: { ref?: string; slug?: string } }) => {
       headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
     })
   } catch (error) {
-    Sentry.captureException(error)
+    Instatus.captureException(error)
     // Generic message only — echoing the caught error can leak stack/internal
     // details to the client (CodeQL js/stack-trace-exposure).
     return new Response(JSON.stringify({ error: { message: 'Internal Server Error' } }), {

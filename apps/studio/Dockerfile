@@ -33,6 +33,7 @@ CMD ["pnpm", "dev:studio"]
 
 # Compile TanStack Start (Vite + Nitro)
 FROM dev AS build
+ARG NEXT_PUBLIC_COMMIT_SHA
 ARG NEXT_PUBLIC_IS_PLATFORM=true
 ARG NEXT_PUBLIC_ENVIRONMENT=production
 ARG NEXT_PUBLIC_SITE_URL
@@ -51,7 +52,12 @@ ARG NEXT_PUBLIC_STORAGE_KEY=openstead-auth
 ARG NEXT_PUBLIC_STRIPE_PUBLIC_KEY
 ARG NEXT_PUBLIC_HCAPTCHA_SITE_KEY
 RUN node -e "for (const key of ['NEXT_PUBLIC_SITE_URL','NEXT_PUBLIC_API_URL','NEXT_PUBLIC_GOTRUE_URL']) { if (new URL(process.env[key]).protocol !== 'https:') throw new Error(key+' must use HTTPS') }"
-RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter studio run build
+RUN --mount=type=secret,id=instatus_api_key \
+    if [ -s /run/secrets/instatus_api_key ]; then \
+      export INSTATUS_API_KEY="$(cat /run/secrets/instatus_api_key)" INSTATUS_SOURCEMAPS=1; \
+    fi && \
+    env -u INSTATUS_API_KEY NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter studio run build && \
+    bash scripts/instatus.sh sourcemaps '=apps/studio/.output/public'
 
 # Assemble the runtime tree at /srv. Nitro's node-server output is
 # self-contained (`.output/server` bundles the app with its traced

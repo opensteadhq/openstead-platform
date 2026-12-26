@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { SupportCategories } from '@supabase/shared-types/out/constants'
 import { safeLocalStorage, safeSessionStorage } from 'common'
 import { useEffect } from 'react'
@@ -40,7 +40,7 @@ export const SessionTimeoutModal = ({
 }: SessionTimeoutModalProps) => {
   useEffect(() => {
     if (visible) {
-      Sentry.captureException(new Error('Session error detected'))
+      Instatus.captureException(new Error('Session error detected'))
     }
   }, [visible])
 

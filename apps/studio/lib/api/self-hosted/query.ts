@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 
 import { constructHeaders } from '../apiHelpers'
 import { databaseErrorSchema, PgMetaDatabaseError, WrappedResult } from './types'
@@ -33,7 +33,7 @@ export async function executeQuery<T = unknown>({
     requestBody.parameters = parameters
   }
 
-  return await Sentry.startSpan({ name: 'pg-meta.query', op: 'db.query' }, async (span) => {
+  return await Instatus.startSpan({ name: 'pg-meta.query', op: 'db.query' }, async (span) => {
     const response = await fetch(`${PG_META_URL}/query`, {
       method: 'POST',
       headers: constructHeaders({

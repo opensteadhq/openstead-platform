@@ -1,6 +1,7 @@
 import { passkeyCheckPlugin } from './tests/manual/passkey-check.plugin'
 /* eslint-disable no-restricted-exports */
 
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -403,12 +404,20 @@ export default defineConfig(({ command, mode }) => {
   // for other frameworks. Mirror that behaviour by re-exposing the unprefixed
   // system vars under their `NEXT_PUBLIC_VERCEL_*` names so call sites that
   // predate the TanStack migration keep working.
+  let release = env.NEXT_PUBLIC_COMMIT_SHA || env.RENDER_GIT_COMMIT || env.VERCEL_GIT_COMMIT_SHA
+  if (!release) {
+    try {
+      release = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    } catch {
+      // Container builds can provide NEXT_PUBLIC_COMMIT_SHA without a Git checkout.
+    }
+  }
+  publicEnvDefines['process.env.NEXT_PUBLIC_COMMIT_SHA'] = JSON.stringify(release)
+  publicEnvDefines['process.env.INSTATUS_BUILD_RELEASE'] = JSON.stringify(release)
+
   const vercelPublicVars = [
     'VERCEL_ENV',
     'VERCEL_BRANCH_URL',
-    // Sentry release (sentry.tanstack.ts): the SDK silently drops session
-    // envelopes when the client has no release, so Release Health would send
-    // nothing.
     'VERCEL_GIT_COMMIT_SHA',
   ] as const
   for (const key of vercelPublicVars) {
@@ -460,8 +469,6 @@ export default defineConfig(({ command, mode }) => {
   const basePath = env.NEXT_PUBLIC_BASE_PATH || undefined
   // Self-hosted sign-in redirects straight to the default project, so there's nothing to prerender.
   const prerenderedRoutes = env.NEXT_PUBLIC_IS_PLATFORM === 'true' ? PRERENDERED_ROUTES : []
-  const shouldUploadSourceMaps =
-    process.env.SKIP_ASSET_UPLOAD !== '1' && !!process.env.SENTRY_AUTH_TOKEN
 
   // Self-hosted responses get the security headers via Nitro route rules. On Vercel they come from vercel.ts: a `/**` header route in
   // the Build Output config would stop matching before Nitro's asset and
@@ -511,6 +518,7 @@ export default defineConfig(({ command, mode }) => {
     // leaf chunk ahead of Lucide and prevents Lucide from fanning out into
     // ~100 individual per-icon modulepreload requests in the initial shell.
     build: {
+      sourcemap: env.INSTATUS_SOURCEMAPS === '1' ? 'hidden' : false,
       rollupOptions: {
         output: {
           manualChunks: (id) => {
@@ -588,7 +596,7 @@ export default defineConfig(({ command, mode }) => {
       // function (`.vercel/output`, preset auto-detected from `VERCEL`) and
       // the self-hosted node server (`.output`).
       nitro({
-        // Nitro controls both SSR and final server maps. Preserve source content for Sentry.
+        // Nitro controls both SSR and final server maps.
         sourcemap: true,
         experimental: { sourcemapMinify: false },
         // `server.ts` is TanStack Start's SSR entry, not a Nitro entry;
@@ -633,35 +641,6 @@ export default defineConfig(({ command, mode }) => {
         ...(basePath && { router: { basepath: basePath } }),
       }),
       viteReact(),
-      // Sentry's TanStack Start plugin(s) MUST be last so source maps reflect
-      // every prior transform. `sentryTanstackStart` returns an ARRAY of
-      // plugins (route patterns, source-map upload, middleware auto-wrap), so
-      // it's spread. Source-map UPLOAD is skipped gracefully without
-      // SENTRY_AUTH_TOKEN (and under SKIP_ASSET_UPLOAD). We disable the
-      // middleware auto-wrap because start.ts wires the Sentry global
-      // middlewares explicitly.
-      ...sentryForFinalOutputs({
-        org: process.env.SENTRY_ORG ?? 'supabase',
-        project: process.env.SENTRY_PROJECT ?? 'supabase-studio-tanstack',
-        authToken: process.env.SENTRY_AUTH_TOKEN,
-        autoInstrumentMiddleware: false,
-        silent: true,
-        sourcemaps: {
-          disable: !shouldUploadSourceMaps,
-          // Intermediate SSR maps must survive until Nitro composes the final server maps.
-          // Skipped uploads retain private server maps for local diagnostics.
-          filesToDeleteAfterUpload: [
-            path.join(rootDir, '.output/public/**/*.map'),
-            path.join(rootDir, '.vercel/output/static/**/*.map'),
-            ...(shouldUploadSourceMaps
-              ? [
-                  path.join(rootDir, '.output/server/**/*.map'),
-                  path.join(rootDir, '.vercel/output/functions/**/*.map'),
-                ]
-              : []),
-          ],
-        },
-      }),
     ],
   }
 })

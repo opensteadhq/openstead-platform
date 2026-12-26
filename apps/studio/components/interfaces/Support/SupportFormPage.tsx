@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { Loader2Icon, WrenchIcon } from 'lucide-react'
 import { useCallback, useReducer, type Dispatch, type PropsWithChildren } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
@@ -78,7 +78,7 @@ function SupportFormPageContent() {
   useStateTransition(state, 'submitting', 'error', (_, curr) => {
     toast.error(`Failed to submit support ticket: ${curr.message}`)
     if (curr.code !== 429) {
-      Sentry.captureMessage(`Failed to submit Support Form: ${curr.message}`)
+      Instatus.captureMessage(`Failed to submit Support Form: ${curr.message}`)
     }
     dispatch({ type: 'RETURN_TO_EDITING' })
   })

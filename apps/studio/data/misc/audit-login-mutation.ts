@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
@@ -28,7 +28,7 @@ export const useAddLoginEvent = ({
       await onSuccess?.(data, variables, context)
     },
     async onError(data, variables, context) {
-      Sentry.captureException(
+      Instatus.captureException(
         new Error("Failed to add login event to user's audit log", { cause: data })
       )
       if (onError === undefined) {

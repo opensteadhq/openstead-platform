@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { PGTable } from '@supabase/pg-meta'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'common'
@@ -392,7 +392,7 @@ export const SidePanelEditor = ({
       })
     } catch (error: any) {
       toast.error(`Failed to save row: ${error?.message ?? 'Unknown error'}`)
-      Sentry.captureException(error, { tags: { workflow: 'save-foreign-row' } })
+      Instatus.captureException(error, { tags: { workflow: 'save-foreign-row' } })
     }
   }
 
@@ -647,7 +647,7 @@ export const SidePanelEditor = ({
 
     try {
       if (action === 'create') {
-        await Sentry.startSpan(
+        await Instatus.startSpan(
           {
             name: 'Create Table',
             op: 'db.table.create',
@@ -706,7 +706,7 @@ export const SidePanelEditor = ({
 
               createTableSpan.setAttribute('table.created', 1)
 
-              await Sentry.startSpan(
+              await Instatus.startSpan(
                 { name: 'create_table.post_creation', op: 'db.table.post_creation' },
                 async () => {
                   if (isRealtimeEnabled) await updateTableRealtime(table, true)
@@ -721,7 +721,7 @@ export const SidePanelEditor = ({
               )
 
               // Invalidate queries for table creation
-              await Sentry.startSpan(
+              await Instatus.startSpan(
                 { name: 'create_table.cache_invalidation', op: 'cache.invalidate' },
                 async () => {
                   await Promise.all([
@@ -749,7 +749,7 @@ export const SidePanelEditor = ({
               onTableCreated(table)
             } catch (error) {
               createTableSpan.setAttribute('table.error', 1)
-              Sentry.captureException(error, {
+              Instatus.captureException(error, {
                 tags: { workflow: 'create-table' },
               })
               saveTableError = true

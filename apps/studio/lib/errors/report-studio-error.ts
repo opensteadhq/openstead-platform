@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 
 import { getErrorRouting, SAMPLE_ALWAYS, SAMPLE_NEVER } from './error-routing'
 import { classifyError } from '@/data/error-classification'
@@ -26,7 +26,7 @@ export function reportStudioError(
   if (sampleRate <= SAMPLE_NEVER) return
   if (err.errorEventId) return
 
-  const eventId = Sentry.captureException(err, {
+  const eventId = Instatus.captureException(err, {
     ...context,
     tags: {
       ...context?.tags,

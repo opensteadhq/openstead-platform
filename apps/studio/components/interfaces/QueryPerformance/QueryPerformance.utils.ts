@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import dayjs from 'dayjs'
 import duration from 'dayjs/plugin/duration'
 
@@ -42,7 +42,7 @@ export function captureQueryPerformanceError(
   error: unknown,
   context: QueryPerformanceErrorContext
 ) {
-  Sentry.withScope((scope) => {
+  Instatus.withScope((scope) => {
     scope.setTag('query-performance', 'true')
 
     scope.setContext('query-performance', {
@@ -55,7 +55,7 @@ export function captureQueryPerformanceError(
     })
 
     if (error instanceof Error) {
-      Sentry.captureException(error)
+      Instatus.captureException(error)
       return
     }
 
@@ -66,6 +66,6 @@ export function captureQueryPerformanceError(
       errorToCapture.cause = error
     }
 
-    Sentry.captureException(errorToCapture)
+    Instatus.captureException(errorToCapture)
   })
 }

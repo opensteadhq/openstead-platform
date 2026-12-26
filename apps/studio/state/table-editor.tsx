@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { PGColumn } from '@supabase/pg-meta'
 import { useConstant } from 'common'
 import { createContext, PropsWithChildren, useContext } from 'react'
@@ -110,7 +110,7 @@ export const createTableEditorState = () => {
     /* Tables */
     onAddTable: (templateData?: Partial<TableField>) => {
       // Record that the table creator was opened
-      Sentry.startSpan({ name: 'table_creator.opened', op: 'ui.action' }, (span) => {
+      Instatus.startSpan({ name: 'table_creator.opened', op: 'ui.action' }, (span) => {
         span.setAttribute('table_creator.opened', 1)
       })
 

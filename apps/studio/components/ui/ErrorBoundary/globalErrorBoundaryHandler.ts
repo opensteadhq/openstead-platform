@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { ErrorInfo } from 'react'
 
 import { getChunkLoadReloadDecision, isChunkLoadError } from '@/lib/chunk-load-error'
@@ -32,10 +32,10 @@ export const errorBoundaryHandler = (error: Error, _info: ErrorInfo) => {
     return
   }
 
-  Sentry.withScope(function (scope) {
+  Instatus.withScope(function (scope) {
     scope.setTag('globalErrorBoundary', true)
     if (isChunkLoadError(error)) scope.setTag('chunkLoadError', true)
-    const eventId = Sentry.captureException(error)
+    const eventId = Instatus.captureException(error)
     // Attach the Sentry event ID to the error object so it can be accessed by the error boundary
     if (eventId && error && typeof error === 'object') {
       ;(error as Error & { sentryId?: string }).sentryId = eventId

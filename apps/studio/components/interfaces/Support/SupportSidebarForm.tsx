@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useFlag } from 'common'
 import { Loader2Icon } from 'lucide-react'
 import { useCallback, useReducer } from 'react'
@@ -67,7 +67,7 @@ export function SupportForm({ initialParams }: SupportFormProps) {
   useStateTransition(state, 'submitting', 'error', (_, curr) => {
     toast.error(`Failed to submit support ticket: ${curr.message}`)
     if (curr.code !== 429) {
-      Sentry.captureMessage(`Failed to submit Support Form: ${curr.message}`)
+      Instatus.captureMessage(`Failed to submit Support Form: ${curr.message}`)
     }
     dispatch({ type: 'RETURN_TO_EDITING' })
   })

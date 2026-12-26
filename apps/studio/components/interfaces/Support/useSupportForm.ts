@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import * as Sentry from '@sentry/react'
+import { captureMessage } from '@instatus/otel/browser'
+import { hasConsented } from 'common/consent-state'
 import { useEffect, useRef, useState, type Dispatch } from 'react'
 import { useForm, useWatch, type DefaultValues, type UseFormReturn } from 'react-hook-form'
 
@@ -67,12 +68,12 @@ export function useSupportForm(
     // Tracks which dashboard errors send users to the support form via a prefilled subject, so a
     // spike in one pattern can be alerted on without waiting for tickets to be submitted.
     const prefilledSubject = params.subject.trim().slice(0, 100)
-    if (prefilledSubject) {
-      Sentry.metrics.count('support.prefilled_landing', 1, {
-        attributes: {
-          subject: prefilledSubject,
-          ...(params.errorCode ? { error_code: params.errorCode } : {}),
-        },
+    if (prefilledSubject && hasConsented()) {
+      captureMessage('support.prefilled_landing', {
+        level: 'info',
+        tags: params.errorCode && /^[a-z0-9_]{1,64}$/.test(params.errorCode)
+          ? { error_code: params.errorCode }
+          : {},
       })
     }
 

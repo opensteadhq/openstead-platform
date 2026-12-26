@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { FeatureFlagContext, useFlag, useParams } from 'common'
 import dayjs from 'dayjs'
@@ -285,7 +285,7 @@ export const useSharedAPIReport = ({
           }
           return data
         } catch (err) {
-          Sentry.captureException({ message: 'Shared API Report Error', data: { error: err } })
+          Instatus.captureException({ message: 'Shared API Report Error', data: { error: err } })
           throw err
         }
       },

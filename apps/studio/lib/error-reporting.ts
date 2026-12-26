@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 
 import type { StudioError } from '@/lib/errors/studio-errors'
 import { isStudioError } from '@/lib/errors/studio-errors'
@@ -108,11 +108,11 @@ function captureMessage({ message, context }: CaptureMessageOptions) {
   // Use captureException (vs captureMessage) so these appear as exceptions in Sentry
   // and can have dedicated alert rules. Grouping is still by message since all
   // CriticalErrors share the same synthetic stack trace.
-  Sentry.withScope((scope) => {
+  Instatus.withScope((scope) => {
     scope.setTag('critical', 'true')
     scope.setTag('context', context)
     const error = new Error(message)
     error.name = `CriticalError`
-    Sentry.captureException(error)
+    Instatus.captureException(error)
   })
 }

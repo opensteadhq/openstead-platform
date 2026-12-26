@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import {
   PageTelemetry,
   posthogClient,
@@ -71,16 +71,13 @@ export function Telemetry() {
   }, [user?.id, user?.created_at, organizations])
 
   useEffect(() => {
-    // don't set the sentry user id if the user hasn't logged in (so that Sentry errors show null user id instead of anonymous id)
-    if (user?.id) {
-      Sentry.setUser({ id: user.id })
-    }
+    Instatus.setUser(user?.id ? { id: user.id } : null)
 
-    // Tag Sentry events with the current project ref and customer org slug so backend/
+    // Tag error events with the current project ref and customer org slug so backend/
     // frontend errors can be filtered by project / org. Passing a null value clears
     // the tag, so stale values don't leak across navigation.
-    Sentry.setTag('project_ref', projectRef ?? null)
-    Sentry.setTag('org_slug', organization?.slug ?? null)
+    Instatus.setTag('project_ref', projectRef ?? null)
+    Instatus.setTag('org_slug', organization?.slug ?? null)
   }, [user?.id, projectRef, organization?.slug])
 
   return (

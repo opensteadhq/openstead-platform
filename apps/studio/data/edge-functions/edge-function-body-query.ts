@@ -1,5 +1,5 @@
 import { getMultipartBoundary, parseMultipartStream } from '@mjackson/multipart-parser'
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useQuery } from '@tanstack/react-query'
 
 import { edgeFunctionsKeys } from './keys'
@@ -86,7 +86,7 @@ export async function getEdgeFunctionBody(
     }
   } catch (error) {
     if (error instanceof Error) {
-      Sentry.captureException(error, {
+      Instatus.captureException(error, {
         extra: { error, data, response, boundary },
       })
     }

@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { IS_PLATFORM, useFeatureFlags } from 'common'
 
 import { useLocalStorageQuery } from '@/hooks/misc/useLocalStorage'
@@ -60,9 +60,9 @@ export function usePHFlag<T = string | boolean>(name: string) {
       trackFeatureFlag({ feature_flag_name: name, feature_flag_value: flagValue })
       setTrackedValue(flagValue as string)
     } catch (error: any) {
-      Sentry.withScope((scope) => {
+      Instatus.withScope((scope) => {
         scope.setTag('type', 'phTrackFailure')
-        Sentry.captureException(error)
+        Instatus.captureException(error)
       })
       console.error(error.message)
     }

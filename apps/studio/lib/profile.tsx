@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useIsLoggedIn, useUser } from 'common'
@@ -73,12 +73,12 @@ export const ProfileProvider = ({ children }: PropsWithChildren<{}>) => {
         // The profile already exists (e.g. GET hit a lagging replica, or it was created
         // elsewhere), so the earlier "not found" is stale. Refetch rather than leaving the
         // user stuck on the cached error. Sentry capture is kept to monitor how often this occurs.
-        Sentry.captureMessage('Profile already exists: ' + error.message)
+        Instatus.captureMessage('Profile already exists: ' + error.message)
         queryClient.invalidateQueries({ queryKey: profileKeys.profile() })
         queryClient.invalidateQueries({ queryKey: organizationKeys.list() })
         queryClient.invalidateQueries({ queryKey: permissionKeys.list() })
       } else {
-        Sentry.captureMessage('Failed to create users profile: ' + error.message)
+        Instatus.captureMessage('Failed to create users profile: ' + error.message)
         toast.error('Failed to create your profile. Please refresh to try again.')
       }
     },

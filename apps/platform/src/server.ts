@@ -1,3 +1,5 @@
+import './instatus.ts'
+import { close } from '@instatus/otel/node'
 import { reconcileRuntimeEndpoints } from './runtime-endpoints.ts'
 import { runtimePreflight } from './runtime-preflight.ts'
 import { reconcileProjectResourceLimits } from './project-resource-limits.ts'
@@ -226,6 +228,7 @@ async function shutdown() {
   await stopEdgeLogCollectors()
   await stopAuthLogCollectors()
   await sql.end({ timeout: 5 })
+  await close(2000)
   process.exit(0)
 }
 process.once('SIGINT', shutdown)

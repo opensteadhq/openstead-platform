@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import type { components } from 'api-types'
 
 import { post } from '@/data/fetchers'
@@ -34,7 +34,7 @@ export async function syncConversationMessagesToFront(
   })
 
   if (error) {
-    Sentry.captureException(error)
+    Instatus.captureException(error)
     return null
   }
 
@@ -49,7 +49,7 @@ export async function escalateConversationInFront(
   })
 
   if (error) {
-    Sentry.captureException(error)
+    Instatus.captureException(error)
     return null
   }
 
@@ -64,7 +64,7 @@ export async function resolveConversationInFront(
   })
 
   if (error) {
-    Sentry.captureException(error)
+    Instatus.captureException(error)
     return null
   }
 

@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react'
+import * as Instatus from '@instatus/otel/browser'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { getAccessToken } from 'common'
@@ -61,7 +61,7 @@ function ForgotPasswordMfaPage() {
         }
       })
       .catch((error) => {
-        Sentry.captureException(error)
+        Instatus.captureException(error)
         console.error('Auth initialization error:', error)
         toast.error('Failed to initialize authentication. Please try again.')
         setLoading(false)

@@ -1,3 +1,5 @@
+import { captureException, startSpan } from '@instatus/otel/node'
+import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api'
 import { attachCliCompatibility } from './cli-compatibility.ts'
 import { runtimeRouting } from './runtime-routing.ts'
 import { experienceStatus } from './experience-status.ts'
@@ -84,6 +86,34 @@ import { authenticate, membership, type Env } from './security.ts'
 import { sql } from './database.ts'
 
 export const app = new Hono<Env>()
+const meter = metrics.getMeter('openstead-platform')
+const requestCount = meter.createCounter('http.server.requests')
+const requestDuration = meter.createHistogram('http.server.request.duration', { unit: 's' })
+
+app.use('*', (c, next) => {
+  const parent = propagation.extract(context.active(), c.req.raw.headers, {
+    keys: (headers) => [...headers.keys()],
+    get: (headers, key) => headers.get(key) ?? undefined,
+  })
+
+  return context.with(parent, () =>
+    startSpan({ name: `platform ${c.req.method}` }, async (span) => {
+      const started = performance.now()
+      try {
+        await next()
+      } finally {
+        const attributes = {
+          'http.request.method': c.req.method,
+          'http.response.status_code': c.res.status,
+        }
+        span.setAttributes(attributes)
+        if (c.res.status >= 500) span.setStatus({ code: SpanStatusCode.ERROR })
+        requestCount.add(1, attributes)
+        requestDuration.record((performance.now() - started) / 1000, attributes)
+      }
+    })
+  )
+})
 app.use('*', (c, next) =>
   bodyLimit({
     maxSize:
@@ -111,6 +141,8 @@ const dashboardCors = cors({
     'Version',
     'Idempotency-Key',
     'X-Request-Id',
+    'traceparent',
+    'tracestate',
     'X-Client-Info',
     'x-openstead-query-id',
     'X-Pg-Application-Name',
@@ -438,6 +470,11 @@ app.onError((error, c) => {
     )
   }
   if (error instanceof HTTPException) return c.json({ message: error.message }, error.status)
+  // Error messages from downstream services can contain account or database data.
+  const report = new Error('Account operation failed')
+  report.name = error.name
+  trace.getActiveSpan()?.recordException(report)
+  captureException(report)
   console.error('Account operation failed', error instanceof Error ? error.name : 'UnknownError')
   return c.json(
     {

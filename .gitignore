@@ -175,3 +175,4 @@ apps/ui-library/registry/default/blocks/mcp-server/supabase/functions/mcp-server
 # Local durable service logs
 /apps/platform/.data/
 /apps/studio/tests/manual/*.local.json
+!vendor/instatus-otel-0.2.0.tgz
