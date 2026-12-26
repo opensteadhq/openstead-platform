@@ -1,16 +1,54 @@
-/*
- * Font setup. The CSS var names MUST match what the theme/Tailwind consume:
- *   --font-sans            -> body (Inter)          [theme.css: --font-sans]
- *   --font-heading         -> headings (Manrope)    [globals.css @theme inline]
- *   --font-source-code-pro -> mono (Source Code Pro)
- *
- * All three families are vendored under fonts/ so nothing depends on the
- * Google Fonts CDN at runtime — important for self-hosted / offline studio.
- * Weight ranges: Inter 100–900, Source Code Pro 200–900, Manrope 200–800
- * (Manrope has no italic).
- */
+/* Studio interface fonts and fallbacks are bundled locally for offline use. */
 
-/* Inter — body (--font-sans) */
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-SemiBold.woff2') format('woff2');
+  font-weight: 500 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-SemiBoldItalic.woff2') format('woff2');
+  font-weight: 500 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Aileron';
+  src: url('../fonts/aileron/Aileron-BoldItalic.woff2') format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Inter — body fallback */
 @font-face {
   font-family: 'Inter';
   src: url('../fonts/inter/InterVariable.woff2') format('woff2');
@@ -27,7 +65,7 @@
   font-display: swap;
 }
 
-/* Manrope — headings (--font-heading). Latin + Latin-ext subsets, standard
+/* Manrope — heading fallback. Latin + Latin-ext subsets, standard
  * Google Fonts unicode-ranges. No italic axis. */
 @font-face {
   font-family: Manrope;
@@ -69,7 +107,7 @@
 }
 
 :root {
-  --font-sans: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --font-heading: 'Manrope', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-sans: 'Aileron', 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-heading: 'Aileron', 'Manrope', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-source-code-pro: 'Source Code Pro', 'Office Code Pro', Menlo, monospace;
 }

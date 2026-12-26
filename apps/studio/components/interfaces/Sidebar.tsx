@@ -35,6 +35,7 @@ import {
   useSidebar,
 } from 'ui'
 
+import { DeployIcon } from '../ui/DeployIcon'
 import { Shortcut } from '../ui/Shortcut'
 import { Route } from '../ui/ui.types'
 import {
@@ -414,6 +415,12 @@ const OrganizationLinks = () => {
       key: 'projects',
       icon: <BoxesIcon size={ICON_SIZE} strokeWidth={ICON_STROKE_WIDTH} />,
       shortcutId: SHORTCUT_IDS.NAV_ORG_PROJECTS,
+    },
+    {
+      label: 'Deploy',
+      href: `/org/${organizationSlug}/deploy`,
+      key: 'deploy',
+      icon: <DeployIcon size={ICON_SIZE} />,
     },
     {
       label: 'Team',

@@ -23,6 +23,7 @@ import {
 import { OrgMenuItem } from './OrgMenuItem'
 import { orgItemHasSubmenu, useOrgMenuNavigation } from './useOrgMenuNavigation'
 import { ICON_SIZE, ICON_STROKE_WIDTH } from '@/components/interfaces/Sidebar'
+import { DeployIcon } from '@/components/ui/DeployIcon'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import { useTrack } from '@/lib/telemetry/track'
@@ -72,6 +73,12 @@ export function OrgMenuContent({ onCloseSheet }: OrgMenuContentProps) {
         href: `/org/${organizationSlug}`,
         key: 'projects',
         icon: <BoxesIcon size={ICON_SIZE} strokeWidth={ICON_STROKE_WIDTH} />,
+      },
+      {
+        label: 'Deploy',
+        href: `/org/${organizationSlug}/deploy`,
+        key: 'deploy',
+        icon: <DeployIcon size={ICON_SIZE} />,
       },
       {
         label: 'Team',

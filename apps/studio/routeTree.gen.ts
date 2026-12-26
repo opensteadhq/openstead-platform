@@ -97,6 +97,7 @@ import { Route as AppOrgSlugAppsRouteImport } from './routes/_app/org/$slug/apps
 import { Route as AppOrgSlugAuditRouteImport } from './routes/_app/org/$slug/audit'
 import { Route as AppOrgSlugAuditLogDrainsRouteImport } from './routes/_app/org/$slug/audit-log-drains'
 import { Route as AppOrgSlugBillingRouteImport } from './routes/_app/org/$slug/billing'
+import { Route as AppOrgSlugDeployRouteImport } from './routes/_app/org/$slug/deploy'
 import { Route as AppOrgSlugDocumentsRouteImport } from './routes/_app/org/$slug/documents'
 import { Route as AppOrgSlugGeneralRouteImport } from './routes/_app/org/$slug/general'
 import { Route as AppOrgSlugIntegrationsRouteImport } from './routes/_app/org/$slug/integrations'
@@ -764,6 +765,11 @@ const AppOrgSlugAuditLogDrainsRoute =
 const AppOrgSlugBillingRoute = AppOrgSlugBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
+  getParentRoute: () => AppOrgSlugRoute,
+} as any)
+const AppOrgSlugDeployRoute = AppOrgSlugDeployRouteImport.update({
+  id: '/deploy',
+  path: '/deploy',
   getParentRoute: () => AppOrgSlugRoute,
 } as any)
 const AppOrgSlugDocumentsRoute = AppOrgSlugDocumentsRouteImport.update({
@@ -2119,6 +2125,7 @@ export interface FileRoutesByFullPath {
   '/org/$slug/audit': typeof AppOrgSlugAuditRoute
   '/org/$slug/audit-log-drains': typeof AppOrgSlugAuditLogDrainsRoute
   '/org/$slug/billing': typeof AppOrgSlugBillingRoute
+  '/org/$slug/deploy': typeof AppOrgSlugDeployRoute
   '/org/$slug/documents': typeof AppOrgSlugDocumentsRoute
   '/org/$slug/general': typeof AppOrgSlugGeneralRoute
   '/org/$slug/integrations': typeof AppOrgSlugIntegrationsRoute
@@ -2414,6 +2421,7 @@ export interface FileRoutesByTo {
   '/org/$slug/audit': typeof AppOrgSlugAuditRoute
   '/org/$slug/audit-log-drains': typeof AppOrgSlugAuditLogDrainsRoute
   '/org/$slug/billing': typeof AppOrgSlugBillingRoute
+  '/org/$slug/deploy': typeof AppOrgSlugDeployRoute
   '/org/$slug/documents': typeof AppOrgSlugDocumentsRoute
   '/org/$slug/general': typeof AppOrgSlugGeneralRoute
   '/org/$slug/integrations': typeof AppOrgSlugIntegrationsRoute
@@ -2721,6 +2729,7 @@ export interface FileRoutesById {
   '/_app/org/$slug/audit': typeof AppOrgSlugAuditRoute
   '/_app/org/$slug/audit-log-drains': typeof AppOrgSlugAuditLogDrainsRoute
   '/_app/org/$slug/billing': typeof AppOrgSlugBillingRoute
+  '/_app/org/$slug/deploy': typeof AppOrgSlugDeployRoute
   '/_app/org/$slug/documents': typeof AppOrgSlugDocumentsRoute
   '/_app/org/$slug/general': typeof AppOrgSlugGeneralRoute
   '/_app/org/$slug/integrations': typeof AppOrgSlugIntegrationsRoute
@@ -3031,6 +3040,7 @@ export interface FileRouteTypes {
     | '/org/$slug/audit'
     | '/org/$slug/audit-log-drains'
     | '/org/$slug/billing'
+    | '/org/$slug/deploy'
     | '/org/$slug/documents'
     | '/org/$slug/general'
     | '/org/$slug/integrations'
@@ -3326,6 +3336,7 @@ export interface FileRouteTypes {
     | '/org/$slug/audit'
     | '/org/$slug/audit-log-drains'
     | '/org/$slug/billing'
+    | '/org/$slug/deploy'
     | '/org/$slug/documents'
     | '/org/$slug/general'
     | '/org/$slug/integrations'
@@ -3632,6 +3643,7 @@ export interface FileRouteTypes {
     | '/_app/org/$slug/audit'
     | '/_app/org/$slug/audit-log-drains'
     | '/_app/org/$slug/billing'
+    | '/_app/org/$slug/deploy'
     | '/_app/org/$slug/documents'
     | '/_app/org/$slug/general'
     | '/_app/org/$slug/integrations'
@@ -4577,6 +4589,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/org/$slug/billing'
       preLoaderRoute: typeof AppOrgSlugBillingRouteImport
+      parentRoute: typeof AppOrgSlugRoute
+    }
+    '/_app/org/$slug/deploy': {
+      id: '/_app/org/$slug/deploy'
+      path: '/deploy'
+      fullPath: '/org/$slug/deploy'
+      preLoaderRoute: typeof AppOrgSlugDeployRouteImport
       parentRoute: typeof AppOrgSlugRoute
     }
     '/_app/org/$slug/documents': {
@@ -6149,6 +6168,7 @@ interface AppOrgSlugRouteChildren {
   AppOrgSlugAuditRoute: typeof AppOrgSlugAuditRoute
   AppOrgSlugAuditLogDrainsRoute: typeof AppOrgSlugAuditLogDrainsRoute
   AppOrgSlugBillingRoute: typeof AppOrgSlugBillingRoute
+  AppOrgSlugDeployRoute: typeof AppOrgSlugDeployRoute
   AppOrgSlugDocumentsRoute: typeof AppOrgSlugDocumentsRoute
   AppOrgSlugGeneralRoute: typeof AppOrgSlugGeneralRoute
   AppOrgSlugIntegrationsRoute: typeof AppOrgSlugIntegrationsRoute
@@ -6167,6 +6187,7 @@ const AppOrgSlugRouteChildren: AppOrgSlugRouteChildren = {
   AppOrgSlugAuditRoute: AppOrgSlugAuditRoute,
   AppOrgSlugAuditLogDrainsRoute: AppOrgSlugAuditLogDrainsRoute,
   AppOrgSlugBillingRoute: AppOrgSlugBillingRoute,
+  AppOrgSlugDeployRoute: AppOrgSlugDeployRoute,
   AppOrgSlugDocumentsRoute: AppOrgSlugDocumentsRoute,
   AppOrgSlugGeneralRoute: AppOrgSlugGeneralRoute,
   AppOrgSlugIntegrationsRoute: AppOrgSlugIntegrationsRoute,
