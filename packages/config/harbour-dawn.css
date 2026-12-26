@@ -1,0 +1,49 @@
+/* Openstead uses Harbour Dawn accents with Pale Noir dark surfaces. */
+:root {
+  --openstead-ink: #121316;
+  --openstead-paper: #edebe6;
+  --openstead-apricot: #e8b07c;
+  --openstead-steel: #2f4756;
+  --openstead-mist: #e9eef0;
+}
+
+:root,
+[data-theme='dark'],
+[data-theme='light'],
+.dark,
+.light {
+  --primary-solid: var(--openstead-apricot);
+  --primary-solid-foreground: var(--openstead-ink);
+  --primary-solid-hover: oklch(
+    from var(--primary-solid)
+      calc(l + var(--button-fill-hover-delta) * sign(var(--tone-span))) c h
+  );
+}
+
+[data-theme='dark'],
+.dark {
+  --surface: 0.187;
+  --surface-hue: 270;
+  --background: var(--openstead-ink);
+  --foreground: color-mix(
+    in oklch,
+    var(--openstead-paper) calc(var(--contrast-text) * 100%),
+    var(--openstead-ink)
+  );
+  --foreground-contrast: var(--openstead-ink);
+  --primary: var(--openstead-apricot);
+  --primary-foreground: var(--openstead-ink);
+  --primary-bright: var(--openstead-apricot);
+  --sidebar-accent: var(--openstead-steel);
+  --openstead-diagram-ink: #a9c0cc;
+}
+
+[data-theme='light'],
+.light {
+  --secondary: var(--openstead-mist);
+  --primary: #82441f;
+  --primary-foreground: var(--openstead-mist);
+  --primary-bright: var(--openstead-steel);
+  --sidebar-accent: var(--openstead-mist);
+  --openstead-diagram-ink: var(--openstead-steel);
+}
