@@ -16,6 +16,24 @@ import { projectAccess } from './projects.ts'
 import { checkProjectEdgeHealth } from './project-edge-runtime.ts'
 import { openRuntimeSecrets } from './project-runtime.ts'
 export const projectGateway = new Hono<Env>()
+projectGateway.get('/project/:ref/', async (c) => {
+  const ref = c.req.param('ref')
+  if (!/^[a-f0-9]{20}$/.test(ref))
+    throw new HTTPException(404, { message: 'Project not found.' })
+  const [project] = await sql`select 1 from openstead.projects where ref=${ref} and status<>'REMOVED'`
+  if (!project) throw new HTTPException(404, { message: 'Project not found.' })
+  const { origin, pathPrefix } = projectPublicRequest(ref, c.req.url)
+  const base = origin + pathPrefix
+  c.header('X-Robots-Tag', 'noindex')
+  return c.json({
+    message: 'Openstead project API',
+    auth: base + '/auth/v1',
+    rest: base + '/rest/v1',
+    graphql: base + '/graphql/v1',
+    storage: base + '/storage/v1',
+    functions: base + '/functions/v1',
+  })
+})
 projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'), true)
   if (p.mfa_enforced && !c.get('mfaVerified'))

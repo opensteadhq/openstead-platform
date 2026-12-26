@@ -32,6 +32,19 @@ export async function runMailDelivery(
       const [m] =
         await tx`select * from openstead.account_mail where sent_at is null and failed_at is null and next_attempt_at<=now() and (${recipients ?? null}::text[] is null or recipient=any(${recipients ?? null}::text[])) order by next_attempt_at,id limit 1 for update skip locked`
       if (!m) return false
+      if (m.dedup_key?.startsWith('project-idle:')) {
+        const [relevant] = await tx`
+          select 1 from openstead.project_activity a
+          join openstead.projects p on p.ref=a.project_ref
+          left join openstead.billing_accounts b on b.organization_id=p.organization_id
+          where a.warning_mail_id=${m.id} and a.warning_organization_id=p.organization_id
+            and p.status='ACTIVE_HEALTHY' and coalesce(b.plan,'free')='free'
+        `
+        if (!relevant) {
+          await tx`delete from openstead.account_mail where id=${m.id}`
+          return true
+        }
+      }
       try {
         const messageId =
           '<' +

@@ -1,3 +1,4 @@
+import { recordProjectActivity } from './project-inactivity.ts'
 import { requireQuota } from './quota-worker.ts'
 import { ensureEventTriggerManagement } from './project-event-triggers.ts'
 import { registerEditorJob, cancelEditorJob } from './sql-editor-jobs.ts'
@@ -273,6 +274,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
     })
     if (write) await db`notify pgrst,'reload schema'`
     status = 'success'
+    if (editorQuery)
+      await recordProjectActivity(p.ref).catch(() => console.error('Could not record project activity.'))
     return c.json(result)
   } catch (error) {
     if (error instanceof HTTPException) throw error

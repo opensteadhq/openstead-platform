@@ -33,7 +33,8 @@ function percentage(used: number | undefined, total: number | undefined) {
 }
 
 export function getDatabaseReportSummary(
-  data: InfraMonitoringResponse | undefined
+  data: InfraMonitoringResponse | undefined,
+  diskMode: 'percent' | 'database-bytes' = 'percent'
 ): DatabaseReportSummaryMetrics {
   if (!data || !('series' in data)) {
     return { cpu: undefined, memory: undefined, disk: undefined, connections: undefined }
@@ -65,7 +66,7 @@ export function getDatabaseReportSummary(
   return {
     cpu: getAverage('avg_cpu_usage'),
     memory: percentage(getAverage('ram_usage_used'), getAverage('ram_usage_total')),
-    disk: percentage(diskUsed, getAverage('disk_fs_size')),
+    disk: diskMode === 'database-bytes' ? database : percentage(diskUsed, getAverage('disk_fs_size')),
     connections:
       connections.length > 0
         ? Math.round(connections.reduce((peak, current) => Math.max(peak, current), 0))

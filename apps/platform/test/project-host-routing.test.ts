@@ -133,3 +133,12 @@ test('forwards a chunked upload from the Node HTTP adapter', async () => {
     server.close()
   }
 })
+
+test('routes the project home path through the runtime gateway', async () => {
+  const rootApp = new Hono()
+  rootApp.use('*', runtimeRouting(settings))
+  rootApp.get('/project/:ref/', (c) => c.json({ ref: c.req.param('ref') }))
+  const result = await routeProjectHost(rootApp.fetch, settings)(new Request(host + '/'))
+  assert.equal(result.status, 200)
+  assert.deepEqual(await result.json(), { ref })
+})

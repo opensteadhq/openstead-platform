@@ -20,7 +20,8 @@ export type Job = {
   project_ref: string
   action: Action
   previous_status: string
-  actor_id: string
+  actor_id: string | null
+  inactivity_triggered?: boolean
 }
 export const transitions: Record<
   Action,
@@ -76,6 +77,24 @@ export async function runProjectLifecycle() {
       RuntimeProject[]
     >`select * from openstead.projects where ref=${job.project_ref}`
     try {
+      if (job.inactivity_triggered) {
+        const [stillEligible] = await sql`
+          select 1 from openstead.project_activity a
+          join openstead.account_mail m on m.id=a.warning_mail_id
+          left join openstead.billing_accounts b on b.organization_id=${p.organization_id}
+          where a.project_ref=${p.ref} and a.warning_organization_id=${p.organization_id}
+            and coalesce(b.plan,'free')='free'
+            and greatest(a.last_active_at,coalesce(b.updated_at,a.last_active_at))<=now()-interval '7 days'
+            and m.sent_at<=now()-interval '24 hours'
+        `
+        if (!stillEligible || process.env.OPENSTEAD_FREE_PROJECT_AUTO_PAUSE !== 'true') {
+          await sql.begin(async (tx) => {
+            await tx`update openstead.projects set status='ACTIVE_HEALTHY',provisioning_step='ACTIVE_HEALTHY',updated_at=now() where ref=${p.ref} and status='PAUSING'`
+            await tx`update openstead.project_lifecycle_jobs set status='failed',finished_at=now() where id=${job.id}`
+          })
+          return
+        }
+      }
       const base =
         'openstead-project-' +
         z
@@ -164,6 +183,8 @@ export async function runProjectLifecycle() {
       await sql.begin(async (tx) => {
         const status = transitions[job.action].done
         await tx`update openstead.projects set status=${status},paused_at=${job.action === 'pause' ? new Date() : null},updated_at=now(),provisioning_step=${status},initialization_error=null where ref=${p.ref}`
+        if (job.action === 'resume')
+          await tx`insert into openstead.project_activity(project_ref) values(${p.ref}) on conflict(project_ref) do update set last_active_at=now(),warning_mail_id=null`
         if (job.action === 'delete') {
           await tx`delete from openstead.project_branches where project_ref=${p.ref}`
           await tx`update openstead.projects set runtime_secrets=null,db_port=null,rest_port=null where ref=${p.ref}`

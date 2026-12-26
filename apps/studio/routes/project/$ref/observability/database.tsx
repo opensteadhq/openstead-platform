@@ -318,6 +318,12 @@ const DatabaseUsage = () => {
             data={summaryQuery.data}
             isLoading={summaryQuery.isLoading}
             isError={summaryQuery.isError}
+            diskMode={
+              process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' &&
+              project?.disk_resize_available !== true
+                ? 'database-bytes'
+                : 'percent'
+            }
           />
         )}
         <div className="grid @6xl:grid-cols-2 gap-4">

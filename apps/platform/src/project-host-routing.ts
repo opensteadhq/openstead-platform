@@ -16,7 +16,7 @@ export function routeProjectHost<T extends unknown[]>(
     }
 
     const ref = projectHostRef(url.hostname, settings)
-    if (!ref || settings.OPENSTEAD_SERVICE_ROLE === 'control' || !projectServicePath.test(url.pathname)) {
+    if (!ref || settings.OPENSTEAD_SERVICE_ROLE === 'control' || (url.pathname !== '/' && !projectServicePath.test(url.pathname))) {
       return Response.json({ message: 'Project route not found.' }, { status: 404 })
     }
 

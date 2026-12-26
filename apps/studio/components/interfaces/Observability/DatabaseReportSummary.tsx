@@ -7,6 +7,7 @@ import {
 } from 'ui-patterns/MetricCard'
 
 import { getDatabaseReportSummary, SUMMARY_ATTRIBUTES } from './DatabaseReportSummary.utils'
+import { formatBytes } from '@/lib/helpers'
 import type { InfraMonitoringResponse } from '@/data/analytics/infra-monitoring-query'
 
 const METRICS = {
@@ -37,12 +38,14 @@ export function DatabaseReportSummary({
   data,
   isLoading,
   isError,
+  diskMode = 'percent',
 }: {
   data: InfraMonitoringResponse | undefined
   isLoading: boolean
   isError: boolean
+  diskMode?: 'percent' | 'database-bytes'
 }) {
-  const values = getDatabaseReportSummary(data)
+  const values = getDatabaseReportSummary(data, diskMode)
   const metrics = ['cpu', 'memory', 'disk', 'connections'] as const
 
   const errors = data && 'errors' in data ? data.errors : undefined
@@ -59,10 +62,15 @@ export function DatabaseReportSummary({
       >
         {metrics.map((metric) => {
           const value = values[metric]
-          const { label, tooltip } = METRICS[metric]
-          const formattedValue = value !== undefined && formatMetricValue(metric, value)
-          const hasError =
-            isError || SUMMARY_ATTRIBUTES[metric].some((attribute) => !!errors?.[attribute])
+          const databaseSize = metric === 'disk' && diskMode === 'database-bytes'
+          const { label, tooltip } = databaseSize
+            ? { label: 'Average database size', tooltip: 'Database size during the selected time range.' }
+            : METRICS[metric]
+          const formattedValue =
+            value !== undefined && (databaseSize ? formatBytes(value) : formatMetricValue(metric, value))
+          const hasError = isError || (databaseSize
+            ? !!errors?.pg_database_size
+            : SUMMARY_ATTRIBUTES[metric].some((attribute) => !!errors?.[attribute]))
           const canShowValue = !hasError && value !== undefined
 
           return (

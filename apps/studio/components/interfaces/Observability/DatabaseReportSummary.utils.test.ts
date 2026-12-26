@@ -77,4 +77,16 @@ describe('getDatabaseReportSummary', () => {
       })
     ).toEqual({ cpu: 0, memory: undefined, disk: undefined, connections: undefined })
   })
+
+  it('uses database bytes for a shared volume without disk capacity metrics', () => {
+    expect(getDatabaseReportSummary({
+      series: { pg_database_size: metadata(2048) },
+      errors: { disk_fs_size: { message: 'Unavailable' } },
+      data: [{
+        period_start: '2026-12-08T07:00:00Z',
+        values: { pg_database_size: '2048' },
+      }],
+    }, 'database-bytes').disk).toBe(2048)
+  })
+
 })

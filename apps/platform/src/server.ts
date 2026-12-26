@@ -26,6 +26,7 @@ import { runDiskResizing } from './project-disk.ts'
 import { runComputeResizing } from './project-compute.ts'
 import { collectProjectMetrics } from './project-metrics.ts'
 import { reconcileApiConfigs } from './project-api-config.ts'
+import { runProjectInactivity } from './project-inactivity.ts'
 import { runProjectLifecycle } from './project-lifecycle-jobs.ts'
 import { runProjectProvisioning } from './project-runtime.ts'
 import { runPlatformWebhooks } from './webhook-events.ts'
@@ -84,6 +85,19 @@ const quotaPass = async () => {
 void quotaPass()
 const quotaTimer = setInterval(() => void quotaPass(), 60000)
 quotaTimer.unref()
+let inactivityRunning = false
+const inactivityTimer = setInterval(async () => {
+  if (!ownsRuntimes || inactivityRunning) return
+  inactivityRunning = true
+  try {
+    await runProjectInactivity()
+  } catch {
+    console.error('Free project inactivity check failed; retrying.')
+  } finally {
+    inactivityRunning = false
+  }
+}, 60_000)
+inactivityTimer.unref()
 let mailRunning = false
 const mailPass = async () => {
   if (!ownsAccounts) return

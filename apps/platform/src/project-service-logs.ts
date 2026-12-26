@@ -1,3 +1,4 @@
+import { recordProjectActivity } from './project-inactivity.ts'
 import { openDestination, destinationSecrets } from './project-pipeline-config.ts'
 import { matchesLogFilters } from './log-filter.ts'
 import { readFunctionLogRows } from './project-edge-telemetry.ts'
@@ -259,6 +260,8 @@ export async function purgeServiceLogs(ref: string) {
     if (name.startsWith(`openstead-project-${ref}-`)) failures.delete(name)
 }
 export function recordRealtimeGateway(ref: string, status: number, outcome: string) {
+  if (status === 101)
+    void recordProjectActivity(ref).catch(() => console.error('Could not record project activity.'))
   try {
     store(ref)
       .prepare('insert into logs values(?,?,?,?,?,?)')
@@ -286,6 +289,11 @@ export async function captureGatewayLog(c: Context<Env>, next: Next) {
       await sql`select 1 from openstead.projects where ref=${match[1]} and status<>'REMOVED'`
     if (!project) return
     const status = c.res.status
+    if (
+      status >= 200 && status < 400 &&
+      /^\/project\/[a-f0-9]{20}\/(?:rest|graphql|auth|storage|functions|realtime)\/v1(?:\/|$)/.test(c.req.path) &&
+      !/\/auth\/v1\/(?:health|settings|\.well-known(?:\/|$))/.test(c.req.path)
+    ) await recordProjectActivity(match[1])
     const metadata = {
       method: c.req.method,
       pathname: c.req.path.slice(0, 2048),
