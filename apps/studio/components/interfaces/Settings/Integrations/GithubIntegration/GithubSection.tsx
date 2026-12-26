@@ -94,8 +94,10 @@ export const GitHubSection = ({ isProjectScoped = false }: { isProjectScoped?: b
   )
 
   const onAddGitHubConnection = useCallback(() => {
-    navigate({ to: '/project/$ref/settings/integrations', params: { ref: '_' } })
-  }, [navigate])
+    if (!org?.slug) return
+    toast.info('Choose a project, then open Settings > Integrations to connect GitHub.')
+    navigate({ to: '/org/$slug', params: { slug: org.slug } })
+  }, [navigate, org?.slug])
 
   useShortcut(SHORTCUT_IDS.ORG_INTEGRATIONS_ADD_CONNECTION, onAddGitHubConnection, {
     enabled: !isProjectScoped && canCreateGitHubConnection,
@@ -103,7 +105,7 @@ export const GitHubSection = ({ isProjectScoped = false }: { isProjectScoped?: b
 
   const description = isProjectScoped
     ? 'Connect a GitHub repository to this Openstead project.'
-    : 'Connect GitHub repositories to this Openstead project.'
+    : 'Manage GitHub repository connections for projects in this organization.'
 
   const onDeleteGitHubConnection = useCallback(
     async (connection: IntegrationProjectConnection) => {
@@ -161,7 +163,7 @@ export const GitHubSection = ({ isProjectScoped = false }: { isProjectScoped?: b
                     disabled={!canCreateGitHubConnection}
                     icon={<PlusIcon />}
                   >
-                    Add connection
+                    Choose project
                   </EmptyIntegrationConnection>
                 </>
               ) : (
@@ -199,7 +201,7 @@ function GitHubOrgEmptyState({ disabled, onClick }: { disabled: boolean; onClick
         <FormLayout
           layout="flex-row-reverse"
           label="GitHub repository"
-          description="Add a connection to link a repository to a project"
+          description="Choose a project to connect its GitHub repository."
         >
           {disabled ? (
             <ButtonTooltip
@@ -213,11 +215,11 @@ function GitHubOrgEmptyState({ disabled, onClick }: { disabled: boolean; onClick
                 },
               }}
             >
-              Add connection
+              Choose project
             </ButtonTooltip>
           ) : (
             <Button icon={<PlusIcon />} size="tiny" type="button" onClick={onClick}>
-              Add connection
+              Choose project
             </Button>
           )}
         </FormLayout>
