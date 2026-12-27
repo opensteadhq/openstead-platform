@@ -186,13 +186,6 @@ export async function createProject(
       throw new HTTPException(403, {
         message: 'Your current role cannot create projects.',
       })
-    const [{ count }] = await tx<
-      { count: number }[]
-    >`select count(*)::int as count from openstead.projects where runtime_secrets is not null and status not in ('REMOVED','INIT_FAILED') and ${runtimeProjectScope('ref')}`
-    if (count >= runtimeSettings.OPENSTEAD_PROJECT_CAPACITY)
-      throw new HTTPException(409, {
-        message: 'This region is at capacity. No project or charge was created.',
-      })
     const [billing] =
       await tx`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${org.id}`
     const [{ owned }] = await tx<

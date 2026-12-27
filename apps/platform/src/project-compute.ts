@@ -56,7 +56,7 @@ export async function assertComputeCapacity(
 ) {
   const total = Number(await docker(['info', '--format', '{{.MemTotal}}']))
   const projects =
-    await db`select p.ref,p.compute_size,p.high_availability,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size , (select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.ref<>${ref} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
+    await db`select p.ref,p.compute_size,p.high_availability,(select target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1) as target_size , (select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.ref<>${ref} and ${runtimeProjectScope('p.ref')} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
   const reserved = projects.reduce(
     (sum, p) =>
       sum +

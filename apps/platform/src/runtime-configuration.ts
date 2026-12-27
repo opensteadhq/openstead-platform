@@ -17,7 +17,6 @@ export function readRuntimeConfiguration(
         .string()
         .regex(/^[a-zA-Z0-9._/@:-]+$/)
         .default('openstead/project-postgres:17-integrations'),
-      OPENSTEAD_PROJECT_CAPACITY: z.coerce.number().int().min(1).max(20).default(2),
       OPENSTEAD_AUTH_IMAGE: z
         .string()
         .regex(/^[a-zA-Z0-9._/@:-]+$/)
