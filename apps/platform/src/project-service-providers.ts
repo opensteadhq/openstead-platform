@@ -73,6 +73,8 @@ export function r2StorageEnvironment(env: NodeJS.ProcessEnv = process.env): Reco
     STORAGE_S3_ENDPOINT: r2.endpoint,
     STORAGE_S3_FORCE_PATH_STYLE: 'true',
     STORAGE_S3_REGION: 'auto',
+    // R2 rejects the object tags written by the TUS store.
+    TUS_ALLOW_S3_TAGS: 'false',
     STORAGE_S3_REQUEST_CHECKSUM_CALCULATION: 'WHEN_REQUIRED',
     STORAGE_S3_RESPONSE_CHECKSUM_VALIDATION: 'WHEN_REQUIRED',
     AWS_ACCESS_KEY_ID: r2.accessKey,
