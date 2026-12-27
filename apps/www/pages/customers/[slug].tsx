@@ -22,12 +22,18 @@ export async function getStaticPaths() {
   const paths = getAllPostSlugs('_customers')
   return {
     paths,
-    fallback: false,
+    fallback: 'blocking',
   }
 }
 
 export async function getStaticProps({ params }: any) {
-  const filePath = `${params.slug}`
+  const filePath = params?.slug
+  if (
+    typeof filePath !== 'string' ||
+    !getAllPostSlugs('_customers').some(({ params }) => params.slug === filePath)
+  ) {
+    return { notFound: true }
+  }
   const postContent = await getPostdata(filePath, '_customers')
   const { data, content } = matter(postContent)
   const mdxSource: any = await mdxSerialize(content)
