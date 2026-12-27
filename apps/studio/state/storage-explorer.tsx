@@ -2241,7 +2241,7 @@ export const StorageExplorerStateContextProvider = ({ children }: PropsWithChild
 
     if (!isPaused && hasDataReady && !storeAlreadyLoaded && isSuccessSettings) {
       const clientEndpoint = storageEndpoint ?? hostEndpoint ?? ''
-      const resumableUploadUrl = `${clientEndpoint}/storage/v1/upload/resumable`
+      const resumableUploadUrl = `${clientEndpoint.replace(/\/+$/, '')}/storage/v1/upload/resumable`
 
       setState(
         createStorageExplorerState({
