@@ -15,8 +15,9 @@ const config = z.object({
   OPENSTEAD_PUBLIC_POSTGRES_BIND: z.string().ip({ version: 'v4' }),
   OPENSTEAD_PUBLIC_POSTGRES_DOMAIN: z.string().regex(/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/),
   OPENSTEAD_PUBLIC_POSTGRES_CERT_DIR: z.string().startsWith('/'),
-  OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT: z.coerce.number().int().min(1024).max(65516),
-})
+  OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT: z.coerce.number().int().min(1024).max(65535),
+  OPENSTEAD_PUBLIC_POSTGRES_LAST_PORT: z.coerce.number().int().min(1024).max(65535).optional(),
+}).refine((value) => (value.OPENSTEAD_PUBLIC_POSTGRES_LAST_PORT ?? 65535) >= value.OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT)
 
 const settings = process.env.OPENSTEAD_PUBLIC_POSTGRES_BIND ? config.parse(process.env) : undefined
 const endpoints = new Map<string, {
@@ -60,13 +61,13 @@ function acceptTlsOnly(client: Socket, port: number, networks: BlockList) {
   client.on('readable', negotiate)
 }
 
-async function reservePort(ref: string, first: number) {
+async function reservePort(ref: string, first: number, last: number) {
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(714099)`
     const [saved] = await tx`select port from openstead.public_postgres_ports where project_ref=${ref}`
     if (saved) return Number(saved.port)
     const [candidate] = await tx`
-      select slot.port from generate_series(${first}::int,${first + 19}::int) as slot(port)
+      select slot.port from generate_series(${first}::int,${last}::int) as slot(port)
       where not exists(select 1 from openstead.public_postgres_ports p where p.port=slot.port)
       order by slot.port limit 1`
     if (!candidate) throw Error('Public PostgreSQL port range is exhausted.')
@@ -105,7 +106,7 @@ async function reconcile(project: RuntimeProject, options: z.infer<typeof config
     .update(JSON.stringify([state.config.dbAllowedCidrs, state.config.max_client_conn])).digest('hex')
   const current = endpoints.get(ref)
   if (current?.revision === revision && current.databasePort === databasePort) return
-  const port = await reservePort(ref, options.OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT)
+  const port = await reservePort(ref, options.OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT, options.OPENSTEAD_PUBLIC_POSTGRES_LAST_PORT ?? Math.min(options.OPENSTEAD_PUBLIC_POSTGRES_FIRST_PORT + 19, 65535))
   closeEndpoint(ref)
   const snapshot = await mkdtemp(join(tmpdir(), 'openstead-public-postgres-'))
   try {
