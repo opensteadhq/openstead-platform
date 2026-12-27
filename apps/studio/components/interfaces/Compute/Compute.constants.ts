@@ -69,7 +69,7 @@ export const computeInstanceUrl = ({
   endpoint: string | undefined
   protocol?: string
   name: string
-}) => (endpoint ? `${protocol}://${endpoint}/compute/v1/${name}` : undefined)
+}) => (endpoint ? `${protocol}://${endpoint.replace(/\/+$/, '')}/compute/v1/${name}` : undefined)
 
 export const LISTENING_PORT = 8080
 

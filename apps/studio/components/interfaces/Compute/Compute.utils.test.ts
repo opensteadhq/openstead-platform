@@ -157,6 +157,11 @@ describe('compute error classification', () => {
 })
 
 describe('computeInstanceUrl', () => {
+  it('removes a trailing slash from project settings', () => {
+    expect(computeInstanceUrl({ endpoint: 'a5fd0955e42740bba886.ostead.click/', name: 'embed' })).toBe(
+      'https://a5fd0955e42740bba886.ostead.click/compute/v1/embed'
+    )
+  })
   it('answers on the project domain alongside /compute/v1', () => {
     expect(computeInstanceUrl({ endpoint: 'abcdefgh.supabase.co', name: 'embed' })).toBe(
       'https://abcdefgh.supabase.co/compute/v1/embed'

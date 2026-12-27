@@ -32,7 +32,7 @@ export const useProjectApiUrl = (
     isError: isErrorProjectSettings,
   } = useProjectSettingsV2Query({ projectRef }, { enabled })
   const protocol = settings?.app_config?.protocol ?? 'https'
-  const endpoint = settings?.app_config?.endpoint
+  const endpoint = settings?.app_config?.endpoint?.replace(/\/+$/, '')
 
   const hostEndpoint =
     isSuccessProjectSettings && endpoint ? `${protocol}://${endpoint}` : undefined

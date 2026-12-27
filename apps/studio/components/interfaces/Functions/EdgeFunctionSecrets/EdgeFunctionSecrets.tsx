@@ -23,7 +23,7 @@ import { TableRowNoResults } from '@/components/ui/TableRowNoResults'
 import { useSecretsDeleteMutation } from '@/data/secrets/secrets-delete-mutation'
 import { useSecretsQuery } from '@/data/secrets/secrets-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
-import { DOCS_URL } from '@/lib/constants'
+import { DOCS_URL, IS_PLATFORM } from '@/lib/constants'
 
 export const EdgeFunctionSecrets = () => {
   const { ref: projectRef } = useParams()
@@ -53,6 +53,12 @@ export const EdgeFunctionSecrets = () => {
     () => getVisibleDefaultEdgeFunctionSecrets(new Set(data.map((secret) => secret.name))),
     [data]
   )
+  const primaryDefaultSecrets = IS_PLATFORM
+    ? visibleDefaultSecrets.filter((secret) => secret.name.startsWith('OPENSTEAD_'))
+    : visibleDefaultSecrets
+  const compatibilitySecrets = IS_PLATFORM
+    ? visibleDefaultSecrets.filter((secret) => !secret.name.startsWith('OPENSTEAD_'))
+    : []
 
   const [selectedIdToEdit, setSelectedIdToEdit] = useQueryState(
     'edit',
@@ -209,7 +215,16 @@ export const EdgeFunctionSecrets = () => {
                   </div>
                   <DocsButton href={`${DOCS_URL}/guides/functions/secrets#default-secrets`} />
                 </div>
-                <DefaultEdgeFunctionSecrets secrets={visibleDefaultSecrets} />
+                <DefaultEdgeFunctionSecrets secrets={primaryDefaultSecrets} />
+                {compatibilitySecrets.length > 0 && (
+                  <details className="text-sm text-foreground-light">
+                    <summary className="cursor-pointer">Compatibility variables</summary>
+                    <p className="my-3">
+                      These names remain available for existing functions and SDK integrations.
+                    </p>
+                    <DefaultEdgeFunctionSecrets secrets={compatibilitySecrets} />
+                  </details>
+                )}
               </section>
             </div>
           )}

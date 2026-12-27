@@ -358,11 +358,11 @@ export const EdgeFunctionDetails = () => {
                   <CommandRender
                     commands={[
                       {
-                        command: `supabase functions download ${selectedFunction?.slug}`,
+                        command: `openstead functions download ${selectedFunction?.slug}`,
                         description: 'Download the function to your local machine',
                         jsx: () => (
                           <>
-                            <span className="text-primary">supabase</span> functions download{' '}
+                            <span className="text-primary">openstead</span> functions download{' '}
                             {selectedFunction?.slug}
                           </>
                         ),

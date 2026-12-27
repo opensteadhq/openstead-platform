@@ -14,24 +14,24 @@ export const generateCLICommands = ({
 }) => {
   const managementCommands: any = [
     {
-      command: `supabase functions deploy ${selectedFunction?.slug}`,
+      command: `openstead functions deploy ${selectedFunction?.slug}`,
       description: 'This will overwrite the deployed function with your new function',
       jsx: () => {
         return (
           <>
-            <span className="text-primary">supabase</span> functions deploy {selectedFunction?.slug}
+            <span className="text-primary">openstead</span> functions deploy {selectedFunction?.slug}
           </>
         )
       },
       comment: 'Deploy a new version',
     },
     {
-      command: `supabase functions delete ${selectedFunction?.slug}`,
+      command: `openstead functions delete ${selectedFunction?.slug}`,
       description: 'This will remove the function and all the logs associated with it',
       jsx: () => {
         return (
           <>
-            <span className="text-primary">supabase</span> functions delete {selectedFunction?.slug}
+            <span className="text-primary">openstead</span> functions delete {selectedFunction?.slug}
           </>
         )
       },
@@ -41,36 +41,36 @@ export const generateCLICommands = ({
 
   const secretCommands: any = [
     {
-      command: `supabase secrets list`,
+      command: `openstead secrets list`,
       description: 'This will list all the secrets for your project',
       jsx: () => {
         return (
           <>
-            <span className="text-primary">supabase</span> secrets list
+            <span className="text-primary">openstead</span> secrets list
           </>
         )
       },
       comment: 'View all secrets',
     },
     {
-      command: `supabase secrets set NAME1=VALUE1 NAME2=VALUE2`,
+      command: `openstead secrets set NAME1=VALUE1 NAME2=VALUE2`,
       description: 'This will set secrets for your project',
       jsx: () => {
         return (
           <>
-            <span className="text-primary">supabase</span> secrets set NAME1=VALUE1 NAME2=VALUE2
+            <span className="text-primary">openstead</span> secrets set NAME1=VALUE1 NAME2=VALUE2
           </>
         )
       },
       comment: 'Set secrets for your project',
     },
     {
-      command: `supabase secrets unset NAME1 NAME2 `,
+      command: `openstead secrets unset NAME1 NAME2`,
       description: 'This will delete secrets for your project',
       jsx: () => {
         return (
           <>
-            <span className="text-primary">supabase</span> secrets unset NAME1 NAME2
+            <span className="text-primary">openstead</span> secrets unset NAME1 NAME2
           </>
         )
       },

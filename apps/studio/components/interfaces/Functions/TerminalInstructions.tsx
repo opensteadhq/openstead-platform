@@ -50,25 +50,30 @@ export const TerminalInstructions = forwardRef<
 
   const commands: Commands[] = [
     {
-      command: 'supabase functions new hello-world',
-      description: ' creates a function stub at ./functions/hello-world/index.ts',
+      command: `openstead link --project-ref ${projectRef}`,
+      description: 'Links this directory to your Openstead project',
+      jsx: () => <><span className="text-brand-600">openstead</span> link --project-ref {projectRef}</>,
+      comment: 'Link your project',
+    },
+    {
+      command: 'openstead functions new hello-world',
+      description: 'Creates a function at ./openstead/functions/hello-world/index.ts',
       jsx: () => {
         return (
           <>
-            <span className="text-brand-600">supabase</span> functions new hello-world
+            <span className="text-brand-600">openstead</span> functions new hello-world
           </>
         )
       },
       comment: 'Create a function',
     },
     {
-      command: `supabase functions deploy hello-world --project-ref ${projectRef}`,
-      description: 'Deploys function at ./functions/hello-world/index.ts',
+      command: 'openstead functions deploy hello-world',
+      description: 'Deploys ./openstead/functions/hello-world/index.ts',
       jsx: () => {
         return (
           <>
-            <span className="text-brand-600">supabase</span> functions deploy hello-world
-            --project-ref {projectRef}
+            <span className="text-brand-600">openstead</span> functions deploy hello-world
           </>
         )
       },
@@ -152,9 +157,9 @@ export const TerminalInstructions = forwardRef<
                 <a
                   target="_blank"
                   rel="noreferrer"
-                  href="https://github.com/opensteadhq/openstead-platform/tree/openstead/examples/edge-functions/supabase/functions"
+                  href="https://github.com/opensteadhq/openstead-platform/blob/openstead/packages/openstead-cli/README.md"
                 >
-                  Examples
+                  CLI setup
                 </a>
               </Button>
             </div>

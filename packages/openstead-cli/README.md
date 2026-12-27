@@ -1,5 +1,26 @@
 # Openstead CLI
 
+The CLI also manages Edge Functions and their secrets. Build and install this workspace package with Node 26 and pnpm 12.21:
+
+```sh
+pnpm --filter @openstead/cli build
+npm link ./packages/openstead-cli
+```
+
+After `openstead login` and `openstead link --project-ref YOUR_PROJECT_REF`, run:
+
+```sh
+openstead functions new hello-world
+openstead functions deploy hello-world
+openstead functions download hello-world
+openstead functions delete hello-world
+openstead secrets list
+openstead secrets set MY_KEY=my-value
+openstead secrets unset MY_KEY
+```
+
+Function source lives in `openstead/functions/NAME/`. Downloads refuse to overwrite existing files.
+
 Sign in to Openstead and manage SQL migrations for hosted projects. The CLI requires Node.js 26 or later and is available as a workspace build.
 
 Build from the repository root:

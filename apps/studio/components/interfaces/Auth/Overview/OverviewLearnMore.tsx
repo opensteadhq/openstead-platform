@@ -38,8 +38,8 @@ export const OverviewLearnMore = () => {
       title: 'Auth docs',
       description: 'Read more on Openstead auth, managing users and more.',
       image: isLight
-        ? `${BASE_PATH}/img/auth-overview/auth-overview-docs-light.jpg`
-        : `${BASE_PATH}/img/auth-overview/auth-overview-docs.jpg`,
+        ? `${BASE_PATH}/img/openstead/wordmark-black.svg`
+        : `${BASE_PATH}/img/openstead/openstead-wordmark-white.svg`,
       actions: [
         {
           label: 'Docs',

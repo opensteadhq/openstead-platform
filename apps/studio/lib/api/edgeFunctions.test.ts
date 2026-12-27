@@ -118,6 +118,12 @@ describe('getEdgeFunctionTestUrl', () => {
     ).toBe('https://uniquetwentychararef.supabase.co/functions/v1/hello/a%5Eb')
   })
 
+  it('accepts an Openstead project function URL', () => {
+    const url = 'https://a5fd0955e42740bba886.ostead.click/functions/v1/random-generator'
+    expect(getEdgeFunctionTestUrl(url, platform)).toBe(url)
+    expect(getEdgeFunctionTestUrl(url, nimbus)).toBe(url)
+  })
+
   it('normalizes the host case and drops an empty query and the fragment', () => {
     expect(
       getEdgeFunctionTestUrl(

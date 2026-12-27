@@ -39,6 +39,7 @@ export const isEdgeFunctionUrl = (
 }
 
 const PLATFORM_EDGE_FUNCTION_HOSTNAME = /^[a-z]{20}\.supabase\.(co|red)$/
+const OPENSTEAD_EDGE_FUNCTION_HOSTNAME = /^[a-f0-9]{20}\.ostead\.click$/
 const PROJECT_SUBDOMAIN = /^[a-z]+$/
 // Any WHATWG-serialized http(s) pathname under `/functions/vN/`. The character class is spelled
 // out instead of `.*` so static analysis (CodeQL) recognizes the test as a sanitizer.
@@ -108,6 +109,10 @@ export const getEdgeFunctionTestUrl = (
   }
 
   if (parsed.protocol !== 'https:' || parsed.port !== '') return undefined
+
+  if (OPENSTEAD_EDGE_FUNCTION_HOSTNAME.test(hostname)) {
+    return withQuery(`https://${hostname}${pathname}`, search)
+  }
 
   if (nimbusProjectsUrl) {
     const apexDomain = parseUrl(nimbusProjectsUrl.replace('https://*.', 'https://'))?.hostname

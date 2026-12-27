@@ -126,7 +126,7 @@ export const EdgeFunctionTesterSheet = ({ visible, onClose }: EdgeFunctionTester
   })
 
   const protocol = settings?.app_config?.protocol ?? 'https'
-  const endpoint = settings?.app_config?.endpoint ?? ''
+  const endpoint = settings?.app_config?.endpoint?.replace(/\/+$/, '') ?? ''
   const url = `${protocol}://${endpoint}/functions/v1/${functionSlug}`
 
   const form = useForm<FormValues>({

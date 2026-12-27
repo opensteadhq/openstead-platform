@@ -2,10 +2,11 @@
 import { mkdir, readFile, writeFile, readdir, realpath } from 'node:fs/promises'
 import { resolve, join, sep } from 'node:path'
 import { accessToken, hostedApi, login } from './login.js'
+import { runFunctionCommand } from './functions.js'
 
 const args = process.argv.slice(2)
 const help =
-  'Openstead migrations CLI\n\nopenstead login\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\n\nSign in with openstead login, or set OPENSTEAD_ACCESS_TOKEN for automation. Files live in openstead/migrations/. This development CLI does not start local services or deploy applications.'
+  'Openstead CLI\n\nopenstead login\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\nopenstead functions new NAME\nopenstead functions deploy NAME\nopenstead functions download NAME\nopenstead functions delete NAME\nopenstead secrets list\nopenstead secrets set NAME=VALUE [NAME=VALUE...]\nopenstead secrets unset NAME [NAME...]\n\nSign in with openstead login, or set OPENSTEAD_ACCESS_TOKEN for automation. Function files live in openstead/functions/.'
 const directory = resolve('openstead'),
   configFile = join(directory, 'config.json'),
   migrations = join(directory, 'migrations')
@@ -141,6 +142,7 @@ async function main() {
     console.log('Linked Openstead project ' + projectRef + '.')
     return
   }
+  if (await runFunctionCommand(args, config)) return
   if (command === 'migration new') {
     const name = args[2]
     if (args.length !== 3 || !name || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(name))

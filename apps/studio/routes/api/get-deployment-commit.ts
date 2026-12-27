@@ -10,7 +10,7 @@ const commitSchema = z.object({
 async function getCommitTime(commitSha: string) {
   try {
     const response = await fetch(
-      `https://api.github.com/repos/supabase/supabase/git/commits/${commitSha}`,
+      `https://api.github.com/repos/opensteadhq/openstead-platform/git/commits/${commitSha}`,
       {
         headers: {
           Accept: 'application/vnd.github+json',
@@ -33,7 +33,8 @@ async function getCommitTime(commitSha: string) {
 }
 
 async function handleGet() {
-  const commitSha = process.env.VERCEL_GIT_COMMIT_SHA || 'development'
+  const commitSha =
+    process.env.RENDER_GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || 'development'
   const commitTime = commitSha !== 'development' ? await getCommitTime(commitSha) : 'unknown'
 
   // Valid metadata is identical for all visitors; failed lookups must remain retryable.

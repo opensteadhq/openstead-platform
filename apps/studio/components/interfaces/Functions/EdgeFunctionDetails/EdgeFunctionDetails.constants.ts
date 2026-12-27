@@ -33,12 +33,16 @@ export const INVOCATION_TABS: InvocationTab[] = [
     label: 'JavaScript',
     language: 'js',
     hideLineNumbers: true,
-    code: ({ functionName }) => `import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY)
-const { data, error } = await supabase.functions.invoke('${functionName}', {
-  body: { name: 'Functions' },
-})`,
+    code: ({ showKey, functionUrl, apiKey }) => `const response = await fetch('${functionUrl}', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    apikey: '${showKey ? apiKey : '[YOUR API KEY]'}',
+    Authorization: 'Bearer ${showKey ? apiKey : '[YOUR API KEY]'}',
+  },
+  body: JSON.stringify({ name: 'Functions' }),
+})
+const data = await response.json()`,
   },
   {
     id: 'swift',

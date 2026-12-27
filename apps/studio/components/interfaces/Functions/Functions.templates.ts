@@ -4,9 +4,6 @@ export const EDGE_FUNCTION_TEMPLATES = [
     name: 'Simple Hello World',
     description: 'Basic function that returns a JSON response',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
-
 interface ReqPayload {
   name: string;
 }
@@ -14,45 +11,38 @@ interface ReqPayload {
 console.info("server started");
 
 export default {
-  fetch: withSupabase({ auth: ["publishable", "secret"] }, async (req, ctx) => {
+  fetch: async (req: Request) => {
     const { name }: ReqPayload = await req.json();
-
-    // Using 'sb_secret_xyz' bypasses RLS — use for privileged operations
-    if (ctx.authMode === "secret") {
-      return Response.json({
-        message: \`Hello \${name} admin!\`,
-      });
-    }
-
     return Response.json({
       message: \`Hello \${name}!\`,
     });
-  }),
+  },
 };`,
   },
   {
     value: 'database-access',
     name: 'Openstead Database Access',
-    description: 'Query your Openstead database with the compatible client',
+    description: 'Query your Openstead database through its REST API',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
-
-// This endpoint uses 'user' access, credentials is required.
 export default {
-  fetch: withSupabase({ auth: "user" }, async (_req, { supabase }) => {
-    // TODO: Change the table_name to your table
-    const { data, error } = await supabase.from("table_name").select("*");
-
-    if (error) {
-      return Response.json(
-        { error: error.message },
-        { status: 500 },
-      );
-    }
-
-    return Response.json({ data });
-  }),
+  fetch: async (req: Request) => {
+    const token = req.headers.get("Authorization");
+    if (!token) return Response.json({ error: "Sign in first" }, { status: 401 });
+    const user = await fetch(\`\${Deno.env.get("OPENSTEAD_URL")}/auth/v1/user\`, {
+      headers: { apikey: Deno.env.get("OPENSTEAD_ANON_KEY")!, Authorization: token },
+    });
+    if (!user.ok) return Response.json({ error: "Sign in first" }, { status: 401 });
+    // Replace table_name with your table and configure Row Level Security.
+    const response = await fetch(\`\${Deno.env.get("OPENSTEAD_URL")}/rest/v1/table_name?select=*\`, {
+      headers: {
+        apikey: Deno.env.get("OPENSTEAD_ANON_KEY")!,
+        Authorization: token,
+      },
+    });
+    return new Response(response.body, { status: response.status, headers: {
+      "Content-Type": "application/json",
+    } });
+  },
 };`,
   },
   {
@@ -60,34 +50,27 @@ export default {
     name: 'Openstead Storage Upload',
     description: 'Upload files to Openstead Storage',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
-import { randomUUID } from "node:crypto"
-
 export default {
-  fetch: withSupabase({ auth: "publishable" }, async (req, { supabase }) => {
-    const formData = await req.formData()
-    const file = formData.get('file')
-
-    // TODO: update your-bucket to the bucket you want to write files
-    const { data, error } = await supabase
-      .storage
-      .from('your-bucket')
-      .upload(
-        \`\${file.name}-\${randomUUID()}\`,
-        file,
-        { contentType: file.type }
-      )
-
-    if (error) {
-      return Response.json(
-        { error: error.message },
-        { status: 500 },
-      );
-    }
-
-    return Response.json({ data });
-  }),
+  fetch: async (req: Request) => {
+    const token = req.headers.get("Authorization");
+    if (!token) return Response.json({ error: "Sign in first" }, { status: 401 });
+    const file = (await req.formData()).get("file");
+    if (!(file instanceof File)) return Response.json({ error: "Upload a file" }, { status: 400 });
+    // Replace your-bucket with a bucket your users can write to.
+    const path = encodeURIComponent(file.name);
+    const response = await fetch(\`\${Deno.env.get("OPENSTEAD_URL")}/storage/v1/object/your-bucket/\${path}\`, {
+      method: "POST",
+      headers: {
+        apikey: Deno.env.get("OPENSTEAD_ANON_KEY")!,
+        Authorization: token,
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: file,
+    });
+    return new Response(response.body, { status: response.status, headers: {
+      "Content-Type": "application/json",
+    } });
+  },
 };`,
   },
   {
@@ -95,7 +78,6 @@ export default {
     name: 'Node Built-in API Example',
     description: 'Example using Node.js built-in crypto and http modules',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import process from "node:process";
@@ -120,14 +102,12 @@ server.listen(9999);`,
     name: 'Express Server',
     description: 'Example using Express.js for routing',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import express from "npm:express@4.18.2";
 
 const app = express();
 
 // TODO: replace slug with Function's slug
-// https://supabase.com/docs/guides/functions/routing?queryGroups=framework&framework=expressjs
-app.get(/slug/(.*)/, (req, res) => {
+app.get("/slug/*", (req, res) => {
   res.send("Welcome to Openstead");
 });
 
@@ -143,8 +123,6 @@ app.listen(8000);`,
  * and include your publishable key as ApiKey: <key> in transport.headers.
  */
 
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
 import { createOpenAI } from "npm:@ai-sdk/openai";
 import {
   convertToModelMessages,
@@ -170,7 +148,8 @@ const openai = createOpenAI({
 const SYSTEM_PROMPT = "You are a helpful AI assistant.";
 
 export default {
-  fetch: withSupabase({ auth: "publishable", cors }, async (req, _ctx) => {
+  fetch: async (req: Request) => {
+    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     try {
       const body = await req.json().catch(() => {
         throw new ClientError("Invalid JSON payload");
@@ -200,19 +179,21 @@ export default {
         sendSources: true,
       });
 
-      return createUIMessageStreamResponse({ stream });
+      const response = createUIMessageStreamResponse({ stream });
+      for (const [key, value] of Object.entries(cors)) response.headers.set(key, value);
+      return response;
     } catch (err) {
       if (err instanceof ClientError) {
-        return Response.json({ error: err.message }, { status: 400 });
+        return Response.json({ error: err.message }, { status: 400, headers: cors });
       }
 
       console.error("Assistant chat error:", err);
       return Response.json({
         error: "Failed to process chat request",
         details: err instanceof Error ? err.message : String(err),
-      }, { status: 500 });
+      }, { status: 500, headers: cors });
     }
-  }),
+  },
 };`,
   },
   {
@@ -223,8 +204,6 @@ export default {
  * 1) Setup OPENAI_API_KEY secret to get started.
  * 2) Call this endpoint with { prompt, model? } to generate a recipe object matching the schema below.
  */
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
 import { createOpenAI } from "npm:@ai-sdk/openai";
 import { generateText, Output } from "npm:ai";
 import { z } from "npm:zod";
@@ -255,7 +234,8 @@ const SYSTEM_PROMPT =
   "You are a recipe generator. Always return a structured recipe matching the given schema.";
 
 export default {
-  fetch: withSupabase({ auth: "publishable", cors }, async (req, _ctx) => {
+  fetch: async (req: Request) => {
+    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     try {
       const body = await req.json().catch(() => {
         throw new ClientError("Invalid JSON payload");
@@ -283,10 +263,10 @@ export default {
         }),
       });
 
-      return Response.json(result.output, { status: 200 });
+      return Response.json(result.output, { status: 200, headers: cors });
     } catch (err) {
       if (err instanceof ClientError) {
-        return Response.json({ error: err.message }, { status: 400 });
+        return Response.json({ error: err.message }, { status: 400, headers: cors });
       }
 
       console.error("generateText error:", err);
@@ -294,9 +274,9 @@ export default {
       return Response.json({
         error: "Failed to process generateText request",
         details: err instanceof Error ? err.message : String(err),
-      }, { status: 500 });
+      }, { status: 500, headers: cors });
     }
-  }),
+  },
 };`,
   },
   {
@@ -304,14 +284,13 @@ export default {
     name: 'Stripe Webhook Example',
     description: 'Handle Stripe webhook events securely',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
+// Disable JWT verification in function settings; Stripe's signature verifies each request.
 import Stripe from "npm:stripe";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!);
 
 export default {
-  fetch: withSupabase({ auth: "none" }, async (req, { supabaseAdmin }) => {
+  fetch: async (req: Request) => {
     const body = await req.text();
     const sig = req.headers.get("stripe-signature")!;
 
@@ -326,22 +305,9 @@ export default {
       return Response.json({ error: "Invalid signature" }, { status: 401 });
     }
 
-    /*
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await supabaseAdmin
-          .from("orders")
-          .update({ status: "paid" })
-          .eq("stripe_session_id", session.id);
-        break;
-      }
-    }
-    */
-
     console.log(\`🔔 Event received: \${event.id}\`)
     return Response.json({ received: true });
-  }),
+  },
 };
 `,
   },
@@ -350,13 +316,16 @@ export default {
     name: 'Send Emails',
     description: 'Send emails using the Resend API',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
-
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")!;
 
 export default {
-  fetch: withSupabase({ auth: "user" }, async (req, _ctx) => {
+  fetch: async (req: Request) => {
+    const token = req.headers.get("Authorization");
+    if (!token) return Response.json({ error: "Sign in first" }, { status: 401 });
+    const user = await fetch(\`\${Deno.env.get("OPENSTEAD_URL")}/auth/v1/user\`, {
+      headers: { apikey: Deno.env.get("OPENSTEAD_ANON_KEY")!, Authorization: token },
+    });
+    if (!user.ok) return Response.json({ error: "Sign in first" }, { status: 401 });
     const { to, subject, html } = await req.json();
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -374,7 +343,7 @@ export default {
     const data = await res.json();
 
     return Response.json(data);
-  }),
+  },
 };`,
   },
   {
@@ -382,8 +351,6 @@ export default {
     name: 'Image Transformation',
     description: 'Transform images using ImageMagick WASM',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
 import {
   ImageMagick,
   initializeImageMagick,
@@ -392,7 +359,7 @@ import {
 await initializeImageMagick();
 
 export default {
-  fetch: withSupabase({ auth: "publishable" }, async (req, _ctx) => {
+  fetch: async (req: Request) => {
     const formData = await req.formData();
     const file = formData.get("file");
     const content = await file.arrayBuffer();
@@ -407,7 +374,7 @@ export default {
       result,
       { headers: { "Content-Type": "image/png" } },
     );
-  }),
+  },
 };`,
   },
   {
@@ -415,11 +382,8 @@ export default {
     name: 'WebSocket Server Example',
     description: 'Create a real-time WebSocket server',
     content: `// Setup type definitions for built-in Openstead Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "jsr:@supabase/server@^1";
-
 export default {
-  fetch: withSupabase({ auth: "publishable" }, async (req, _ctx) => {
+  fetch: async (req: Request) => {
     const upgrade = req.headers.get("upgrade") || "";
     if (upgrade.toLowerCase() != "websocket") {
       return new Response("request isn't trying to upgrade to websocket.");
@@ -438,7 +402,7 @@ export default {
     };
 
     return response;
-  }),
+  },
 };`,
   },
 ]

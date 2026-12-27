@@ -45,7 +45,7 @@ export const EdgeFunctionRenderer = ({
     const endpoint = settings?.app_config?.endpoint
     const protocol = settings?.app_config?.protocol ?? 'https'
     if (!endpoint || !ref || !functionName) return undefined
-    return `${protocol}://${endpoint}/functions/v1/${functionName}`
+    return `${protocol}://${endpoint.replace(/\/+$/, '')}/functions/v1/${functionName}`
   }, [settings?.app_config?.endpoint, settings?.app_config?.protocol, ref, functionName])
 
   const deploymentDetailsUrl = useMemo(() => {

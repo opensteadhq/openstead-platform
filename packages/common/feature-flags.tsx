@@ -322,9 +322,6 @@ export const useFeatureFlags = () => {
   return useContext(FeatureFlagContext)
 }
 
-  return Object.keys(obj).length === 0
-}
-
 export function useFlag<T = boolean>(name: string) {
   const flagStore = useFeatureFlags()
   if (
