@@ -190,7 +190,7 @@ export async function createProject(
       await tx`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${org.id}`
     const [{ owned }] = await tx<
       { owned: number }[]
-    >`select count(*)::int as owned from openstead.projects where organization_id=${org.id} and status not in ('REMOVED','INIT_FAILED')`
+    >`select count(*)::int as owned from openstead.projects where organization_id=${org.id} and status not in ('REMOVED','INIT_FAILED') and ${runtimeProjectScope('ref')}`
     if (owned >= entitlements(billing?.plan).projects)
       throw new HTTPException(402, {
         message: 'The included project limit is reached. Upgrade the plan or remove a project.',
