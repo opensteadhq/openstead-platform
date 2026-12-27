@@ -266,18 +266,43 @@ organizations.get('/:slug/members/reached-free-project-limit', async (c) => {
   const org = await membership(c.get('account').id, c.req.param('slug'))
   const members =
     await sql`select u.id,u.email from openstead.memberships m join auth.users u on u.id=m.user_id where m.organization_id=${org.id} and m.role='owner'`
-  const exceeded = []
-  for (const m of members) {
-    const [{ count }] =
-      await sql`select count(distinct p.ref)::int as count from openstead.projects p join openstead.memberships ms on ms.organization_id=p.organization_id where ms.user_id=${m.id} and p.status not in ('INIT_FAILED','REMOVED','INACTIVE')`
-    if (count >= 2)
-      exceeded.push({
-        gotrue_id: m.id,
-        primary_email: m.email,
-        username: m.email.split('@')[0],
-        free_project_count: count,
-        free_project_limit: 2,
-      })
+  type LimitMember = platformComponents['schemas']['MemberWithFreeProjectLimit_Output']
+  const exceeded: LimitMember[] = []
+  const viewer = c.get('account').id
+  const allowedOrganizations = c.get('tokenGrant')?.organizationIds
+  for (const member of members) {
+    const projects = await sql`
+      select p.ref, p.name, o.slug, o.name as organization_name, o.id::text as organization_id,
+        exists(select 1 from openstead.memberships v where v.organization_id=o.id and v.user_id=${viewer}) as visible
+      from openstead.projects p
+      join openstead.organizations o on o.id=p.organization_id
+      join openstead.memberships m on m.organization_id=o.id and m.user_id=${member.id}
+      left join openstead.billing_accounts b on b.organization_id=o.id
+      where coalesce(b.plan,'free')='free' and p.status not in ('INIT_FAILED','REMOVED','INACTIVE')
+      order by o.slug, p.created_at, p.ref`
+    if (projects.length < 2) continue
+
+    const organizations = new Map<string, {
+      slug: string
+      organization_name: string
+      projects: { ref: string; name: string }[]
+    }>()
+    for (const project of projects) {
+      if (!project.visible || (allowedOrganizations && !allowedOrganizations.includes(project.organization_id)))
+        continue
+      let organization = organizations.get(project.slug)
+      if (!organization) {
+        organization = { slug: project.slug, organization_name: project.organization_name, projects: [] }
+        organizations.set(project.slug, organization)
+      }
+      organization.projects.push({ ref: project.ref, name: project.name })
+    }
+    exceeded.push({
+      primary_email: member.email,
+      username: member.email.split('@')[0],
+      free_project_limit: 2,
+      free_plan_organizations: [...organizations.values()],
+    })
   }
   return c.json(exceeded)
 })

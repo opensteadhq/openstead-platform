@@ -59,7 +59,7 @@ const OrganizationCard = ({
                         <li key={`member-${idx}`}>
                           <span>{`${member.primary_email} (Limit: ${member.free_project_limit} free projects)`}</span>
                           <ul className="text-foreground-light list-disc pl-4">
-                            {member.free_plan_organizations.map((org) => (
+                            {(member.free_plan_organizations ?? []).map((org) => (
                               <li key={org.slug || org.organization_name}>
                                 {org.organization_name}:{' '}
                                 {org.projects.map((x) => x.name).join(', ')}

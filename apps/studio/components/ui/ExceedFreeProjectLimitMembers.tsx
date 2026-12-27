@@ -29,7 +29,7 @@ export const ExceedFreeProjectLimitMembers = ({
                 </p>
               </AccordionTrigger>
               <AccordionContent className="[&>div]:flex [&>div]:flex-col [&>div]:gap-y-2">
-                {member.free_plan_organizations.map((org) => (
+                {(member.free_plan_organizations ?? []).map((org) => (
                   <div key={org.slug || org.organization_name}>
                     <InlineLink
                       href={`/org/${org.slug ?? '_'}/billing`}
