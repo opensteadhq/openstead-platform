@@ -139,3 +139,36 @@ test('storage cache misses group on request fields instead of JSON iterator colu
   }))
   assert.deepEqual(await runReportQuery(query, cacheEvents), [{ path, search: '', count: 1 }])
 })
+
+test('reports scan more than 10000 relevant requests and exclude unrelated logs', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const directory = mkdtempSync(join(tmpdir(), 'openstead-report-'))
+  const path = join(directory, 'logs.sqlite')
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('create table logs(id text, timestamp integer, log_type text, event_message text, metadata text)')
+    const insert = db.prepare('insert into logs values(?,?,?,?,?)')
+    db.exec('begin')
+    for (let i = 0; i < 12000; i++) {
+      insert.run('request-' + i, 1000000, 'edge', '', JSON.stringify({
+        pathname: '/rest/v1/items', method: 'GET', status: 200, duration_ms: 2,
+      }))
+      insert.run('postgres-' + i, 1000000, 'postgres', '', '{}')
+    }
+    insert.run('outside', 2000000, 'edge', '', '{}')
+    db.exec('commit')
+    const source = { path, ref: 'sample', start: 1000, end: 2000, types: ['edge'] }
+    const rows = await runReportQuery(
+      'select timestamp_trunc(t.timestamp,hour) as timestamp,count(t.id) as count from edge_logs t cross join unnest(metadata) as m cross join unnest(m.response) as response cross join unnest(m.request) as request cross join unnest(request.headers) as headers group by timestamp',
+      [], source
+    )
+    assert.deepEqual(rows, [{ timestamp: 0, count: 12000 }])
+    assert.deepEqual(await runReportQuery('select count(*) as count from postgres_logs', [], source), [{ count: 0 }])
+  } finally {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

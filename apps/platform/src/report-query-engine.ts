@@ -7,6 +7,103 @@ export type ReportEvent = {
   event_message: string
   metadata: unknown
 }
+export type ReportServiceSource = {
+  path: string
+  ref: string
+  start: number
+  end: number
+  types: string[]
+}
+
+function* serviceEvents(source: ReportServiceSource): Generator<ReportEvent> {
+  const db = new DatabaseSync(source.path, { readOnly: true })
+  try {
+    const rows = db.prepare(
+      'select * from logs where timestamp >= ? and timestamp < ? and log_type in (' +
+        source.types.map(() => '?').join(',') + ')'
+    ).iterate(source.start * 1000, source.end * 1000, ...source.types)
+    for (const row of rows) {
+      const m = JSON.parse(String(row.metadata))
+      const path = String(m.pathname ?? '').replace('/project/' + source.ref, '')
+      yield {
+        id: String(row.id),
+        timestamp: Number(row.timestamp),
+        source: row.log_type === 'pipelines' ? 'etl_replication_logs' : String(row.log_type) + '_logs',
+        event_message: String(row.event_message),
+        metadata: [{
+          ...m,
+          identifier: source.ref,
+          request: [{
+            path,
+            method: m.method,
+            search: m.search ?? '',
+            headers: [{ content_length: m.request_bytes ?? null }],
+            cf: [{ country: m.country ?? null }],
+          }],
+          response: [{
+            status_code: m.status,
+            origin_time: m.duration_ms,
+            headers: [{
+              content_length: m.response_bytes ?? null,
+              cf_cache_status: m.cache_status ?? null,
+              x_sb_error_code: m.error_code ?? null,
+            }],
+          }],
+        }],
+      }
+    }
+  } finally {
+    db.close()
+  }
+}
+
+type ReportAuthSource = { path: string; start: number; end: number }
+type ReportFunctionSource = ReportAuthSource & { eventPath: string }
+
+function* authEvents(source: ReportAuthSource): Generator<ReportEvent> {
+  const db = new DatabaseSync(source.path, { readOnly: true })
+  try {
+    for (const entry of db.prepare('select row from logs where timestamp >= ? and timestamp < ?')
+      .iterate(source.start * 1000, source.end * 1000)) {
+      const row = JSON.parse(String(entry.row))
+      const a = row.log_attributes
+      if (!a) continue
+      yield {
+        id: row.id, timestamp: row.timestamp, source: 'auth_logs', metadata: [],
+        event_message: JSON.stringify({ ...a, auth_event: {
+          action: a['auth_event.action'], actor_id: a['auth_event.actor_id'],
+          traits: { provider: a['auth_event.traits.provider'] },
+        } }),
+      }
+    }
+  } finally { db.close() }
+}
+
+function* functionEvents(source: ReportFunctionSource): Generator<ReportEvent> {
+  for (const [path, table] of [[source.path, 'invocations'], [source.eventPath, 'events']] as const) {
+    const db = new DatabaseSync(path, { readOnly: true })
+    try {
+      for (const r of db.prepare('select * from ' + table + ' where timestamp >= ? and timestamp < ?')
+        .iterate(source.start, source.end)) {
+        const invocation = table === 'invocations'
+        yield {
+          id: String(r.id), timestamp: Number(r.timestamp) * 1000,
+          source: invocation ? 'function_edge_logs' : 'function_logs',
+          event_message: invocation ? String(r.method) + ' ' + String(r.status) : String(r.message),
+          metadata: [{
+            function_id: String(r.function_id),
+            ...(invocation ? { execution_time_ms: r.duration } : {
+              execution_id: r.execution_id, event_type: r.kind, cpu_time_used: r.cpu, memory_used: r.memory,
+            }),
+            request: [{ method: invocation ? String(r.method) : null, path: invocation ? String(r.path || '') : null }],
+            response: [{ status_code: invocation ? Number(r.status) : null, headers: [{}] }],
+          }],
+        }
+      }
+    } finally { db.close() }
+  }
+}
+
 export function translateReportSql(input: string) {
   const literals: string[] = []
   let q = input
@@ -78,14 +175,14 @@ export function translateReportSql(input: string) {
   )
   return q.replace(/__report_literal_(\d+)__/g, (_, index) => literals[Number(index)])
 }
-function execute(input: { sql: string; events: ReportEvent[] }) {
-  const db = new DatabaseSync(':memory:')
+function execute(input: { sql: string; events: ReportEvent[]; serviceSource?: ReportServiceSource; authSource?: ReportAuthSource; functionSource?: ReportFunctionSource }) {
+  const db = new DatabaseSync('')
   try {
     db.exec(
       'create table events(id text,timestamp real,source text,event_message text,metadata text,identifier text,function_id text);'
     )
     const insert = db.prepare('insert into events values(?,?,?,?,?,?,?)')
-    for (const e of input.events)
+    const addEvent = (e: ReportEvent) =>
       insert.run(
         e.id,
         e.timestamp,
@@ -95,6 +192,15 @@ function execute(input: { sql: string; events: ReportEvent[] }) {
         (e.metadata as { identifier?: string }[])?.[0]?.identifier ?? null,
         (e.metadata as { function_id?: string }[])?.[0]?.function_id ?? null
       )
+    db.exec('begin')
+    for (const event of input.events) addEvent(event)
+    if (input.serviceSource)
+      for (const event of serviceEvents(input.serviceSource)) addEvent(event)
+    if (input.authSource)
+      for (const event of authEvents(input.authSource)) addEvent(event)
+    if (input.functionSource)
+      for (const event of functionEvents(input.functionSource)) addEvent(event)
+    db.exec('commit')
     for (const [name, source] of Object.entries({
       edge_logs: 'edge_logs',
       auth_logs: 'auth_logs',
@@ -175,7 +281,10 @@ if (!isMainThread) {
 let activeQueries = 0
 export function runReportQuery(
   sql: string,
-  events: ReportEvent[]
+  events: ReportEvent[],
+  serviceSource?: ReportServiceSource,
+  authSource?: ReportAuthSource,
+  functionSource?: ReportFunctionSource
 ): Promise<Record<string, unknown>[]> {
   translateReportSql(sql)
   if (activeQueries >= 8)
@@ -185,13 +294,13 @@ export function runReportQuery(
   activeQueries++
   return new Promise<Record<string, unknown>[]>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), {
-      workerData: { sql, events },
+      workerData: { sql, events, serviceSource, authSource, functionSource },
       resourceLimits: { maxOldGenerationSizeMb: 64 },
     })
     const timer = setTimeout(() => {
       void worker.terminate()
       reject(new Error('Narrow the report time range.'))
-    }, 5000)
+    }, 15000)
     worker.once('message', (message) => {
       clearTimeout(timer)
       void worker.terminate()

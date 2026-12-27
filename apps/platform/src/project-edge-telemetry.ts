@@ -91,6 +91,28 @@ projectEdgeTelemetry.get(
   }
 )
 
+export function functionHealthBuckets(ref: string, start: number, end: number, bucketMs: number) {
+  reportFunctionSource(ref, start, end)
+  const invocations = store(ref).prepare(
+    "select cast(timestamp / ? as integer) * ? as bucket, 'function_edge_logs' as service, case when status >= 500 then 'error' when status >= 400 then 'warning' else 'success' end as level, count(*) as count from invocations where timestamp >= ? and timestamp < ? group by bucket, level"
+  ).all(bucketMs, bucketMs, start, end)
+  const events = edgeEventStore(ref).db.prepare(
+    "select cast(timestamp / ? as integer) * ? as bucket, 'function_logs' as service, level, count(*) as count from events where timestamp >= ? and timestamp < ? group by bucket, level"
+  ).all(bucketMs, bucketMs, start, end)
+  return [...invocations, ...events]
+}
+export function reportFunctionSource(ref: string, start: number, end: number) {
+  if (edgeLogCollectionFailed(ref))
+    throw new HTTPException(503, { message: 'Function log collection is unavailable and will retry.' })
+  store(ref)
+  edgeEventStore(ref)
+  return {
+    path: resolve(directory, ref + '.sqlite'),
+    eventPath: resolve(directory, ref + '-events.sqlite'),
+    start,
+    end,
+  }
+}
 export function readFunctionLogRows(ref: string, start: number, end: number, functionId?: string) {
   if (edgeLogCollectionFailed(ref))
     throw new HTTPException(503, {

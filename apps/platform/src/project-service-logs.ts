@@ -501,11 +501,13 @@ export function projectServiceHealthBuckets(ref: string, start: number, end: num
     }[]
 }
 
-export function reportServiceEvents(ref: string, start: number, end: number) {
-  const rows = store(ref)
-    .prepare('select * from logs where timestamp>=? and timestamp<? order by timestamp limit 10001')
-    .all(start * 1000, end * 1000)
-  if (rows.length > 10000)
-    throw new HTTPException(422, { message: 'Narrow the report time range.' })
-  return rows
+export function reportServiceSource(ref: string, start: number, end: number, types: string[]) {
+  store(ref)
+  return {
+    path: resolve(process.env.OPENSTEAD_SERVICE_LOG_DIR ?? '.data/service-logs', ref + '.sqlite'),
+    ref,
+    start,
+    end,
+    types,
+  }
 }

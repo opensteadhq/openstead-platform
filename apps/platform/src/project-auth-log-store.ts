@@ -131,6 +131,12 @@ export function authLogStore(ref: string) {
   stores.set(ref, store)
   return store
 }
+export function reportAuthSource(ref: string, start: number, end: number) {
+  if (!existsSync(join(directory, ref + '.sqlite')))
+    throw new HTTPException(503, { message: 'Auth log collection is initializing. Try refreshing shortly.' })
+  authLogStore(ref)
+  return { path: join(directory, ref + '.sqlite'), start, end }
+}
 export function readDurableAuthLogs(ref: string, q: Parameters<AuthLogStore['query']>[0]) {
   z.string()
     .regex(/^[a-f0-9]{20}$/)
