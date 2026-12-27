@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { UPGRADE_IMAGE, UPGRADE_BLOCK_IMAGE } from './project-upgrade-catalog.ts'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -397,7 +398,7 @@ export async function runProjectUpgrades() {
     try {
       const jobs = await sql<
         Job[]
-      >`select * from openstead.project_upgrade_jobs where status='pending' order by created_at limit 1`
+      >`select * from openstead.project_upgrade_jobs where status='pending' and ${runtimeProjectScope('project_ref')} order by created_at limit 1`
       for (const job of jobs) {
         const [p] = await sql<
           RuntimeProject[]

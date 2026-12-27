@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { sql } from './database.ts'
@@ -19,7 +20,7 @@ export async function runGitHubBranches() {
     if (!held.acquired) return
     try {
       const jobs =
-        await sql`select * from openstead.github_branch_jobs where status in ('pending','waiting') and attempts<5 order by created_at limit 1`
+        await sql`select j.* from openstead.github_branch_jobs j left join openstead.github_connections c on c.id=j.connection_id where j.status in ('pending','waiting') and j.attempts<5 and (c.project_ref is null or ${runtimeProjectScope('c.project_ref')}) and (j.project_ref is null or ${runtimeProjectScope('j.project_ref')}) order by j.created_at limit 1`
       for (const job of jobs) {
         try {
           const [connection] =

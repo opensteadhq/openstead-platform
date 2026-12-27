@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { randomUUID } from 'node:crypto'
@@ -275,7 +276,7 @@ export async function recoverSigningKeyRollouts() {
   recovering = true
   try {
     const pending =
-      await sql`select project_ref from openstead.project_signing_key_rollouts where retry_at<=now() order by created_at limit 5`
+      await sql`select project_ref from openstead.project_signing_key_rollouts where retry_at<=now() and ${runtimeProjectScope('project_ref')} order by created_at limit 5`
     for (const row of pending) {
       const lock = await sql.reserve(),
         name = 'project-auth:' + row.project_ref

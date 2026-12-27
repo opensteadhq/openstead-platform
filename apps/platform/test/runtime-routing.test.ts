@@ -252,3 +252,24 @@ test('runtime endpoint refresh refuses cross-project ownership and public contai
     )
   )
 })
+
+test('runtime rejects requests for a project assigned to a different host', async () => {
+  const ref = '0123456789abcdef0123'
+  const settings = readProductionNetwork({
+    ...control,
+    OPENSTEAD_SERVICE_ROLE: 'runtime',
+    OPENSTEAD_RUNTIME_EXCLUDED_PROJECTS: ref,
+    OPENSTEAD_PROJECT_DOMAIN: 'projects.example.test',
+  })
+  const app = new Hono()
+  app.use('*', runtimeRouting(settings))
+  app.all('*', (c) => c.text('local'))
+  const headers = { 'x-openstead-runtime-token': token }
+  assert.equal((await app.request('/platform/projects/' + ref, { headers })).status, 503)
+  assert.equal((await app.request('/platform/pg-meta/' + ref + '/query', { headers })).status, 503)
+  assert.equal(
+    (await app.request('https://' + ref + '.projects.example.test/project/' + ref + '/rest/v1')).status,
+    503
+  )
+  assert.equal((await app.request('/platform/projects/aaaaaaaaaaaaaaaaaaaa', { headers })).status, 200)
+})

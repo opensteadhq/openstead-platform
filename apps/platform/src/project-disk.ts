@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { growReplicaDisks } from './project-replica-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -145,7 +146,7 @@ export async function runDiskResizing() {
     locked = lock.locked
     if (!locked) return
     const [job] =
-      await sql`select j.*,p.organization_id from openstead.project_disk_jobs j join openstead.projects p on p.ref=j.project_ref where j.status='pending' order by j.created_at limit 1`
+      await sql`select j.*,p.organization_id from openstead.project_disk_jobs j join openstead.projects p on p.ref=j.project_ref where j.status='pending' and ${runtimeProjectScope('j.project_ref')} order by j.created_at limit 1`
     if (!job) return
     try {
       await growProjectDisk(job.project_ref, job.target_size)

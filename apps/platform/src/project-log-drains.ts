@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { mergeDrainConfig } from './project-log-drain-config.ts'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -111,7 +112,7 @@ export async function runProjectLogDrains() {
     if (!held.acquired) return
     try {
       const drains =
-        await sql`select d.* from openstead.project_log_drains d join openstead.projects p on p.ref=d.project_ref where p.status='ACTIVE_HEALTHY' and d.next_attempt<=now() order by d.next_attempt limit 10`
+        await sql`select d.* from openstead.project_log_drains d join openstead.projects p on p.ref=d.project_ref where p.status='ACTIVE_HEALTHY' and d.next_attempt<=now() and ${runtimeProjectScope('d.project_ref')} order by d.next_attempt limit 10`
       for (const d of drains) {
         try {
           const events = serviceLogBatch(d.project_ref, Number(d.cursor_time), d.cursor_id)

@@ -45,10 +45,12 @@ export async function runtimePreflight() {
     'OPENSTEAD_AUTH_LOG_DIR',
     'OPENSTEAD_EDGE_LOG_DIR',
     'OPENSTEAD_SERVICE_LOG_DIR',
+    'OPENSTEAD_SERVICE_EGRESS_DIR',
     'OPENSTEAD_ETL_USAGE_DIR',
     'OPENSTEAD_BACKUP_DIR',
   ]) {
-    const directory = process.env[name]!
+    const directory = process.env[name] ?? (name === 'OPENSTEAD_SERVICE_EGRESS_DIR' ? '/var/lib/openstead/service-egress' : undefined)
+    if (!directory) throw Error('Missing runtime directory configuration.')
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const metadata = await stat(directory)
     if (!metadata.isDirectory() || (metadata.mode & 0o022) !== 0)

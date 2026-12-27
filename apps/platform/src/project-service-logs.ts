@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { recordProjectActivity } from './project-inactivity.ts'
 import { openDestination, destinationSecrets } from './project-pipeline-config.ts'
 import { matchesLogFilters } from './log-filter.ts'
@@ -198,7 +199,7 @@ async function collect(ref: string, name: string, logType: string, redactions: s
 }
 export async function reconcileServiceLogs() {
   const projects =
-    await sql`select ref,runtime_secrets from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null`
+    await sql`select ref,runtime_secrets from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null and ${runtimeProjectScope('ref')}`
   const active = new Set<string>()
   for (const p of projects) {
     const secret = openRuntimeSecrets(p.runtime_secrets),
@@ -286,7 +287,7 @@ export async function captureGatewayLog(c: Context<Env>, next: Next) {
   await next()
   try {
     const [project] =
-      await sql`select 1 from openstead.projects where ref=${match[1]} and status<>'REMOVED'`
+      await sql`select 1 from openstead.projects where ref=${match[1]} and ${runtimeProjectScope('ref')} and status<>'REMOVED'`
     if (!project) return
     const status = c.res.status
     if (

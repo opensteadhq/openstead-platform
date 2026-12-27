@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { signingKeySchema } from './project-signing-key-schema.ts'
 import { projectKeySchema } from './project-api-key-schema.ts'
 import {
@@ -507,7 +508,7 @@ export async function runProjectProvisioning() {
     ownsLock = true
     const pending = await sql<
       RuntimeProject[]
-    >`select * from openstead.projects where status='COMING_UP' order by created_at limit 1`
+    >`select * from openstead.projects where status='COMING_UP' and ${runtimeProjectScope('ref')} order by created_at limit 1`
     for (const p of pending) {
       try {
         await initialize(p)

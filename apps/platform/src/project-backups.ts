@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { productionNetwork } from './production-network.ts'
 import { pitrInfo } from './project-pitr.ts'
 import { createHash, randomBytes } from 'node:crypto'
@@ -163,7 +164,7 @@ projectBackups.get('/platform/backup-downloads/:ticket', async (c) => {
       .parse(c.req.param('ticket')),
     hash = createHash('sha256').update(token).digest('hex')
   const [t] =
-    await sql`delete from openstead.backup_download_tickets where hash=${hash} and expires_at>now() returning *`
+    await sql`delete from openstead.backup_download_tickets where hash=${hash} and expires_at>now() and exists(select 1 from openstead.project_backups b where b.id=backup_download_tickets.backup_id and ${runtimeProjectScope('b.project_ref')}) returning *`
   if (!t)
     throw new HTTPException(404, {
       message: 'Download expired. Request a new download from Backups.',

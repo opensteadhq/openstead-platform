@@ -1,3 +1,5 @@
+import { reconcilePublicPostgres } from './public-postgres.ts'
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import './instatus.ts'
 import { close } from '@instatus/otel/node'
 import { reconcileRuntimeEndpoints } from './runtime-endpoints.ts'
@@ -61,6 +63,7 @@ const endpointsTimer = setInterval(async () => {
   endpointsRunning = true
   try {
     await reconcileRuntimeEndpoints()
+    await reconcilePublicPostgres()
   } catch {
     console.error('Runtime endpoint reconciliation failed; it will be retried.')
   } finally {
@@ -122,7 +125,7 @@ const collectLogs = async () => {
   try {
     const projects = await sql<
       { ref: string; status: string; auth_port: number | null }[]
-    >`select ref,status,auth_port from openstead.projects where status<>'REMOVED'`
+    >`select ref,status,auth_port from openstead.projects where status<>'REMOVED' and ${runtimeProjectScope('ref')}`
     await reconcileAuthLogCollectors(projects, runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
     await reconcileEdgeLogCollectors(runtimeSettings.OPENSTEAD_DOCKER_CONTEXT)
     await reconcileServiceLogs()

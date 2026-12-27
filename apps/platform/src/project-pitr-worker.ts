@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { postgresPreloadArguments } from './project-integrations-runtime.ts'
 import { cp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -315,7 +316,7 @@ export async function runProjectPitr() {
     if (!owns) return
     const expired = await sql<
       Epoch[]
-    >`select e.* from openstead.project_pitr_epochs e join openstead.project_pitr c on c.project_ref=e.project_ref where e.ended_at<now()-c.retention_days*interval '1 day' and not exists(select 1 from openstead.project_backup_restores r where r.pitr_epoch=e.id and r.status='pending')`
+    >`select e.* from openstead.project_pitr_epochs e join openstead.project_pitr c on c.project_ref=e.project_ref where ${runtimeProjectScope('e.project_ref')} and e.ended_at<now()-c.retention_days*interval '1 day' and not exists(select 1 from openstead.project_backup_restores r where r.pitr_epoch=e.id and r.status='pending')`
     for (const e of expired) {
       await sql`update openstead.project_backup_restores set pitr_epoch=null where pitr_epoch=${e.id}`
       await rm(pitrPath(e.project_ref, e.id), { recursive: true, force: true })
@@ -334,7 +335,7 @@ export async function runProjectPitr() {
     }
     const rows = await sql<
       (RuntimeProject & { pitr_state: string; epoch: string; retention_days: number })[]
-    >`select p.*,c.state as pitr_state,c.epoch,c.retention_days from openstead.project_pitr c join openstead.projects p on p.ref=c.project_ref where c.state in ('enabling','ready','disabling','failed') and p.status in ('ACTIVE_HEALTHY','RESTARTING') and (c.state<>'failed' or p.status='RESTARTING') and (c.state<>'ready' or exists(select 1 from openstead.project_pitr_epochs e where e.id=c.epoch and (e.archived_at is null or e.archived_at<now()-interval '2 minutes' or e.started_at<now()-interval '1 day'))) order by c.updated_at limit 1`
+    >`select p.*,c.state as pitr_state,c.epoch,c.retention_days from openstead.project_pitr c join openstead.projects p on p.ref=c.project_ref where ${runtimeProjectScope('p.ref')} and c.state in ('enabling','ready','disabling','failed') and p.status in ('ACTIVE_HEALTHY','RESTARTING') and (c.state<>'failed' or p.status='RESTARTING') and (c.state<>'ready' or exists(select 1 from openstead.project_pitr_epochs e where e.id=c.epoch and (e.archived_at is null or e.archived_at<now()-interval '2 minutes' or e.started_at<now()-interval '1 day'))) order by c.updated_at limit 1`
     for (const p of rows) {
       try {
         const ports = await runtimePorts(p.ref)

@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { randomUUID } from 'node:crypto'
@@ -128,7 +129,7 @@ standaloneCompute.put('/v2/compute-uploads/:token', async (c) => {
   const body = upload.parse(JSON.parse(text)),
     hash = tokenHash(z.string().min(40).max(100).parse(c.req.param('token')))
   const rows =
-    await sql`update openstead.compute_uploads set source=${sql.json(body.files)} where token_hash=${hash} and source is null and consumed_at is null and expires_at>now() returning id`
+    await sql`update openstead.compute_uploads set source=${sql.json(body.files)} where token_hash=${hash} and ${runtimeProjectScope('project_ref')} and source is null and consumed_at is null and expires_at>now() returning id`
   if (!rows.length)
     throw new HTTPException(404, {
       message: 'Upload expired or was already used. Request another upload.',

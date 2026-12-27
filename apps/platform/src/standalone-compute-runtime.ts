@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
@@ -217,7 +218,7 @@ export async function runStandaloneCompute() {
     owns = true
     const rows = await sql<
       ComputeRow[]
-    >`select * from openstead.compute_instances order by updated_at`
+    >`select * from openstead.compute_instances where ${runtimeProjectScope('project_ref')} order by updated_at`
     for (const row of rows) {
       const [p] = await sql<
         RuntimeProject[]

@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { runtimeSettings } from './project-runtime.ts'
 import { drainAuthLogs, stopAuthLogCollector } from './project-auth-log-collector.ts'
 import {
@@ -71,7 +72,7 @@ export async function runProjectLifecycle() {
     ownsLock = true
     const [job] = await sql<
       Job[]
-    >`select * from openstead.project_lifecycle_jobs where status='pending' order by created_at limit 1`
+    >`select * from openstead.project_lifecycle_jobs where status='pending' and ${runtimeProjectScope('project_ref')} order by created_at limit 1`
     if (!job) return
     const [p] = await sql<
       RuntimeProject[]

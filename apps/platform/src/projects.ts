@@ -1,3 +1,5 @@
+import { publicPostgresConfigured, publicPostgresEndpoint } from './public-postgres.ts'
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { blockStorageEnabled } from './project-block-storage.ts'
 import { entitlements } from './plan-entitlements.ts'
 import { legacyProjectBaseUrl, productionNetwork, publicProjectBaseUrl, publicProjectUrl } from './production-network.ts'
@@ -83,7 +85,7 @@ export const projectResponse = (p: RuntimeProject) => ({
 export async function projectAccess(userId: string, ref: string, write = false) {
   const [p] = await sql<
     (RuntimeProject & { slug: string; role: string; mfa_enforced: boolean })[]
-  >`select p.*,b.parent_project_ref,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id left join openstead.project_branches b on b.project_ref=p.ref where p.ref=${ref} and p.status<>'REMOVED' and m.user_id=${userId}`
+  >`select p.*,b.parent_project_ref,o.slug,m.role,o.mfa_enforced from openstead.projects p join openstead.organizations o on o.id=p.organization_id join openstead.memberships m on m.organization_id=o.id left join openstead.project_branches b on b.project_ref=p.ref where p.ref=${ref} and ${runtimeProjectScope('p.ref')} and p.status<>'REMOVED' and m.user_id=${userId}`
   if (!p) throw new HTTPException(404, { message: 'Project not found.' })
   if (write && !['owner', 'administrator'].includes(p.role))
     throw new HTTPException(403, {
@@ -268,18 +270,19 @@ projects.get('/:ref/settings', async (c) => {
     !p.high_availability && p.status === 'ACTIVE_HEALTHY'
       ? await (await import('./project-connection-runtime.ts')).ensureConnections(p)
       : undefined
+  const publicConnection = publicPostgresEndpoint(p.ref)
   const base = new URL(projectResponse(p).restUrl.replace('/rest/v1', ''))
   const apiConfig = await (await import('./project-api-config.ts')).desiredConfig(p)
   const { openRuntimeSecrets } = await import('./project-runtime.ts')
   const { runtimeApiKey } = await import('./project-gateway.ts')
   return c.json({
     ...projectResponse(p),
-    db_dns_name: '127.0.0.1',
-    db_host: '127.0.0.1',
+    db_dns_name: publicConnection?.host ?? '127.0.0.1',
+    db_host: publicConnection?.host ?? '127.0.0.1',
     db_name: 'postgres',
     db_user: 'postgres',
-    db_port: connections?.sessionPort ?? p.db_port,
-    ssl_enforced: connections?.config.ssl ?? false,
+    db_port: publicConnection?.port ?? (publicPostgresConfigured ? null : (connections?.sessionPort ?? p.db_port)),
+    ssl_enforced: publicConnection ? true : (connections?.config.ssl ?? false),
     app_config: {
       protocol: base.protocol.replace(':', ''),
       endpoint: base.host + base.pathname,
@@ -346,6 +349,7 @@ projects.get('/:ref/status', async (c) => {
 })
 projects.get('/:ref/databases', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
+  const publicConnection = publicPostgresEndpoint(p.ref)
   return c.json([
     {
       identifier: p.ref,
@@ -354,10 +358,10 @@ projects.get('/:ref/databases', async (c) => {
       size: p.compute_size ?? 'nano',
       region: p.region,
       cloud_provider: 'OPENSTEAD',
-      db_port: p.db_port,
+      db_port: publicConnection?.port ?? (publicPostgresConfigured ? null : p.db_port),
       db_name: 'postgres',
       db_user: 'postgres',
-      db_host: '127.0.0.1',
+      db_host: publicConnection?.host ?? '127.0.0.1',
       connectionString: `openstead-primary:${p.ref}`,
       connection_string_read_only: null,
       restUrl: projectResponse(p).restUrl,

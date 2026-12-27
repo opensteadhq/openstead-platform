@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import {
   parseRuntimeCounters,
   counterRates,
@@ -144,7 +145,7 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
 export async function collectProjectMetrics() {
   const projects = await sql<
     RuntimeProject[]
-  >`select * from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null`
+  >`select * from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null and ${runtimeProjectScope('ref')}`
   for (const p of projects) {
     try {
       await sampleProjectMetrics(p)

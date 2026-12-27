@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { reserveRealtimeConnection } from './plan-entitlements.ts'
 import { projectHostRef } from './production-network.ts'
 import { runtimeUpgradeAllowed } from './runtime-websocket.ts'
@@ -23,7 +24,7 @@ async function target(ref: string) {
   if (!/^[a-f0-9]{20}$/.test(ref)) return undefined
   const [p] = await sql<
     RuntimeProject[]
-  >`select * from openstead.projects where ref=${ref} and status='ACTIVE_HEALTHY'`
+  >`select * from openstead.projects where ref=${ref} and ${runtimeProjectScope('ref')} and status='ACTIVE_HEALTHY'`
   return p?.realtime_port ? p : undefined
 }
 projectRealtimeGateway.post('/project/:ref/realtime/v1/api/broadcast', async (c) => {

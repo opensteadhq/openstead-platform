@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { config } from './config.ts'
 import { sql } from './database.ts'
 import { enqueueMail } from './mail-worker.ts'
@@ -41,13 +42,13 @@ export async function runProjectInactivity() {
     insert into openstead.project_activity(project_ref)
       select p.ref from openstead.projects p
       left join openstead.billing_accounts b on b.organization_id=p.organization_id
-      where p.status='ACTIVE_HEALTHY' and coalesce(b.plan,'free')='free'
+      where ${runtimeProjectScope('p.ref')} and p.status='ACTIVE_HEALTHY' and coalesce(b.plan,'free')='free'
     on conflict(project_ref) do nothing
   `
   const projects = await sql<RuntimeProject[]>`
     select p.* from openstead.projects p
     left join openstead.billing_accounts b on b.organization_id=p.organization_id
-    where p.status='ACTIVE_HEALTHY' and not p.high_availability
+    where ${runtimeProjectScope('p.ref')} and p.status='ACTIVE_HEALTHY' and not p.high_availability
       and coalesce(b.plan,'free')='free' and p.runtime_secrets is not null and p.db_port is not null
   `
   for (const project of projects) {
@@ -99,7 +100,7 @@ async function reviewProject(ref: string) {
       join openstead.organizations o on o.id=p.organization_id
       join openstead.project_activity a on a.project_ref=p.ref
       left join openstead.account_mail m on m.id=a.warning_mail_id
-      where p.ref=${ref} and p.status='ACTIVE_HEALTHY' and not p.high_availability
+      where p.ref=${ref} and ${runtimeProjectScope('p.ref')} and p.status='ACTIVE_HEALTHY' and not p.high_availability
         and p.runtime_secrets is not null
         and not exists(select 1 from openstead.project_lifecycle_jobs j where j.project_ref=p.ref and j.status='pending')
         and not exists(select 1 from openstead.project_backup_restores r where (r.source_ref=p.ref or r.target_ref=p.ref) and r.status='pending')

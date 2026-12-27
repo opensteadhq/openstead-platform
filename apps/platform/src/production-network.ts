@@ -33,6 +33,10 @@ export function readProductionNetwork(env: NodeJS.ProcessEnv) {
         .string()
         .regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/)
         .optional(),
+      OPENSTEAD_RUNTIME_EXCLUDED_PROJECTS: z
+        .string()
+        .regex(/^(?:[a-f0-9]{20}(?:,[a-f0-9]{20})*)?$/)
+        .default(''),
       OPENSTEAD_RUNTIME_REGION: z
         .string()
         .regex(/^[a-z0-9-]+$/)

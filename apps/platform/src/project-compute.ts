@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import {
   listReplicaRecords,
   ownedReplicaContainers,
@@ -241,7 +242,7 @@ export async function runComputeResizing() {
     locked = lock.locked
     if (!locked) return
     const [job] =
-      await sql`select * from openstead.project_compute_jobs where status='pending' order by created_at limit 1`
+      await sql`select * from openstead.project_compute_jobs where status='pending' and ${runtimeProjectScope('project_ref')} order by created_at limit 1`
     if (!job) return
     const [p] = await sql<
       RuntimeProject[]

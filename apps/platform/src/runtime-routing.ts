@@ -32,6 +32,14 @@ export function runtimeRouting(
       const onProjectHost = ref !== undefined && c.req.path.startsWith(`/project/${ref}/`)
       if (!onProjectHost && !runtimeTokenMatches(c.req.header(transportHeader), settings.OPENSTEAD_RUNTIME_TOKEN))
         return c.json({ message: 'Runtime authentication required.' }, 401)
+      const addressedProject = c.req.path.match(
+        /^\/(?:project|v[12]\/projects|platform\/(?:projects|pg-meta|auth|storage|realtime))\/([a-f0-9]{20})(?:\/|$)/
+      )?.[1]
+      if (
+        addressedProject &&
+        settings.OPENSTEAD_RUNTIME_EXCLUDED_PROJECTS.split(',').includes(addressedProject)
+      )
+        return c.json({ message: 'Project runtime is unavailable.' }, 503)
       if (!isRuntimePath(c.req.path)) return c.json({ message: 'Runtime route not found.' }, 404)
     }
     if (settings.OPENSTEAD_SERVICE_ROLE !== 'control' || !isRuntimePath(c.req.path)) return next()

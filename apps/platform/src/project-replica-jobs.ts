@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { sql } from './database.ts'
 import { docker, type RuntimeProject } from './project-runtime.ts'
 import { blockStorageEnabled, diskNames } from './project-block-storage.ts'
@@ -24,7 +25,7 @@ export async function runReplicaJobs() {
     if (!locked) return
     const [r] = await sql<
       Replica[]
-    >`select * from openstead.project_replicas where operation is not null order by created_at limit 1`
+    >`select * from openstead.project_replicas where operation is not null and ${runtimeProjectScope('project_ref')} order by created_at limit 1`
     if (r) {
       const [p] = await sql<
         RuntimeProject[]
@@ -77,7 +78,7 @@ export async function runReplicaJobs() {
     lastHealthCheck = Date.now()
     const projects = await sql<
       RuntimeProject[]
-    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and exists(select 1 from openstead.project_replicas where project_ref=projects.ref)`
+    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and ${runtimeProjectScope('ref')} and exists(select 1 from openstead.project_replicas where project_ref=projects.ref)`
     for (const p of projects) {
       for (const replica of await listReplicaRecords(p.ref)) {
         if (!['ACTIVE_HEALTHY', 'ACTIVE_UNHEALTHY', 'RESTARTING'].includes(replica.status)) continue

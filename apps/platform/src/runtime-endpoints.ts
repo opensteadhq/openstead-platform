@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { z } from 'zod'
 import { sql } from './database.ts'
 import { docker } from './project-runtime.ts'
@@ -37,7 +38,7 @@ export async function reconcileRuntimeEndpoints() {
   const existing = new Set((await docker(['ps', '-a', '--format', '{{.Names}}'])).split('\n'))
   const projects = await sql<
     { ref: string }[]
-  >`select ref from openstead.projects where status='ACTIVE_HEALTHY'`
+  >`select ref from openstead.projects where status='ACTIVE_HEALTHY' and ${runtimeProjectScope('ref')}`
   for (const project of projects) {
     const ref = z
       .string()

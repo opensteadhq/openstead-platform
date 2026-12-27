@@ -1,0 +1,9 @@
+[Unit]
+Description=Issue and renew certificates for Openstead public PostgreSQL
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/openstead/apps/platform/deploy/public-postgres-certificates.sh
+UMask=0077

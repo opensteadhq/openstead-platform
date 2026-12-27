@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createInterface } from 'node:readline'
@@ -118,7 +119,7 @@ export async function reconcileEdgeLogCollectors(context: string) {
   if (stopping) return
   const deployments = await sql<
     { ref: string; id: string; function_id: string }[]
-  >`select p.ref,d.id,d.function_id from openstead.edge_deployments d join openstead.edge_functions f on f.id=d.function_id join openstead.projects p on p.ref=f.project_ref where f.active_deployment=d.id and p.status='ACTIVE_HEALTHY'`
+  >`select p.ref,d.id,d.function_id from openstead.edge_deployments d join openstead.edge_functions f on f.id=d.function_id join openstead.projects p on p.ref=f.project_ref where f.active_deployment=d.id and p.status='ACTIVE_HEALTHY' and ${runtimeProjectScope('p.ref')}`
   for (const d of deployments)
     if (!workers.has(d.id)) {
       try {

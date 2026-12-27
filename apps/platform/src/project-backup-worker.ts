@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { postgresPreloadArguments } from './project-integrations-runtime.ts'
 import { writeFile, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -310,10 +311,10 @@ export async function runProjectBackups() {
     owns = claimed.acquired
     if (!owns) return
     await sql`delete from openstead.backup_download_tickets where expires_at<now()`
-    await sql`insert into openstead.project_backups(project_ref) select p.ref from openstead.projects p where p.status='ACTIVE_HEALTHY' and not p.high_availability and not exists(select 1 from openstead.project_backups b where b.project_ref=p.ref and (b.status='PENDING' or (b.status='COMPLETED' and b.created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') or b.created_at>now()-interval '5 minutes')) and (select count(*) from openstead.project_backups b where b.project_ref=p.ref and b.created_at>now()-interval '1 day')<3 on conflict do nothing`
+    await sql`insert into openstead.project_backups(project_ref) select p.ref from openstead.projects p where p.status='ACTIVE_HEALTHY' and ${runtimeProjectScope('p.ref')} and not p.high_availability and not exists(select 1 from openstead.project_backups b where b.project_ref=p.ref and (b.status='PENDING' or (b.status='COMPLETED' and b.created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') or b.created_at>now()-interval '5 minutes')) and (select count(*) from openstead.project_backups b where b.project_ref=p.ref and b.created_at>now()-interval '1 day')<3 on conflict do nothing`
     const [job] = await sql<
       Restore[]
-    >`select * from openstead.project_backup_restores where status='pending' order by created_at limit 1`
+    >`select * from openstead.project_backup_restores where status='pending' and ${runtimeProjectScope('source_ref')} and ${runtimeProjectScope('target_ref')} order by created_at limit 1`
     if (job) {
       const [p] = await sql<
         RuntimeProject[]
@@ -364,7 +365,7 @@ export async function runProjectBackups() {
     }
     const [b] = await sql<
       Backup[]
-    >`select * from openstead.project_backups where status='PENDING' order by created_at limit 1`
+    >`select * from openstead.project_backups where status='PENDING' and ${runtimeProjectScope('project_ref')} order by created_at limit 1`
     if (b) {
       const [p] = await sql<
         RuntimeProject[]
@@ -379,7 +380,7 @@ export async function runProjectBackups() {
       }
     }
     const expired =
-      await sql`select * from openstead.project_backups b where b.status in ('COMPLETED','FAILED') and b.created_at<now()-interval '7 days' and not exists(select 1 from openstead.project_backup_restores r where r.backup_id=b.id and r.status='pending')`
+      await sql`select * from openstead.project_backups b where ${runtimeProjectScope('b.project_ref')} and b.status in ('COMPLETED','FAILED') and b.created_at<now()-interval '7 days' and not exists(select 1 from openstead.project_backup_restores r where r.backup_id=b.id and r.status='pending')`
     for (const b of expired) {
       await rm(join(backupDirectory, b.storage_key), { recursive: true, force: true })
       await sql`update openstead.project_backups set status='REMOVED' where id=${b.id}`

@@ -279,3 +279,12 @@ test('preserves the distinct Openstead runtime ports and omits missing poolers',
   expect(new URL(connections.sessionShared).searchParams.get('sslmode')).toBe('require')
   expect(getOpensteadRuntimeConnections({ directPort: 35400 }).sessionShared).toBe('')
 })
+
+test('hosted public Postgres uses the assigned hostname and verifies the certificate', () => {
+  const host = '0123456789abcdef0123.db-tencent.ostead.click'
+  const connections = getOpensteadRuntimeConnections({ directPort: 15432, directHost: host })
+  expect(connections.direct).toBe(
+    `postgresql://postgres:[YOUR-DATABASE-PASSWORD]@${host}:15432/postgres?sslmode=verify-full`
+  )
+  expect(getOpensteadRuntimeConnections({ directPort: null, directHost: host }).direct).toBe('')
+})

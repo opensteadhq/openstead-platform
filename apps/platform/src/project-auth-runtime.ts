@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { managedSmtpEnvironment } from './project-service-providers.ts'
 import { ensureProjectServiceEgress } from './project-service-egress.ts'
 import { legacyProjectBaseUrl, publicProjectUrl, productionNetwork } from './production-network.ts'
@@ -291,7 +292,7 @@ export async function reconcileProjectAuth() {
   try {
     const projects = await sql<
       RuntimeProject[]
-    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null and db_port is not null`
+    >`select * from openstead.projects where status='ACTIVE_HEALTHY' and runtime_secrets is not null and db_port is not null and ${runtimeProjectScope('ref')}`
     for (const project of projects) {
       const connection = await sql.reserve()
       const lock = 'project-auth:' + project.ref

@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { notifyOrganization } from './notifications.ts'
 import { consumeQuota } from './quota-consumption.ts'
 import postgres from 'postgres'
@@ -219,7 +220,7 @@ export async function notifyQuotaProject(ref: string) {
 export async function runQuotaWorker() {
   const projects = await sql<
     RuntimeProject[]
-  >`select * from openstead.projects where status='ACTIVE_HEALTHY'`
+  >`select * from openstead.projects where status='ACTIVE_HEALTHY' and ${runtimeProjectScope('ref')}`
   for (const p of projects) {
     try {
       await sampleQuotaProject(p)

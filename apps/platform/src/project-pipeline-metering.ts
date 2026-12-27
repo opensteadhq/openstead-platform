@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { createHash } from 'node:crypto'
 import { open, stat, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -131,7 +132,7 @@ export async function deliverPipelineUsage(fetcher: typeof fetch = fetch) {
     if (!held.held) return
     await sql`update openstead.pipeline_usage_events set last_error='Usage requires operator reconciliation after the delivery window.' where billing_customer is not null and delivered_at is null and occurred_at<=now()-interval '23 hours' and last_error is distinct from 'Usage requires operator reconciliation after the delivery window.'`
     const events =
-      await sql`select e.* from openstead.pipeline_usage_events e where e.billing_customer is not null and e.billing_meter is not null and e.delivered_at is null and e.next_attempt<=now() and e.occurred_at>now()-interval '23 hours' order by e.occurred_at limit 100`
+      await sql`select e.* from openstead.pipeline_usage_events e where ${runtimeProjectScope('e.project_ref')} and e.billing_customer is not null and e.billing_meter is not null and e.delivered_at is null and e.next_attempt<=now() and e.occurred_at>now()-interval '23 hours' order by e.occurred_at limit 100`
     for (const e of events) {
       const name = e.billing_meter
       if (!name) continue
@@ -172,7 +173,7 @@ export async function runPipelineMetering() {
   running = true
   try {
     const pipelines =
-      await sql`select t.id,t.project_ref,p.organization_id from openstead.pipelines t join openstead.projects p on p.ref=t.project_ref`
+      await sql`select t.id,t.project_ref,p.organization_id from openstead.pipelines t join openstead.projects p on p.ref=t.project_ref where ${runtimeProjectScope('p.ref')}`
     for (const p of pipelines) {
       try {
         await ingestPipelineJournal(p as any)

@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { z } from 'zod'
 import { sql } from './database.ts'
 import { docker, runtimeSettings } from './project-runtime.ts'
@@ -63,7 +64,7 @@ export async function applyContainerResourceLimits(
 }
 export async function reconcileProjectResourceLimits() {
   if (runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER !== 'docker') return
-  for (const project of await sql`select ref from openstead.projects where status='ACTIVE_HEALTHY'`) {
+  for (const project of await sql`select ref from openstead.projects where status='ACTIVE_HEALTHY' and ${runtimeProjectScope('ref')}`) {
     try {
       await sql.begin(async (tx) => {
         const [p] =

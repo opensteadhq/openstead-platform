@@ -1,3 +1,4 @@
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { syncReplicaApiConfig } from './project-replica-runtime.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -274,7 +275,7 @@ export async function reconcileApiConfigs() {
     if (!locked) return
     const projects = await sql<
       (RuntimeProject & { desired: ApiConfig })[]
-    >`select p.*,c.desired from openstead.projects p join openstead.project_api_config c on c.project_ref=p.ref where p.status='ACTIVE_HEALTHY' and p.runtime_secrets is not null limit 20`
+    >`select p.*,c.desired from openstead.projects p join openstead.project_api_config c on c.project_ref=p.ref where p.status='ACTIVE_HEALTHY' and p.runtime_secrets is not null and ${runtimeProjectScope('p.ref')} limit 20`
     for (const p of projects) {
       try {
         await applyApiConfig(p, p.desired)

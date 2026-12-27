@@ -84,6 +84,7 @@ export const useConnectionStringDatabases = (deploymentMode: DeploymentMode) => 
           return [
             db.identifier,
             getOpensteadRuntimeConnections({
+              directHost: db.db_host,
               directPort: db.status === 'ACTIVE_HEALTHY' ? db.db_port : undefined,
               sessionPort: pool?.session_port,
               transactionPort: pool?.db_port,

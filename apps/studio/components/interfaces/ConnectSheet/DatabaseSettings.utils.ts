@@ -163,21 +163,24 @@ export const getConnectionStrings = ({
   const poolerHost = poolingInfo?.db_host
   const poolerName = poolingInfo?.db_name
 
+  const verifyDirectTls = isPublicPostgresHost(directHost)
   // Direct connection strings
-  const directPsqlString = isMd5
+  const directPsqlString = verifyDirectTls
+    ? `psql "postgresql://${directUser}@${directHost}:${directPort}/${directName}?sslmode=verify-full"`
+    : isMd5
     ? `psql "postgresql://${directUser}:${password}@${directHost}:${directPort}/${directName}"`
     : `psql -h ${directHost} -p ${directPort} -d ${directName} -U ${directUser}`
 
-  const directUriString = `postgresql://${directUser}:${password}@${directHost}:${directPort}/${directName}`
+  const directUriString = `postgresql://${directUser}:${password}@${directHost}:${directPort}/${directName}${verifyDirectTls ? '?sslmode=verify-full' : ''}`
 
   const directGolangString = `DATABASE_URL=${directUriString}`
 
-  const directJdbcString = `jdbc:postgresql://${directHost}:${directPort}/${directName}?user=${directUser}&password=${password}`
+  const directJdbcString = `jdbc:postgresql://${directHost}:${directPort}/${directName}?user=${directUser}&password=${password}${verifyDirectTls ? '&sslmode=verify-full' : ''}`
 
   // User Id=${directUser};Password=${password};Server=${directHost};Port=${directPort};Database=${directName}`
   const directDotNetString = `{
   "ConnectionStrings": {
-    "DefaultConnection": "Host=${directHost};Database=${directName};Username=${directUser};Password=${password};SSL Mode=Require;Trust Server Certificate=true"
+    "DefaultConnection": "Host=${directHost};Database=${directName};Username=${directUser};Password=${password};${verifyDirectTls ? 'SSL Mode=VerifyFull;Port=' + directPort : 'SSL Mode=Require;Trust Server Certificate=true'}"
   }
 }`
 
@@ -211,7 +214,7 @@ dbname=${poolerName}${isMd5 ? `options=reference=${projectRef}` : ''}`
 password=${password} 
 host=${directHost} 
 port=${directPort} 
-dbname=${directName}`
+dbname=${directName}${verifyDirectTls ? '\nsslmode=verify-full' : ''}`
 
   const poolerSqlalchemyString = `user=${poolerUser} 
 password=${password} 
@@ -323,13 +326,19 @@ export const buildConnectionStringPooler = ({
   }
 }
 
-/** Hosted Openstead binds the database and both pool modes to the runtime host. */
+function isPublicPostgresHost(host: string | undefined) {
+  return host !== undefined && /^[a-f0-9]{20}\.(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(host)
+}
+
+/** Build database and pooler strings for the hosted runtime. */
 export function getOpensteadRuntimeConnections({
   directPort,
+  directHost,
   transactionPort,
   sessionPort,
 }: {
   directPort?: number | null
+  directHost?: string
   transactionPort?: number | null
   sessionPort?: number | null
 }): ConnectionStringPooler {
@@ -339,7 +348,10 @@ export function getOpensteadRuntimeConnections({
       : ''
 
   return {
-    direct: uri(directPort),
+    direct:
+      isPublicPostgresHost(directHost)
+        ? uri(directPort).replace('127.0.0.1:', directHost + ':').replace(/\/postgres$/, '/postgres?sslmode=verify-full')
+        : uri(directPort),
     transactionShared: uri(transactionPort, true),
     sessionShared: uri(sessionPort, true),
     ipv4SupportedForDedicatedPooler: false,
