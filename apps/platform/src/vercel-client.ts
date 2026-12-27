@@ -25,18 +25,26 @@ export async function vercelExchange(fields: Record<string, string>) {
     throw new HTTPException(503, {
       message: 'Configure the Openstead Vercel integration credentials.',
     })
+  const authorizationCode = fields.grant_type === 'authorization_code'
+  const body = new URLSearchParams(fields)
+  if (authorizationCode) {
+    body.set('client_id', id)
+    body.set('client_secret', secret)
+  }
   const response = await fetch('https://api.vercel.com/v2/oauth/access_token', {
     method: 'POST',
     headers: {
-      authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64'),
+      ...(!authorizationCode
+        ? { authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64') }
+        : {}),
       'content-type': 'application/x-www-form-urlencoded',
     },
-    body: new URLSearchParams(fields),
+    body,
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
   })
   if (!response.ok)
-    throw new HTTPException(response.status === 429 ? 429 : 502, {
+    throw new HTTPException(response.status === 429 ? 429 : 424, {
       message: 'Vercel authorization failed. Reinstall the integration and try again.',
     })
   return vercelTokenSchema.parse(await response.json())
