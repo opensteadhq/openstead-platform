@@ -40,7 +40,9 @@ export async function executeSettingsQuery(c: Context<Env>) {
     'query-performance',
     'query-performance-infinite',
   ].includes(name)
+  const metadataRead = name === 'keywords' || name === 'public-buckets-with-select-policies'
   const tableQuery =
+    metadataRead ||
     observabilityRead ||
     authRead ||
     graphqlQuery ||
@@ -92,8 +94,8 @@ export async function executeSettingsQuery(c: Context<Env>) {
       ? await planTableQuery(body.query, observabilityRead ? 'report' : queryMode)
       : null
   const write = writeKeys.has(key) || reset || statReset || plan?.write === true
-  if ((authRead || observabilityRead) && write)
-    throw new HTTPException(403, { message: 'Auth user queries must be read-only.' })
+  if ((authRead || observabilityRead || metadataRead) && write)
+    throw new HTTPException(403, { message: 'This database management query must be read-only.' })
   const p = await projectAccess(
     c.get('account').id,
     c.req.param('ref')!,

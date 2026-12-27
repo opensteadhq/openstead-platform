@@ -341,7 +341,7 @@ for (const method of ['GET', 'PUT', 'DELETE'] as const)
           .json()
           .catch(() => ({}))
         if (error.code === 'NoSuchLifecycleConfiguration')
-          return c.json({ message: 'No lifecycle policy is configured.' }, 404)
+          return c.json({ rules: [] })
       }
       if (!response.ok || method === 'DELETE') return relay(response)
       const value = (await response.json()) as {

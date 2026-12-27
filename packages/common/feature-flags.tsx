@@ -322,7 +322,6 @@ export const useFeatureFlags = () => {
   return useContext(FeatureFlagContext)
 }
 
-const isObjectEmpty = (obj: Object) => {
   return Object.keys(obj).length === 0
 }
 
@@ -357,17 +356,6 @@ export function useFlag<T = boolean>(name: string) {
       ? { ...accountFlags, enableAuthRecoveryCodes: true }
       : accountFlags
 
-  // Flag store is empty means config cat is not loaded yet, return false
-  if (isObjectEmpty(store)) {
-    return false
-  }
-
-  if (store[name] === undefined) {
-    if (process.env.NEXT_PUBLIC_CONFIGCAT_PROXY_URL || process.env.NEXT_PUBLIC_CONFIGCAT_SDK_KEY) {
-      console.error(`Flag key "${name}" does not exist in ConfigCat flag store`)
-    }
-    return false
-  }
-
-  return store[name] as T
+  // Openstead's ConfigCat configuration may omit optional Studio flags.
+  return (store[name] ?? false) as T
 }
