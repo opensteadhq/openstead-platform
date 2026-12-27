@@ -21,18 +21,8 @@ export const usageMetrics = {
   streaming: 'PIPELINES_REPLICATED_DATA',
   seconds: 'PIPELINES_PIPELINE',
 } as const
-export const pipelineRates = () =>
-  z
-    .object({
-      hour: z.coerce.number().nonnegative().finite(),
-      copy: z.coerce.number().nonnegative().finite(),
-      stream: z.coerce.number().nonnegative().finite(),
-    })
-    .parse({
-      hour: process.env.OPENSTEAD_ETL_HOURLY_USD,
-      copy: process.env.OPENSTEAD_ETL_COPY_GB_USD,
-      stream: process.env.OPENSTEAD_ETL_STREAM_GB_USD,
-    })
+export const PIPELINE_RATES_USD = { hour: 0.06, copy: 0.6, stream: 2 } as const
+export const pipelineRates = () => PIPELINE_RATES_USD
 async function billingSnapshot(organization: number | string, metric: string) {
   if (config.NODE_ENV !== 'production') return { customer: null, meter: null }
   const [account] =
@@ -192,6 +182,7 @@ export function productionPipelineReady() {
     pipelineRates()
     return (
       process.env.OPENSTEAD_ETL_PRODUCTION_ENABLED === 'true' &&
+      process.env.OPENSTEAD_ETL_STRIPE_RATES_VERIFIED === 'true' &&
       Boolean(
         process.env.OPENSTEAD_ETL_ALL_IMAGE &&
         process.env.STRIPE_SECRET_KEY &&

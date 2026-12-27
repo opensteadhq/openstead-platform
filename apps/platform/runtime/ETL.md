@@ -82,8 +82,19 @@ Pipeline running time is recorded in seconds from Docker process timestamps.
 Production activation additionally requires:
 
 - `OPENSTEAD_ETL_PRODUCTION_ENABLED=true`
-- Explicit nonnegative `OPENSTEAD_ETL_HOURLY_USD`,
-  `OPENSTEAD_ETL_COPY_GB_USD`, `OPENSTEAD_ETL_STREAM_GB_USD`.
+- Openstead's approved rates are $0.06 per running pipeline hour, $0.60 per
+  decimal GB copied during backfill, and $2.00 per decimal GB replicated.
+  The platform uses these rates for estimates and usage totals. Configure
+  matching metered prices in Stripe before enabling production usage. Set
+  `OPENSTEAD_ETL_STRIPE_RATES_VERIFIED=true` only after the live Stripe prices
+  attached to customer subscriptions match these rates; the readiness check
+  does not inspect Stripe prices.
+
+  Stripe meter events carry whole seconds and whole bytes. Configure each
+  monthly metered price against those raw units: $0.06 per 3,600 seconds,
+  $0.60 per 1,000,000,000 copied bytes, and $2.00 per 1,000,000,000
+  replicated bytes. Verify an invoice preview against the platform's estimate
+  before enabling production billing.
 - `STRIPE_SECRET_KEY` and meter event names in `OPENSTEAD_ETL_SECONDS_METER`,
   `OPENSTEAD_ETL_COPY_BYTES_METER`, `OPENSTEAD_ETL_STREAM_BYTES_METER`.
 - An enabled, operator-managed `pipeline_billing_accounts` mapping for each
