@@ -119,7 +119,7 @@ describe('/project/[ref]/compute', () => {
     expect(screen.getByText(`You don't have access to ${PRODUCT_NAME} yet`)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Join waitlist' })).toHaveAttribute(
       'href',
-      'https://supabase.com/compute'
+      'https://openstead.tech/compute#waitlist'
     )
     expect(screen.queryByText('Failed to retrieve compute instances')).not.toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()

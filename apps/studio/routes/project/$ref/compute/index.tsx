@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { RefreshCwIcon } from 'lucide-react'
+import { ExternalLinkIcon, RefreshCwIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
@@ -26,7 +26,11 @@ import { AlertError } from '@/components/ui/AlertError'
 import { AlphaNotice } from '@/components/ui/AlphaNotice'
 import { NoPermission } from '@/components/ui/NoPermission'
 import { computeQueryOptions } from '@/data/compute/compute-query'
+import { IS_PLATFORM } from '@/lib/constants'
 import { PRODUCT_NAME } from '@/lib/constants/compute'
+
+const isComputeDeploymentAvailable =
+  !IS_PLATFORM || process.env.NEXT_PUBLIC_COMPUTE_DEPLOY_ENABLED === 'true'
 
 export const Route = createFileRoute('/project/$ref/compute/')({
   component: ComputePage,
@@ -57,6 +61,7 @@ function ComputePage() {
   const isNotEnrolled = isError && isComputeUnavailable(error)
   const isMissingPermission = isError && isComputeForbidden(error)
   const isUnexpectedError = isError && !isNotEnrolled && !isMissingPermission
+  const showWaitlist = !isComputeDeploymentAvailable || isNotEnrolled
 
   return (
     <div className="w-full min-h-full flex flex-col items-stretch">
@@ -79,19 +84,30 @@ function ComputePage() {
               feedbackUrl="https://github.com/orgs/opensteadhq/discussions"
             />
 
-            {isPending && <GenericSkeletonLoader />}
-            {isNotEnrolled && (
+            {!showWaitlist && isPending && <GenericSkeletonLoader />}
+            {showWaitlist && (
               <Admonition
                 type="default"
                 layout="horizontal"
                 title={`You don't have access to ${PRODUCT_NAME} yet`}
-                description="Compute is currently unavailable. Access will open at a later date."
+                description="Join the waitlist to get early access."
+                actions={
+                  <Button asChild icon={<ExternalLinkIcon size={14} />}>
+                    <a
+                      href="https://openstead.tech/compute#waitlist"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Join waitlist
+                    </a>
+                  </Button>
+                }
               />
             )}
-            {isMissingPermission && (
+            {!showWaitlist && isMissingPermission && (
               <NoPermission resourceText="view this project's compute instances" />
             )}
-            {isUnexpectedError && (
+            {!showWaitlist && isUnexpectedError && (
               <AlertError
                 error={error}
                 subject="Failed to retrieve compute instances"
@@ -106,10 +122,10 @@ function ComputePage() {
                 }
               />
             )}
-            {isSuccess && instances.length === 0 && (
+            {!showWaitlist && isSuccess && instances.length === 0 && (
               <ComputeEmptyState onDeploy={() => setIsDeployInstructionsOpen(true)} />
             )}
-            {isSuccess && instances.length > 0 && (
+            {!showWaitlist && isSuccess && instances.length > 0 && (
               <ComputeList
                 projectRef={ref}
                 instances={instances}
@@ -122,10 +138,12 @@ function ComputePage() {
         </PageSection>
       </PageContainer>
 
-      <DeployComputeInstanceDialog
-        open={isDeployInstructionsOpen}
-        onOpenChange={setIsDeployInstructionsOpen}
-      />
+      {isComputeDeploymentAvailable && (
+        <DeployComputeInstanceDialog
+          open={isDeployInstructionsOpen}
+          onOpenChange={setIsDeployInstructionsOpen}
+        />
+      )}
     </div>
   )
 }
