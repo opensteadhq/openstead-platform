@@ -17,14 +17,12 @@ async function access(c: import('hono').Context<Env>, write = false) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!)
   if (p.mfa_enforced && !c.get('mfaVerified'))
     throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  if (config.NODE_ENV === 'production')
+    throw new HTTPException(404, { message: 'Compute is not available for this project yet.' })
   if (write && !['owner', 'administrator'].includes(p.role))
     throw new HTTPException(403, { message: 'Your role cannot deploy Compute instances.' })
   if (write && p.status !== 'ACTIVE_HEALTHY')
     throw new HTTPException(409, { message: 'Resume the project before deploying Compute.' })
-  if (write && config.NODE_ENV === 'production')
-    throw new HTTPException(503, {
-      message: 'Configure a hosted Compute provisioner before accepting production deployments.',
-    })
   return p
 }
 async function present(row: ComputeRow) {
@@ -121,6 +119,8 @@ const upload = z
     'File names must be unique.'
   )
 standaloneCompute.put('/v2/compute-uploads/:token', async (c) => {
+  if (config.NODE_ENV === 'production')
+    throw new HTTPException(404, { message: 'Compute is not available yet.' })
   if (Number(c.req.header('content-length') ?? 0) > 6000000)
     throw new HTTPException(413, { message: 'Compute source exceeds the upload limit.' })
   const text = await c.req.text()

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { ExternalLinkIcon, RefreshCwIcon } from 'lucide-react'
+import { RefreshCwIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
@@ -85,18 +85,7 @@ function ComputePage() {
                 type="default"
                 layout="horizontal"
                 title={`You don't have access to ${PRODUCT_NAME} yet`}
-                description="Join the waitlist to get early access."
-                actions={
-                  <Button asChild icon={<ExternalLinkIcon />}>
-                    <a
-                      href="https://openstead.tech/docs/guides/compute"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Join waitlist
-                    </a>
-                  </Button>
-                }
+                description="Compute is currently unavailable. Access will open at a later date."
               />
             )}
             {isMissingPermission && (
