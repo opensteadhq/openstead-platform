@@ -49,3 +49,18 @@ Before advertising the domain, verify Auth, REST, GraphQL, Storage signed URLs a
 ### Free project inactivity
 
 Enable `OPENSTEAD_FREE_PROJECT_AUTO_PAUSE=true` on the runtime. A Free project receives a warning after six days of inactivity. It can pause after seven days of inactivity and at least 24 hours after the account mail worker delivers that warning. A successful project request, a SQL Editor query, or observed PostgreSQL activity resets the window. Missing database telemetry or failed warning delivery leaves the project running. Paid plans are excluded. Owners and administrators can resume from the dashboard, which starts a new inactivity window.
+
+### Vercel external integration
+
+Register Openstead as a connectable account integration in Vercel. For production, use the following settings.
+
+| Setting | Value |
+| --- | --- |
+| Website | `https://openstead.tech` |
+| Redirect URL | `https://app.openstead.tech/integrations/vercel/install` |
+| Webhook URL | `https://api.openstead.tech/integrations/vercel/webhook` |
+| Webhook event | `integration-configuration.removed` |
+
+Set `OPENSTEAD_VERCEL_CLIENT_ID` and `OPENSTEAD_VERCEL_CLIENT_SECRET` on the production control API using the credentials from the Vercel integration. Keep the secret in the service environment. The integration needs access to list and read selected Vercel projects and manage their environment variables.
+
+After configuring the credentials, test installation with a disposable Vercel project. Link it to an Openstead project, verify the selected environment targets receive the expected Openstead configuration, then uninstall and verify the connection is removed. The public website URL is the listing's homepage. The Studio redirect URL handles installation.
