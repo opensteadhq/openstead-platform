@@ -188,7 +188,7 @@ export async function createProject(
       })
     const [{ count }] = await tx<
       { count: number }[]
-    >`select count(*)::int as count from openstead.projects where runtime_secrets is not null and status not in ('REMOVED','INIT_FAILED')`
+    >`select count(*)::int as count from openstead.projects where runtime_secrets is not null and status not in ('REMOVED','INIT_FAILED') and ${runtimeProjectScope('ref')}`
     if (count >= runtimeSettings.OPENSTEAD_PROJECT_CAPACITY)
       throw new HTTPException(409, {
         message: 'This region is at capacity. No project or charge was created.',
