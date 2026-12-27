@@ -701,15 +701,16 @@ record an immutable provider balance entry and reconcile duplicate webhooks. Cre
 credits and reconcile the associated tax transaction for full refunds. Partial refunds initiated outside
 the application need tax review. Purchase credit codes are stored as hashes and redeemed under a row lock.
 
-Operators can issue a credit code from a trusted machine with access to the
-control-plane database. Run `node scripts/issue-credit-code.ts AMOUNT_CENTS
-EXPIRES_AT [ORGANIZATION_SLUG]` from `apps/platform` with `DATABASE_URL` set
-through a private environment. For example, `2500 2027-01-31T23:59:59Z`
-issues $25 of credit. An optional organization slug restricts redemption to
-that organization. The command prints the plaintext code once; deliver it
-privately to the intended recipient. The database stores only its SHA-256 hash.
-Keep command output out of logs and shell transcripts. Do not issue credits
-without an approved amount and recipient.
+Operators can issue a reusable public credit code from a trusted machine with
+access to the control-plane database. Run `node scripts/issue-credit-code.ts
+2500 --public` from `apps/platform` with `DATABASE_URL` set through a private
+environment to issue a $25 code with no expiration or organization binding.
+Each account can redeem it once across all organizations, and each organization
+can receive it once across all accounts. There is no overall redemption cap.
+For a legacy one-time code, use `AMOUNT_CENTS EXPIRES_AT [ORGANIZATION_SLUG]`.
+The command prints the plaintext code once; the database stores only its SHA-256
+hash. Keep command output out of logs and shell transcripts. Public codes can
+create unlimited credit liability, so choose the amount and distribution deliberately.
 
 Acceptance commands (non-production fixtures only):
 

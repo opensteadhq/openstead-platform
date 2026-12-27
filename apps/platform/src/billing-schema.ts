@@ -27,4 +27,14 @@ export async function migrateBilling(tx: postgres.TransactionSql) {
     code_hash text primary key, amount_cents integer not null check(amount_cents>0),
     expires_at timestamptz not null, organization_id bigint references openstead.organizations(id),
     redeemed_by bigint references openstead.organizations(id), balance_transaction_id text)`
+  await tx`alter table openstead.billing_credit_codes alter column expires_at drop not null`
+  await tx`alter table openstead.billing_credit_codes add column if not exists is_public boolean not null default false`
+  await tx`create table if not exists openstead.billing_credit_code_redemptions(
+    code_hash text not null references openstead.billing_credit_codes(code_hash),
+    user_id uuid not null,
+    organization_id bigint not null references openstead.organizations(id),
+    balance_transaction_id text not null unique,
+    redeemed_at timestamptz not null default now(),
+    primary key(code_hash, organization_id),
+    unique(code_hash, user_id))`
 }

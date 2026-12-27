@@ -203,17 +203,44 @@ billingApi.post('/platform/organizations/:slug/billing/credits/redeem', async (c
       .object({ code: z.string().trim().min(1).max(100), hcaptcha_token: z.string().optional() })
       .parse(await c.req.json()),
     hash = createHash('sha256').update(body.code).digest('hex'),
-    customer = await ensureCustomer(Number(org.id))
+    customer = await ensureCustomer(Number(org.id)),
+    userId = c.get('account').id
   await billingAttempt(Number(org.id), 'credit-code', body.hcaptcha_token)
   const amount = await sql.begin(async (tx) => {
     const [code] =
       await tx`select * from openstead.billing_credit_codes where code_hash=${hash} for update`
     if (
       !code ||
-      new Date(code.expires_at) < new Date() ||
+      (code.expires_at && new Date(code.expires_at) < new Date()) ||
       (code.organization_id && Number(code.organization_id) !== Number(org.id))
     )
       throw new HTTPException(400, { message: 'This credit code is invalid or expired.' })
+    if (code.is_public) {
+      const [claim] = await tx`select user_id,organization_id from openstead.billing_credit_code_redemptions
+        where code_hash=${hash} and (user_id=${userId} or organization_id=${org.id}) limit 1`
+      if (claim)
+        throw new HTTPException(409, { message: 'This credit code has already been redeemed by this account or organization.' })
+      let existing: Stripe.CustomerBalanceTransaction | undefined
+      for await (const entry of stripeClient().customers.listBalanceTransactions(customer, { limit: 100 }))
+        if (entry.metadata?.openstead_credit_code === hash && entry.metadata?.openstead_organization_id === String(org.id)) {
+          existing = entry
+          break
+        }
+      const entry = existing ?? await stripeClient().customers.createBalanceTransaction(
+        customer,
+        {
+          amount: -code.amount_cents,
+          currency: 'usd',
+          description: 'Openstead public credit code',
+          metadata: { openstead_credit_code: hash, openstead_organization_id: String(org.id) },
+        },
+        { idempotencyKey: `openstead-code-${hash}-${org.id}` }
+      )
+      await tx`insert into openstead.billing_credit_code_redemptions
+        (code_hash,user_id,organization_id,balance_transaction_id)
+        values(${hash},${userId},${org.id},${entry.id})`
+      return code.amount_cents
+    }
     if (code.redeemed_by && Number(code.redeemed_by) !== Number(org.id))
       throw new HTTPException(409, { message: 'This credit code has already been redeemed.' })
     if (!code.balance_transaction_id) {

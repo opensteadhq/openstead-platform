@@ -19,3 +19,12 @@ test('issuance rejects invalid credit amounts and expired codes', () => {
   assert.equal(creditCodeIssue.safeParse({ amountCents: 150, expiresAt: '2099-01-01', organizationSlug: '../other' }).success, false)
   assert.equal(creditCodeIssue.safeParse({ amountCents: 150, expiresAt: '2099-01-01' }).success, true)
 })
+
+test('public codes are unbound and never expire, while one-time codes still require expiry', () => {
+  const publicCode = creditCodeIssue.parse({ amountCents: 2500, isPublic: true })
+  assert.equal(publicCode.expiresAt, undefined)
+  assert.equal(publicCode.organizationSlug, undefined)
+  assert.equal(creditCodeIssue.safeParse({ amountCents: 2500, isPublic: true, organizationSlug: 'test' }).success, false)
+  assert.equal(creditCodeIssue.safeParse({ amountCents: 2500, isPublic: true, expiresAt: '2099-01-01' }).success, false)
+  assert.equal(creditCodeIssue.safeParse({ amountCents: 2500 }).success, false)
+})
