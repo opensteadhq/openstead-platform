@@ -43,10 +43,25 @@ export async function vercelExchange(fields: Record<string, string>) {
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
   })
-  if (!response.ok)
-    throw new HTTPException(response.status === 429 ? 429 : 424, {
-      message: 'Vercel authorization failed. Reinstall the integration and try again.',
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    const code = typeof payload?.error === 'string' ? payload.error : payload?.error?.code
+    if (code === 'invalid_grant' || code === 'invalid_code')
+      throw new HTTPException(409, {
+        message: authorizationCode
+          ? 'Vercel rejected this authorization code. Start a fresh install from Vercel.'
+          : 'Vercel no longer authorizes this installation. Reconnect it from Vercel.',
+      })
+    if (code === 'invalid_client' || code === 'unauthorized_client')
+      throw new HTTPException(424, {
+        message: 'Vercel rejected the Openstead integration credentials. Contact Openstead support.',
+      })
+    if (response.status === 429)
+      throw new HTTPException(429, { message: 'Vercel is rate limiting authorization. Retry shortly.' })
+    throw new HTTPException(424, {
+      message: 'Vercel could not authorize this integration. Contact Openstead support if it persists.',
     })
+  }
   return vercelTokenSchema.parse(await response.json())
 }
 export async function vercelToken(installation: string) {

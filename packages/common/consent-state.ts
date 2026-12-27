@@ -385,7 +385,10 @@ export function applyPriorDecisionToSDK(
 async function initUserCentrics() {
   if (process.env.NODE_ENV === 'test' || !IS_PLATFORM) return
 
-  if (!process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID) {
+  const rulesetId = process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID?.trim()
+  const settingsId = process.env.NEXT_PUBLIC_USERCENTRICS_SETTINGS_ID?.trim()
+  const configurationId = rulesetId || settingsId
+  if (!configurationId) {
     consentState.isResolved = true
     return
   }
@@ -409,10 +412,7 @@ async function initUserCentrics() {
   try {
     const { default: Usercentrics } = await import('@usercentrics/cmp-browser-sdk')
 
-    const UC = new Usercentrics(process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID!, {
-      rulesetId: process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID,
-      useRulesetId: true,
-    })
+    const UC = new Usercentrics(configurationId, rulesetId ? { rulesetId, useRulesetId: true } : {})
 
     const initialUIValues = await UC.init()
     await applyPriorDecisionToSDK(UC, initialUIValues, priorDecision)
