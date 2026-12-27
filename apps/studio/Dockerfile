@@ -51,6 +51,8 @@ ARG NEXT_PUBLIC_TELEMETRY_DISABLED=true
 ARG NEXT_PUBLIC_STORAGE_KEY=openstead-auth
 ARG NEXT_PUBLIC_STRIPE_PUBLIC_KEY
 ARG NEXT_PUBLIC_HCAPTCHA_SITE_KEY
+ARG NEXT_PUBLIC_CONFIGCAT_SDK_KEY
+ARG NEXT_PUBLIC_USERCENTRICS_RULESET_ID
 RUN node -e "for (const key of ['NEXT_PUBLIC_SITE_URL','NEXT_PUBLIC_API_URL','NEXT_PUBLIC_GOTRUE_URL']) { if (new URL(process.env[key]).protocol !== 'https:') throw new Error(key+' must use HTTPS') }"
 RUN --mount=type=secret,id=instatus_api_key \
     if [ -s /run/secrets/instatus_api_key ]; then \

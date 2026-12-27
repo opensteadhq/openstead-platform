@@ -11,6 +11,8 @@ const MARKETPLACE_API_URL = process.env.NEXT_PUBLIC_MARKETPLACE_API_URL
 
 const SUPABASE_PROJECTS_URL = 'https://*.supabase.co https://*.storage.supabase.co'
 const SUPABASE_PROJECTS_URL_WS = 'wss://*.supabase.co'
+const OPENSTEAD_PROJECTS_URL = 'https://*.ostead.click'
+const OPENSTEAD_PROJECTS_URL_WS = 'wss://*.ostead.click'
 
 // construct the URL for the Websocket Local URLs
 let SUPABASE_LOCAL_PROJECTS_URL_WS = ''
@@ -200,6 +202,9 @@ export function getCSP() {
     `data:`,
     `blob:`,
     ...DEFAULT_SRC_URLS,
+    ...(process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? [OPENSTEAD_PROJECTS_URL, OPENSTEAD_PROJECTS_URL_WS]
+      : []),
     ...(isDevOrStaging
       ? [
           SUPABASE_STAGING_PROJECTS_URL,
