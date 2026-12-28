@@ -19,33 +19,35 @@ import {
 import { GithubIcon } from 'ui'
 
 import type { Application } from './DeployTypes'
+import { ConnectGitHubButton } from '@/components/interfaces/Settings/Integrations/GithubIntegration/ConnectGitHubButton'
+import { useGitHubRepositoryOptions } from '@/components/interfaces/Settings/Integrations/GithubIntegration/GitHubRepositoryField'
+import { openInstallGitHubIntegrationWindow } from '@/lib/github'
 
 export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application) => void }) {
   const [open, setOpen] = useState(false)
+  const github = useGitHubRepositoryOptions()
+  const [repositoryId, setRepositoryId] = useState('')
   const [repository, setRepository] = useState('')
   const [name, setName] = useState('')
   const [branch, setBranch] = useState('main')
   const [framework, setFramework] = useState('Next.js')
   const [build, setBuild] = useState('npm run build')
   const [start, setStart] = useState('npm run start')
-  const [cpu, setCpu] = useState('0.5 vCPU')
-  const [memory, setMemory] = useState('512 MB')
 
   function reset() {
     setRepository('')
+    setRepositoryId('')
     setName('')
     setBranch('main')
     setFramework('Next.js')
     setBuild('npm run build')
     setStart('npm run start')
-    setCpu('0.5 vCPU')
-    setMemory('512 MB')
   }
 
   return (
     <>
       <Button variant="primary" icon={<PlusIcon />} onClick={() => setOpen(true)}>
-        New application
+        Import project
       </Button>
       <Dialog
         open={open}
@@ -56,14 +58,20 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
       >
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>New application</DialogTitle>
+            <DialogTitle>Import project</DialogTitle>
             <DialogDescription>
-              Configure a GitHub repository for a preview deployment.
+              Select a repository authorized through the Openstead GitHub App.
             </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={(event) => {
               event.preventDefault()
+              if (
+                !github.githubRepos.some(
+                  (repo) => repo.id === repositoryId && repo.name === repository
+                )
+              )
+                return
               const id = crypto.randomUUID()
               onCreate({
                 id,
@@ -74,8 +82,8 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
                 build,
                 start,
                 region: 'US East (Northern Virginia)',
-                cpu,
-                memory,
+                cpu: 'Managed',
+                memory: 'Managed',
                 domains: [],
                 variables: [],
                 deployments: [
@@ -99,13 +107,52 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
                 <GithubIcon className="inline size-4 mr-2" />
                 GitHub repository
               </Label>
-              <Input
-                id="deploy-repo"
-                placeholder="owner/repository"
-                value={repository}
-                onChange={(e) => setRepository(e.target.value)}
-                required
-              />
+              {github.isLoading ? (
+                <p className="text-sm text-foreground-light">Loading repositories…</p>
+              ) : github.gitHubAuthorization ? (
+                <>
+                  <Select
+                    value={repositoryId}
+                    onValueChange={(id) => {
+                      const repo = github.githubRepos.find((item) => item.id === id)
+                      if (!repo) return
+                      setRepositoryId(id)
+                      setRepository(repo.name)
+                      setName(repo.name.split('/').pop() ?? repo.name)
+                      setBranch(repo.default_branch)
+                    }}
+                  >
+                    <SelectTrigger id="deploy-repo">
+                      <SelectValue placeholder="Choose repository" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {github.githubRepos.map((repo) => (
+                        <SelectItem key={repo.id} value={repo.id}>
+                          {repo.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="default"
+                    onClick={() => openInstallGitHubIntegrationWindow('install', github.refetch)}
+                  >
+                    Manage repository access
+                  </Button>
+                  <Button variant="text" onClick={github.refetch}>
+                    Refresh repositories
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <ConnectGitHubButton refetch={github.refetch} />
+                  {github.gitHubAuthorizationError && (
+                    <p className="text-sm text-foreground-light">
+                      Sign in to Studio and connect your GitHub account to import repositories.
+                    </p>
+                  )}
+                </>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -156,37 +203,9 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
               <Label>Region</Label>
               <Input value="US East (Northern Virginia)" readOnly />
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>CPU</Label>
-                <Select value={cpu} onValueChange={setCpu}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {['0.25 vCPU', '0.5 vCPU', '1 vCPU', '2 vCPU'].map((v) => (
-                      <SelectItem key={v} value={v}>
-                        {v}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Memory</Label>
-                <Select value={memory} onValueChange={setMemory}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {['256 MB', '512 MB', '1 GB', '2 GB'].map((v) => (
-                      <SelectItem key={v} value={v}>
-                        {v}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="rounded-md border bg-surface-100 p-3 text-sm text-foreground-light">
+              Hosting is managed through your organization subscription. Application allowances will
+              be available before launch.
             </div>
             <DialogFooter>
               <Button
@@ -203,7 +222,7 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
                 type="submit"
                 disabled={!name.trim() || !repository.trim() || !branch.trim()}
               >
-                Create application
+                Import project
               </Button>
             </DialogFooter>
           </form>

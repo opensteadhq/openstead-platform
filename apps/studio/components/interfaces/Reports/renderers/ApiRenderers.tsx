@@ -402,7 +402,7 @@ export const RequestsByCountryMapRenderer = (
   props: ReportWidgetProps<{
     country: string | null
     count: number
-  }>
+  }> & { valueLabel?: string }
 ) => {
   const WORLD_TOPO_URL = `${BASE_PATH}/json/worldmap.json`
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -452,7 +452,7 @@ export const RequestsByCountryMapRenderer = (
                   const value = iso2 ? countsByIso2[iso2] || 0 : 0
                   const baseOpacity = getFillOpacity(value, max, theme)
                   const tooltipTitle = title
-                  const tooltipSubtitle = `${value.toLocaleString()} requests`
+                  const tooltipSubtitle = `${value.toLocaleString()} ${props.valueLabel ?? 'requests'}`
                   return (
                     <Geography
                       key={geo.rsmKey}
@@ -527,7 +527,7 @@ export const RequestsByCountryMapRenderer = (
                   const [lon, lat] = geoCentroid(geo)
                   const r = computeMarkerRadius(value, max)
                   const tooltipTitle = title
-                  const tooltipSubtitle = `${value.toLocaleString()} requests`
+                  const tooltipSubtitle = `${value.toLocaleString()} ${props.valueLabel ?? 'requests'}`
                   return (
                     <Marker
                       key={`marker-${geo.rsmKey}`}
@@ -583,7 +583,7 @@ export const RequestsByCountryMapRenderer = (
                     const ll = COUNTRY_LAT_LON[iso2]
                     const r = computeMarkerRadius(count, max)
                     const tooltipTitle = iso2ToCountryName(iso2)
-                    const tooltipSubtitle = `${count.toLocaleString()} requests`
+                    const tooltipSubtitle = `${count.toLocaleString()} ${props.valueLabel ?? 'requests'}`
                     markers.push(
                       <Marker
                         key={`fallback-${iso2}`}

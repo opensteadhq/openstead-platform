@@ -31,8 +31,6 @@ import {
   TableRow,
   Tabs,
   TabsContent,
-  TabsList,
-  TabsTrigger,
 } from 'ui'
 
 import type { Application, Deployment } from './DeployTypes'
@@ -96,12 +94,15 @@ export function ApplicationDetail({
   app,
   onUpdate,
   onBack,
+  tab,
+  setTab,
 }: {
   app: Application
   onUpdate: (app: Application) => void
   onBack: () => void
+  tab: string
+  setTab: (tab: string) => void
 }) {
-  const [tab, setTab] = useState('Overview')
   const [selected, setSelected] = useState<Deployment | undefined>()
   const [domain, setDomain] = useState('')
   const [key, setKey] = useState('')
@@ -150,36 +151,72 @@ export function ApplicationDetail({
         </Button>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex-wrap h-auto">
-          {[
-            'Overview',
-            'Deployments',
-            'Logs',
-            'Domains',
-            'Environment variables',
-            'Metrics',
-            'Settings',
-          ].map((name) => (
-            <TabsTrigger key={name} value={name}>
-              {name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
         <TabsContent value="Overview" className="space-y-5">
-          <div className="grid gap-4 md:grid-cols-3">
-            {[
-              ['Status', app.deployments[0]?.status ?? 'Not deployed'],
-              ['Framework', app.framework],
-              ['Region', app.region],
-            ].map(([label, detail]) => (
-              <Card key={label}>
-                <CardHeader>
-                  <CardTitle>{label}</CardTitle>
-                </CardHeader>
-                <CardContent>{detail}</CardContent>
-              </Card>
-            ))}
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Production deployment</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {(() => {
+                const release = app.deployments.find(
+                  (d) => d.environment === 'Production' && d.status === 'Ready'
+                )
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <p className="text-lg font-medium">
+                          {release?.commit ?? 'Awaiting first release'}
+                        </p>
+                        <p className="text-sm text-foreground-light">
+                          {release
+                            ? release.created + ' · ' + release.duration
+                            : 'Your application will be available after a successful deployment.'}
+                        </p>
+                      </div>
+                      <Badge variant={release ? 'success' : 'warning'}>
+                        {release ? 'Ready' : 'Pending'}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t pt-4 text-sm">
+                      <div>
+                        <p className="text-foreground-light">Primary domain</p>
+                        <p>{app.domains[0] ?? 'Pending deployment'}</p>
+                      </div>
+                      <div>
+                        <p className="text-foreground-light">Source</p>
+                        <p>
+                          {app.repository} · {app.branch}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-foreground-light">Framework</p>
+                        <p>{app.framework}</p>
+                      </div>
+                      <div>
+                        <p className="text-foreground-light">Region</p>
+                        <p>{app.region}</p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="default"
+                        onClick={() => {
+                          setSelected(release)
+                          setTab('Deployments')
+                        }}
+                      >
+                        View deployments
+                      </Button>
+                      <Button variant="default" onClick={() => setTab('Logs')}>
+                        Runtime logs
+                      </Button>
+                    </div>
+                  </>
+                )
+              })()}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Latest deployments</CardTitle>

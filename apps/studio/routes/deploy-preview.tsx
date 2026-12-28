@@ -6,5 +6,5 @@ export const Route = createFileRoute('/deploy-preview')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
-  component: DeployPage,
+  component: () => <DeployPage isPreview />,
 })
