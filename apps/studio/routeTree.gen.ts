@@ -16,6 +16,7 @@ import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as AwsMarketplaceOnboardingRouteImport } from './routes/aws-marketplace-onboarding'
 import { Route as BuilderdayRouteImport } from './routes/builderday'
 import { Route as ClaimProjectRouteImport } from './routes/claim-project'
+import { Route as DeployPreviewRouteImport } from './routes/deploy-preview'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as LaunchWeekRouteImport } from './routes/launch-week'
 import { Route as LogoutRouteImport } from './routes/logout'
@@ -351,6 +352,11 @@ const BuilderdayRoute = BuilderdayRouteImport.update({
 const ClaimProjectRoute = ClaimProjectRouteImport.update({
   id: '/claim-project',
   path: '/claim-project',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeployPreviewRoute = DeployPreviewRouteImport.update({
+  id: '/deploy-preview',
+  path: '/deploy-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JoinRoute = JoinRouteImport.update({
@@ -2046,6 +2052,7 @@ export interface FileRoutesByFullPath {
   '/aws-marketplace-onboarding': typeof AwsMarketplaceOnboardingRoute
   '/builderday': typeof BuilderdayRoute
   '/claim-project': typeof ClaimProjectRoute
+  '/deploy-preview': typeof DeployPreviewRoute
   '/join': typeof JoinRoute
   '/launch-week': typeof LaunchWeekRoute
   '/logout': typeof LogoutRoute
@@ -2355,6 +2362,7 @@ export interface FileRoutesByTo {
   '/aws-marketplace-onboarding': typeof AwsMarketplaceOnboardingRoute
   '/builderday': typeof BuilderdayRoute
   '/claim-project': typeof ClaimProjectRoute
+  '/deploy-preview': typeof DeployPreviewRoute
   '/join': typeof JoinRoute
   '/launch-week': typeof LaunchWeekRoute
   '/logout': typeof LogoutRoute
@@ -2650,6 +2658,7 @@ export interface FileRoutesById {
   '/aws-marketplace-onboarding': typeof AwsMarketplaceOnboardingRoute
   '/builderday': typeof BuilderdayRoute
   '/claim-project': typeof ClaimProjectRoute
+  '/deploy-preview': typeof DeployPreviewRoute
   '/join': typeof JoinRoute
   '/launch-week': typeof LaunchWeekRoute
   '/logout': typeof LogoutRoute
@@ -2961,6 +2970,7 @@ export interface FileRouteTypes {
     | '/aws-marketplace-onboarding'
     | '/builderday'
     | '/claim-project'
+    | '/deploy-preview'
     | '/join'
     | '/launch-week'
     | '/logout'
@@ -3270,6 +3280,7 @@ export interface FileRouteTypes {
     | '/aws-marketplace-onboarding'
     | '/builderday'
     | '/claim-project'
+    | '/deploy-preview'
     | '/join'
     | '/launch-week'
     | '/logout'
@@ -3564,6 +3575,7 @@ export interface FileRouteTypes {
     | '/aws-marketplace-onboarding'
     | '/builderday'
     | '/claim-project'
+    | '/deploy-preview'
     | '/join'
     | '/launch-week'
     | '/logout'
@@ -3876,6 +3888,7 @@ export interface RootRouteChildren {
   AwsMarketplaceOnboardingRoute: typeof AwsMarketplaceOnboardingRoute
   BuilderdayRoute: typeof BuilderdayRoute
   ClaimProjectRoute: typeof ClaimProjectRoute
+  DeployPreviewRoute: typeof DeployPreviewRoute
   JoinRoute: typeof JoinRoute
   LaunchWeekRoute: typeof LaunchWeekRoute
   LogoutRoute: typeof LogoutRoute
@@ -4022,6 +4035,13 @@ declare module '@tanstack/react-router' {
       path: '/claim-project'
       fullPath: '/claim-project'
       preLoaderRoute: typeof ClaimProjectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deploy-preview': {
+      id: '/deploy-preview'
+      path: '/deploy-preview'
+      fullPath: '/deploy-preview'
+      preLoaderRoute: typeof DeployPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/join': {
@@ -6916,6 +6936,7 @@ const rootRouteChildren: RootRouteChildren = {
   AwsMarketplaceOnboardingRoute: AwsMarketplaceOnboardingRoute,
   BuilderdayRoute: BuilderdayRoute,
   ClaimProjectRoute: ClaimProjectRoute,
+  DeployPreviewRoute: DeployPreviewRoute,
   JoinRoute: JoinRoute,
   LaunchWeekRoute: LaunchWeekRoute,
   LogoutRoute: LogoutRoute,
