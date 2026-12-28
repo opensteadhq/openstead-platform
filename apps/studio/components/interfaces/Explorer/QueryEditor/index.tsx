@@ -193,7 +193,8 @@ export const QueryEditor = forwardRef<QueryEditorHandle, QueryEditorProps>(funct
   const sqlRef = useLatest<string>(sql)
   const onSqlCommitRef = useLatest(onSqlCommit)
 
-  const isOtelLogsEnabled = useFlag('otelLegacyLogs')
+  const otelLogsFlag = useFlag('otelLegacyLogs')
+  const isOtelLogsEnabled = otelLogsFlag || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const { data: project, isPending: isLoadingProject } = useSelectedProjectQuery()
 
   const view = display?.view ?? 'table'

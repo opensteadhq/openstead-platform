@@ -65,7 +65,7 @@ projectReportAnalytics.get(
 
 projectReportAnalytics.on(
   ['GET', 'POST'],
-  '/platform/projects/:ref/analytics/endpoints/logs.all',
+  ['/platform/projects/:ref/analytics/endpoints/logs.all', '/platform/projects/:ref/analytics/endpoints/logs.all.otel'],
   authenticate,
   async (c, next) => {
     const input = c.req.method === 'GET' ? c.req.query() : await c.req.json()

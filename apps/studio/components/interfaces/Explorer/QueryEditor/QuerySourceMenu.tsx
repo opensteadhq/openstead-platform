@@ -52,8 +52,10 @@ export const QuerySourceMenu = ({
   onSourceChange,
 }: QuerySourceMenuProps) => {
   const { ref } = useParams()
-  const isLogsSourceEnabled = useFlag('sqlEditorLogsSource')
-  const isOtelLogsEnabled = useFlag('otelLegacyLogs')
+  const logsSourceFlag = useFlag('sqlEditorLogsSource')
+  const isLogsSourceEnabled = logsSourceFlag || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const otelLogsFlag = useFlag('otelLegacyLogs')
+  const isOtelLogsEnabled = otelLogsFlag || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const {
     isCustomRangeOpen,
     setIsCustomRangeOpen,
