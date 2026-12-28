@@ -134,7 +134,10 @@ organizations.post('/', async (c) => {
         .parse(c.req.header('Idempotency-Key') ?? randomUUID())
     )
     if (result.pending_payment_intent_secret) return c.json(result, 202)
-    return c.json(orgResponse(await membership(user.id, slug)), 201)
+    return c.json({
+      ...orgResponse(await membership(user.id, slug)),
+      purchase: 'purchase' in result ? result.purchase : undefined,
+    }, 201)
   }
   return c.json(
     orgResponse({

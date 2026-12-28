@@ -135,6 +135,16 @@ export async function applyPurchasedCredits(intent: Stripe.PaymentIntent) {
     await tx`update openstead.billing_credit_orders set tax_transaction_id=${taxTransaction?.id ?? null},status='credited',payment_intent_id=${intent.id},balance_transaction_id=${entry.id} where id=${order.id}`
   })
 }
+function creditResult(id: string, intent: Stripe.PaymentIntent) {
+  return {
+    status: intent.status,
+    payment_intent_secret: intent.client_secret,
+    purchase: intent.status === 'succeeded'
+      ? { id, amount: intent.amount_received, currency: intent.currency, product: 'Openstead credits' }
+      : undefined,
+  }
+}
+
 billingApi.post('/platform/organizations/:slug/billing/credits/top-up', async (c) => {
   const org = await billingAccess(c, true),
     b = purchase.extend({ payment_method_id: z.string().regex(/^pm_/) }).parse(await c.req.json()),
@@ -151,14 +161,14 @@ billingApi.post('/platform/organizations/:slug/billing/credits/top-up', async (c
   if (old?.payment_intent_id) {
     const intent = await stripeClient().paymentIntents.retrieve(old.payment_intent_id)
     await applyPurchasedCredits(intent)
-    return c.json({ status: intent.status, payment_intent_secret: intent.client_secret })
+    return c.json(creditResult(id, intent))
   }
   if (old && !old.payment_intent_id) {
     for await (const intent of stripeClient().paymentIntents.list({ customer, limit: 100 })) {
       if (intent.metadata.openstead_credit_order !== id) continue
       await sql`update openstead.billing_credit_orders set payment_intent_id=${intent.id} where id=${id}`
       await applyPurchasedCredits(intent)
-      return c.json({ status: intent.status, payment_intent_secret: intent.client_secret })
+      return c.json(creditResult(id, intent))
     }
   }
   const [recent] =
@@ -195,7 +205,7 @@ billingApi.post('/platform/organizations/:slug/billing/credits/top-up', async (c
   )
   await sql`update openstead.billing_credit_orders set payment_intent_id=${intent.id},status=${intent.status} where id=${id} and balance_transaction_id is null`
   await applyPurchasedCredits(intent)
-  return c.json({ status: intent.status, payment_intent_secret: intent.client_secret })
+  return c.json(creditResult(id, intent))
 })
 billingApi.post('/platform/organizations/:slug/billing/credits/redeem', async (c) => {
   const org = await billingAccess(c, true),

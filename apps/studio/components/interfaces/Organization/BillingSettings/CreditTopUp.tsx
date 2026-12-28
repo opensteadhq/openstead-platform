@@ -1,3 +1,4 @@
+import { trackXPurchase, trackXReceipt } from '@/lib/x-pixel'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Elements } from '@stripe/react-stripe-js'
@@ -210,6 +211,7 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
       },
       {
         onSuccess: (data) => {
+          trackXReceipt(data)
           if (data.status === 'succeeded') {
             onSuccessfulPayment()
           } else {
@@ -246,6 +248,8 @@ export const CreditTopUp = ({ slug }: { slug: string | undefined }) => {
     setPaymentIntentConfirmation(paymentIntentConfirmation)
 
     if (paymentIntentConfirmation.paymentIntent?.status === 'succeeded') {
+      const intent = paymentIntentConfirmation.paymentIntent
+      trackXPurchase(purchaseAttempt.current?.key ?? intent.id, intent.amount, intent.currency, 'Openstead credits')
       onSuccessfulPayment()
     }
   }

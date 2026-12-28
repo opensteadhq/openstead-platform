@@ -67,7 +67,8 @@ const GITHUB_USER_CONTENT_URL = 'https://raw.githubusercontent.com'
 const GITHUB_USER_AVATAR_URL = 'https://avatars.githubusercontent.com'
 const GOOGLE_USER_AVATAR_URL = 'https://lh3.googleusercontent.com'
 
-// This is a custom domain for Stape, which isused for GTM servers
+const X_PIXEL_ENDPOINTS = ['https://analytics.twitter.com', 'https://analytics.x.com', 'https://t.co']
+// Custom Stape domain for GTM
 const STAPE_URL = 'https://ss.supabase.com'
 
 const VERCEL_LIVE_URL = 'https://vercel.live'
@@ -169,6 +170,7 @@ export function getCSP() {
     `blob:`,
     `data:`,
     ...IMG_SRC_URLS,
+    ...X_PIXEL_ENDPOINTS,
     ...(isDevOrStaging ? [SUPABASE_STAGING_PROJECTS_URL, NIMBUS_STAGING_PROJECTS_URL] : []),
   ].join(' ')
 
@@ -177,6 +179,7 @@ export function getCSP() {
     `'unsafe-eval'`,
     `'unsafe-inline'`,
     ...SCRIPT_SRC_URLS,
+    'https://static.ads-twitter.com',
     VERCEL_LIVE_URL,
     PUSHER_URL,
     GOOGLE_MAPS_API_URL,
@@ -199,6 +202,7 @@ export function getCSP() {
 
   const connectSrcDirective = [
     `connect-src 'self'`,
+    ...X_PIXEL_ENDPOINTS,
     `data:`,
     `blob:`,
     ...DEFAULT_SRC_URLS,

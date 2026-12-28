@@ -1,3 +1,4 @@
+import { trackXPurchase, trackXReceipt } from '@/lib/x-pixel'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Elements } from '@stripe/react-stripe-js'
 import type { PaymentIntentResult, PaymentMethod, StripeElementsOptions } from '@stripe/stripe-js'
@@ -268,6 +269,7 @@ export const NewOrgForm = ({
 
   const { mutate: createOrganization } = useOrganizationCreateMutation({
     onSuccess: async (org) => {
+      trackXReceipt(org)
       if ('pending_payment_intent_secret' in org && org.pending_payment_intent_secret) {
         setPaymentIntentSecret(org.pending_payment_intent_secret)
       } else {
@@ -370,6 +372,8 @@ export const NewOrgForm = ({
 
     const submission = orgSubmission.current
     if (paymentIntentConfirmation.paymentIntent?.status === 'succeeded' && submission) {
+      const intent = paymentIntentConfirmation.paymentIntent
+      trackXPurchase(intent.id, intent.amount, intent.currency, 'Openstead subscription')
       await confirmPendingSubscriptionChange({
         payment_intent_id: paymentIntentConfirmation.paymentIntent.id,
         name: submission.name,

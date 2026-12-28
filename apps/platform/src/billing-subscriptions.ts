@@ -213,7 +213,14 @@ async function performOrganizationSubscriptionChange(
   }
   await syncSubscription(customer)
   const invoice = typeof result.latest_invoice === 'object' ? result.latest_invoice : null
-  return { pending_payment_intent_secret: invoice?.confirmation_secret?.client_secret ?? null }
+  const secret = invoice?.confirmation_secret?.client_secret ?? null
+  return {
+    pending_payment_intent_secret: secret,
+    // When Stripe requires confirmation, Studio records the successful payment there.
+    purchase: !secret && invoice?.status === 'paid' && invoice.amount_paid > 0
+      ? { id: invoice.id, amount: invoice.amount_paid, currency: invoice.currency, product: tier }
+      : undefined,
+  }
 }
 billingApi.put('/platform/organizations/:slug/billing/subscription', async (c) => {
   const org = await billingAccess(c, true),

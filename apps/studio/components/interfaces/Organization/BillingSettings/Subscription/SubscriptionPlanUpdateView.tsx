@@ -1,3 +1,4 @@
+import { trackXPurchase, trackXReceipt } from '@/lib/x-pixel'
 import { Elements } from '@stripe/react-stripe-js'
 import { loadStripe, PaymentIntentResult, StripeElementsOptions } from '@stripe/stripe-js'
 import { useParams } from 'common'
@@ -167,6 +168,7 @@ export const SubscriptionPlanUpdateView = ({
   const { mutate: updateOrgSubscription, isPending: isUpdating } = useOrgSubscriptionUpdateMutation(
     {
       onSuccess: (data) => {
+        trackXReceipt(data)
         if (data.pending_payment_intent_secret) {
           setPaymentIntentSecret(data.pending_payment_intent_secret)
           return
@@ -206,6 +208,8 @@ export const SubscriptionPlanUpdateView = ({
     setPaymentIntentSecret('')
 
     if (paymentIntentConfirmation.paymentIntent?.status === 'succeeded') {
+      const intent = paymentIntentConfirmation.paymentIntent
+      trackXPurchase(intent.id, intent.amount, intent.currency, subscriptionPlanMeta?.name ?? 'Openstead subscription')
       await confirmPendingSubscriptionChange(
         {
           slug: selectedOrganization?.slug,

@@ -1,3 +1,4 @@
+import { XPixel } from '@/lib/x-pixel'
 import { RealUsers } from '@instatus/otel/tanstack-router'
 import { browserKey, release, serviceName } from '@/lib/instatus'
 /// <reference types="vite/client" />
@@ -446,6 +447,7 @@ function RootComponent() {
         </NuqsAdapter>
       </StudioFrameworkProvider>
       <TelemetryTagManager />
+      {IS_PLATFORM && <XPixel />}
     </ErrorBoundary>
   )
 }
