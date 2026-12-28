@@ -1,4 +1,3 @@
-import { deployApi } from './deploy-api.ts'
 import { captureException, startSpan } from '@instatus/otel/node'
 import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api'
 import { attachCliCompatibility } from './cli-compatibility.ts'
@@ -423,7 +422,6 @@ app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) =>
 app.route('/', projectEdgeSecrets)
 app.route('/', standaloneComputeGateway)
 app.route('/', githubIntegration)
-app.route('/', deployApi)
 app.route('/', vercelIntegration)
 app.route('/', projectSigningKeys)
 app.route('/', marketplace)

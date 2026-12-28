@@ -1,4 +1,3 @@
-import { migrateDeploy } from './deploy-schema.ts'
 import { migrateExperience } from './experience-schema.ts'
 import { migrateServiceWorkers } from './service-worker-schema.ts'
 import { migrateBilling } from './billing-schema.ts'
@@ -131,7 +130,6 @@ export async function migrate() {
     await migrateProjects(tx)
     await migratePipelines(tx)
     await migrateGitHub(tx)
-    await migrateDeploy(tx)
     await migrateVercel(tx)
     await migrateMarketplace(tx)
     await migrateStandaloneCompute(tx)
