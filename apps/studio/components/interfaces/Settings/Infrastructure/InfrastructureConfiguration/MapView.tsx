@@ -3,7 +3,14 @@ import dayjs from 'dayjs'
 import { partition, uniqBy } from 'lodash'
 import { MoreVerticalIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { ComposableMap, Line, Marker, ZoomableGroup } from 'react-simple-maps'
+import {
+  ComposableMap,
+  Geographies,
+  Geography,
+  Line,
+  Marker,
+  ZoomableGroup,
+} from 'react-simple-maps'
 import {
   Badge,
   Button,
@@ -17,8 +24,8 @@ import {
 import { Admonition } from 'ui-patterns/Admonition'
 import { TimestampInfo } from 'ui-patterns/TimestampInfo'
 
-import { InfrastructureMapGeographies } from './InfrastructureMapGeographies'
 import { AVAILABLE_REPLICA_REGIONS } from './InstanceConfiguration.constants'
+import GeographyData from './MapData.json'
 import { useOpenConnectSheet } from '@/components/interfaces/ConnectSheet/useOpenConnectSheet'
 import { getReadReplicaPath } from '@/components/interfaces/Settings/Infrastructure/Infrastructure.utils'
 import { REPLICA_STATUS } from '@/components/interfaces/Settings/Infrastructure/ReadReplicas/ReadReplicas.constants'
@@ -120,7 +127,19 @@ const MapView = () => {
           onMoveStart={onMoveStart}
           onMoveEnd={onMoveEnd}
         >
-          <InfrastructureMapGeographies />
+          <Geographies geography={GeographyData}>
+            {({ geographies }) =>
+              geographies.map((geo) => (
+                <Geography
+                  key={geo.rsmKey}
+                  geography={geo}
+                  strokeWidth={0.3}
+                  pointerEvents="none"
+                  className="fill-gray-800 stroke-gray-900 dark:fill-gray-300 dark:stroke-gray-200"
+                />
+              ))
+            }
+          </Geographies>
 
           {uniqueRegionsByReplicas.map((database) => {
             const coordinates = AVAILABLE_REPLICA_REGIONS.find((region) =>
