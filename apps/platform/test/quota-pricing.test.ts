@@ -12,7 +12,7 @@ test('prices only resources exceeding the included plan allowance', () => {
   assert.equal(overageCost('pro', 'AUTH_EMAILS', 2000), 1)
   assert.equal(overageCost('pro', 'DATABASE_SIZE', 3e9), .15)
   assert.equal(overageCost('pro', 'STORAGE_SIZE', 21e9), .025)
-  assert.equal(Object.keys(quotaPrices).length, 7)
+  assert.equal(Object.keys(quotaPrices).length, 10)
 })
 
 test('only newly consumed excess is charged and paid opt-in is required', () => {
@@ -33,4 +33,10 @@ test('capacity is prorated over the billing period and database allowances are p
   const costs = sizeMinuteCost('pro', [3e9, 1e9], 21e9, start, end, start)
   assert.equal(costs.DATABASE_SIZE, 0.15 / minutes)
   assert.equal(costs.STORAGE_SIZE, 0.025 / minutes)
+})
+
+test('new metrics include separate allowances and charge the approved rates', () => {
+  assert.equal(overageCost('pro','CACHED_EGRESS',30e9),0.3)
+  assert.equal(overageCost('team','REALTIME_PEAK_CONNECTIONS',3000),10)
+  assert.equal(overageCost('free','FUNCTION_EXECUTION_DURATION',11*3600000000),0.06)
 })

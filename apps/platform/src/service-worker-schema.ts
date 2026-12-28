@@ -1,5 +1,8 @@
 import type postgres from 'postgres'
 export async function migrateServiceWorkers(tx: postgres.TransactionSql) {
+  await tx`create table if not exists openstead.quota_realtime_leases(id uuid primary key, organization_id bigint not null references openstead.organizations(id) on delete cascade, project_ref text not null, expires_at timestamptz not null)`
+  await tx`create table if not exists openstead.quota_realtime_daily_peak(organization_id bigint not null references openstead.organizations(id) on delete cascade, day date not null, quantity bigint not null, primary key(organization_id,day))`
+  await tx`create index if not exists quota_realtime_leases_org on openstead.quota_realtime_leases(organization_id,expires_at)`
   await tx`create table if not exists openstead.quota_active_users(organization_id bigint not null references openstead.organizations(id) on delete cascade,project_ref text not null references openstead.projects(ref) on delete cascade,user_id uuid not null,period_start timestamptz not null,primary key(organization_id,project_ref,user_id,period_start))`
 
   await tx`alter table openstead.billing_accounts add column if not exists period_start timestamptz,add column if not exists period_end timestamptz`

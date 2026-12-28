@@ -25,7 +25,7 @@ test('paid plan quotas respect spend caps', () => {
 })
 
 test('Realtime connection slots are pooled by organization and released exactly once', () => {
-  const release = Array.from({ length: 100 }, () => reserveRealtimeConnection('org-a', 'pro'))
+  const release = Array.from({ length: 500 }, () => reserveRealtimeConnection('org-a', 'pro'))
   assert.throws(() => reserveRealtimeConnection('org-a', 'pro'))
   const other = reserveRealtimeConnection('org-b', 'pro')
   release[0]()

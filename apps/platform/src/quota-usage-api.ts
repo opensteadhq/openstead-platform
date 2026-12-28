@@ -53,7 +53,10 @@ for (const daily of [false, true])
       const plan = billing?.plan ?? 'free',
         cap = !billing || !usageOveragesEnabled(billing)
       const charges = await sql`select metric,sum(amount_usd)::float8 as amount from openstead.usage_overage_charges where organization_id=${org.id} and period_start>=${start} and period_start<=${end} group by metric`
-      const usages = quotaMetric.options.flatMap((metric) => {
+      const peaks = daily && !q.project_ref ? await sql`select day::text as date,quantity::float8 as quantity from openstead.quota_realtime_daily_peak where organization_id=${org.id} and day>=${start}::date and day<=${end}::date` : []
+      const usages = quotaMetric.options.flatMap<Record<string, unknown>>((metric) => {
+        if (daily && !q.project_ref && metric === 'REALTIME_PEAK_CONNECTIONS')
+          return peaks.map(peak => ({metric, date: peak.date, usage: peak.quantity, usage_original: peak.quantity}))
         const rows = [...cumulative, ...samples.filter(r => daily || r.metric !== 'MONTHLY_ACTIVE_USERS'), ...activeUsers].filter((r) => r.metric === metric)
         const dates = daily ? [...new Set(rows.map((r) => r.date))] : ['']
         return dates.map((date) => {
@@ -69,8 +72,7 @@ for (const daily of [false, true])
           const allocations = [...grouped.values()],
             quantity = allocations.reduce((sum, r) => sum + r.quantity, 0)
           const decision = quotaDecision(plan, cap, metric, quantity),
-            bytes = ['EGRESS', 'STORAGE_SIZE', 'DATABASE_SIZE'].includes(metric),
-            unit = bytes ? 1e9 : 1
+            unit = quotaPrices[metric].unit
           return {
             metric,
             usage: quantity / unit,

@@ -2,9 +2,9 @@ import { HTTPException } from 'hono/http-exception'
 import type postgres from 'postgres'
 
 export const planEntitlements = {
-  free: { price: 0, projects: 1, members: 1, realtimeConnections: 20 },
-  pro: { price: 2900, projects: 1, members: 3, realtimeConnections: 100 },
-  team: { price: 7900, projects: 2, members: 10, realtimeConnections: 250 },
+  free: { price: 0, projects: 1, members: 1, realtimeConnections: 100 },
+  pro: { price: 2900, projects: 1, members: 3, realtimeConnections: 500 },
+  team: { price: 7900, projects: 2, members: 10, realtimeConnections: 2000 },
 } as const
 export function entitlements(plan: string | null | undefined) {
   if (!plan || plan === 'free') return planEntitlements.free

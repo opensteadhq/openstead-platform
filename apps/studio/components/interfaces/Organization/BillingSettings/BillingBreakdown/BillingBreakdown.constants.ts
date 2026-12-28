@@ -105,6 +105,14 @@ export const BILLING_BREAKDOWN_METRICS = (subscription?: OrgSubscription): Metri
       category: 'Edge Functions',
     },
     {
+      key: PricingMetric.FUNCTION_EXECUTION_DURATION,
+      name: 'Edge Function Execution Duration',
+      units: 'absolute',
+      unitName: 'GB-hours',
+      anchor: 'funcExecutionDuration',
+      category: 'Edge Functions',
+    },
+    {
       key: PricingMetric.DISK_SIZE_GB_HOURS_GP3,
       name: 'Disk Size',
       anchor: 'diskSize',

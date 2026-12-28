@@ -1,5 +1,5 @@
 import { runtimeProjectScope } from './runtime-project-scope.ts'
-import { reserveRealtimeConnection } from './plan-entitlements.ts'
+import { reserveMeteredRealtime } from './quota-realtime.ts'
 import { projectHostRef } from './production-network.ts'
 import { runtimeUpgradeAllowed } from './runtime-websocket.ts'
 import { consumeQuota } from './quota-consumption.ts'
@@ -61,8 +61,8 @@ export function attachRealtimeUpgrades(server: Server) {
     let projectRef: string | undefined
     const subscriptions = new Map<string, () => void>()
     let legacy = false
-    let releaseConnection: (() => void) | undefined
-    socket.once('close', () => releaseConnection?.())
+    let lease: Awaited<ReturnType<typeof reserveMeteredRealtime>> | undefined
+    socket.once('close', () => { void lease?.release().catch(() => {}) })
     const close = () => {
       if (client?.readyState === WebSocket.OPEN) client.close(1008, 'Project access changed')
       else socket.destroy()
@@ -79,12 +79,6 @@ export function attachRealtimeUpgrades(server: Server) {
         return
       }
       await requireQuota(p.ref, 'EGRESS')
-      const [billing] =
-        await sql`select coalesce(plan,'free') as plan from openstead.billing_accounts where organization_id=${p.organization_id}`
-      releaseConnection = reserveRealtimeConnection(
-        String(p.organization_id),
-        billing?.plan ?? 'free'
-      )
       projectRef = p.ref
       const normalize = async (value: string) =>
         sql.begin(async (tx) => {
@@ -146,7 +140,9 @@ export function attachRealtimeUpgrades(server: Server) {
         for (const unsubscribe of subscriptions.values()) unsubscribe()
         subscriptions.clear()
       })
-      upstream.on('open', () =>
+      upstream.on('open', async () => {
+        try { lease = await reserveMeteredRealtime(p.ref) } catch { socket.end('HTTP/1.1 402 Payment Required\r\nConnection: close\r\n\r\n'); upstream?.close(); return }
+        if (socket.destroyed) { await lease.release(); return }
         websocketServer.handleUpgrade(req, socket, head, (accepted) => {
           client = accepted
           recordRealtimeGateway(p.ref, 101, 'Realtime connection accepted')
@@ -162,6 +158,7 @@ export function attachRealtimeUpgrades(server: Server) {
             if (checking) return
             checking = true
             try {
+              if (!await lease?.renew()) { close(); return }
               await requireQuota(p.ref, 'EGRESS')
               const [row] =
                 await sql`select runtime_secrets from openstead.projects where ref=${p.ref} and status='ACTIVE_HEALTHY'`
@@ -275,7 +272,7 @@ export function attachRealtimeUpgrades(server: Server) {
             accepted.terminate()
           })
         })
-      )
+      })
     } catch {
       if (projectRef) recordRealtimeGateway(projectRef, 401, 'Realtime authorization rejected')
       for (const unsubscribe of subscriptions.values()) unsubscribe()

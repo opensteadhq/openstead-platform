@@ -1,6 +1,9 @@
 import { z } from 'zod'
 export const quotaMetric = z.enum([
   'EGRESS',
+  'CACHED_EGRESS',
+  'REALTIME_PEAK_CONNECTIONS',
+  'FUNCTION_EXECUTION_DURATION',
   'FUNCTION_INVOCATIONS',
   'DATABASE_SIZE',
   'STORAGE_SIZE',
@@ -12,6 +15,9 @@ export type QuotaMetric = z.infer<typeof quotaMetric>
 export const quotaLimits = {
   free: {
     EGRESS: 5e9,
+    CACHED_EGRESS: 5e9,
+    REALTIME_PEAK_CONNECTIONS: 100,
+    FUNCTION_EXECUTION_DURATION: 10 * 3600000000,
     FUNCTION_INVOCATIONS: 500000,
     DATABASE_SIZE: 500e6,
     STORAGE_SIZE: 1e9,
@@ -21,6 +27,9 @@ export const quotaLimits = {
   },
   pro: {
     EGRESS: 20e9,
+    CACHED_EGRESS: 20e9,
+    REALTIME_PEAK_CONNECTIONS: 500,
+    FUNCTION_EXECUTION_DURATION: 100 * 3600000000,
     FUNCTION_INVOCATIONS: 2000000,
     DATABASE_SIZE: 2e9,
     STORAGE_SIZE: 20e9,
@@ -30,6 +39,9 @@ export const quotaLimits = {
   },
   team: {
     EGRESS: 50e9,
+    CACHED_EGRESS: 50e9,
+    REALTIME_PEAK_CONNECTIONS: 2000,
+    FUNCTION_EXECUTION_DURATION: 500 * 3600000000,
     FUNCTION_INVOCATIONS: 2000000,
     DATABASE_SIZE: 5e9,
     STORAGE_SIZE: 100e9,

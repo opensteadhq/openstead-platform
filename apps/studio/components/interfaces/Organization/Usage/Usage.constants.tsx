@@ -342,6 +342,16 @@ export const USAGE_CATEGORIES: (subscription?: OrgSubscription) => CategoryMeta[
           ],
         },
         {
+          anchor: 'funcExecutionDuration',
+          key: PricingMetric.FUNCTION_EXECUTION_DURATION,
+          attributes: [{ key: PricingMetric.FUNCTION_EXECUTION_DURATION.toLowerCase(), color: 'white' }],
+          name: 'Edge Function Execution Duration',
+          unit: 'absolute',
+          description: 'Allocated worker memory multiplied by invocation duration, measured in GB-hours.',
+          chartDescription: 'Usage is recorded as invocations complete.',
+          links: [],
+        },
+        {
           anchor: 'realtimeMessageCount',
           key: PricingMetric.REALTIME_MESSAGE_COUNT,
           attributes: [{ key: PricingMetric.REALTIME_MESSAGE_COUNT.toLowerCase(), color: 'white' }],

@@ -58,6 +58,11 @@ const Activity = ({
       margin: 26,
       isLoading: isLoadingOrgDailyStats,
     },
+    [PricingMetric.FUNCTION_EXECUTION_DURATION]: {
+      data: dailyUsageToDataPoints(orgDailyStats, metric => metric === PricingMetric.FUNCTION_EXECUTION_DURATION),
+      margin: 26,
+      isLoading: isLoadingOrgDailyStats,
+    },
     [PricingMetric.REALTIME_MESSAGE_COUNT]: {
       data: dailyUsageToDataPoints(
         orgDailyStats,

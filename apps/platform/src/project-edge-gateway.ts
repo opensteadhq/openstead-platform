@@ -1,4 +1,5 @@
-import { reserveFunctionInvocation } from './quota-worker.ts'
+import { consumeQuota } from './quota-consumption.ts'
+import { reserveFunctionInvocation, requireQuota } from './quota-worker.ts'
 import { verifyProjectAuthToken } from './project-signing-token.ts'
 import { recordEdgeInvocation } from './project-edge-telemetry.ts'
 import { Hono } from 'hono'
@@ -48,7 +49,18 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
       }
     }
   }
-  if (c.req.method !== 'OPTIONS') await reserveFunctionInvocation(ref)
+  if (c.req.method !== 'OPTIONS') {
+    await requireQuota(ref, 'FUNCTION_EXECUTION_DURATION')
+    await reserveFunctionInvocation(ref)
+  }
+  const executionStarted = performance.now()
+  let metered = false
+  const meter = async () => {
+    if (metered || c.req.method === 'OPTIONS') return
+    metered = true
+    // The isolated user worker is allocated 150 MB; store milli-GB milliseconds.
+    await consumeQuota(ref, 'FUNCTION_EXECUTION_DURATION', Math.ceil((performance.now() - executionStarted) * 150))
+  }
   const headers = new Headers(c.req.raw.headers)
   for (const key of [...headers.keys()])
     if (
@@ -75,8 +87,31 @@ projectEdgeGateway.all('/project/:ref/functions/v1/:slug{.+}', async (c) => {
       output.delete('content-encoding')
       output.delete('content-length')
     }
-    return new Response(r.body, { status: r.status, headers: output })
+    const reader = r.body?.getReader()
+    if (!reader) {
+      await meter()
+      return new Response(null, { status: r.status, headers: output })
+    }
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const part = await reader.read()
+          if (part.done) {
+            await meter()
+            controller.close()
+          } else controller.enqueue(part.value)
+        } catch (error) {
+          await meter()
+          controller.error(error)
+        }
+      },
+      async cancel(reason) {
+        try { await reader.cancel(reason) } finally { await meter() }
+      },
+    })
+    return new Response(body, { status: r.status, headers: output })
   } catch {
+    await meter()
     recordEdgeInvocation(ref, f.id, c.req.method, 502, performance.now() - started, pathname)
     throw new HTTPException(502, { message: 'Function could not complete this request.' })
   }

@@ -1,3 +1,4 @@
+import { cachedPublicObject } from './storage-cache.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
@@ -48,14 +49,14 @@ projectStorageGateway.all('/project/:ref/storage/v1/*', async (c) => {
   headers.set('host', publicOrigin.host)
   let response: Response
   try {
-    response = await fetch(`http://127.0.0.1:${p.storage_port}${path}${incoming.search}`, {
+    response = await cachedPublicObject(c.req.raw, ref + path, headers, () => fetch(`http://127.0.0.1:${p.storage_port}${path}${incoming.search}`, {
       method: c.req.method,
       headers,
       body: ['GET', 'HEAD'].includes(c.req.method) ? undefined : c.req.raw.body,
       duplex: 'half',
       redirect: 'manual',
       signal: AbortSignal.timeout(120000),
-    } as RequestInit & { duplex: 'half' })
+    } as RequestInit & { duplex: 'half' }))
   } catch {
     throw new HTTPException(502, { message: 'Project Storage could not complete this request.' })
   }

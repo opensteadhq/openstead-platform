@@ -1,3 +1,4 @@
+import { isCachedEgress } from './storage-cache.ts'
 import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { notifyOrganization } from './notifications.ts'
 import { consumeQuota } from './quota-consumption.ts'
@@ -98,7 +99,7 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
   const recovery =
     service === 'auth' && /^\/(logout|recover|verify|health|\.well-known)(\/|$)/.test(path)
   const removal = c.req.method === 'DELETE'
-  if (!recovery && !removal) await requireQuota(ref, 'EGRESS')
+  if (!recovery && !removal && !(service === 'storage' && /^\/object\/public\//.test(path))) await requireQuota(ref, 'EGRESS')
   if (
     service === 'storage' &&
     ['POST', 'PUT', 'PATCH'].includes(c.req.method) &&
@@ -110,6 +111,8 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
     await requireQuota(ref, 'DATABASE_SIZE')
   await next()
   if (!c.res.body || c.req.method === 'HEAD') return
+  const egressMetric = isCachedEgress(c.req.raw) ? 'CACHED_EGRESS' : 'EGRESS'
+  if (!recovery && !removal) await requireQuota(ref, egressMetric)
   const reader = c.res.body.getReader(),
     headers = new Headers(c.res.headers)
   let bytes = 0,
@@ -128,7 +131,7 @@ export const enforceGatewayQuota: MiddlewareHandler = async (c, next) => {
             await finish()
             controller.close()
           } else {
-            if (!recovery && !removal) await consumeQuota(ref, 'EGRESS', result.value.byteLength)
+            if (!recovery && !removal) await consumeQuota(ref, egressMetric, result.value.byteLength)
             bytes += result.value.byteLength
             controller.enqueue(result.value)
           }

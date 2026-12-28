@@ -2,6 +2,9 @@ import { quotaDecision, type QuotaMetric } from './quota-policy.ts'
 
 // Prices in USD per API usage unit (GB for byte metrics, count otherwise).
 export const quotaPrices: Record<QuotaMetric, { price: number; unit: number; description: string }> = {
+  CACHED_EGRESS: { price: 0.03, unit: 1e9, description: '$0.03 per GB' },
+  REALTIME_PEAK_CONNECTIONS: { price: 0.01, unit: 1, description: '$10 per thousand peak connections' },
+  FUNCTION_EXECUTION_DURATION: { price: 0.06, unit: 3600000000, description: '$0.06 per GB-hour' },
   EGRESS: { price: 0.08, unit: 1e9, description: '$0.08 per GB' },
   DATABASE_SIZE: { price: 0.15, unit: 1e9, description: '$0.15 per GB per month' },
   STORAGE_SIZE: { price: 0.025, unit: 1e9, description: '$0.025 per GB per month' },
