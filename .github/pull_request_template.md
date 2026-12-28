@@ -63,3 +63,15 @@ Check all before review:
 
 - [ ] I have read [CONTRIBUTING.md](https://github.com/supabase/supabase/blob/master/CONTRIBUTING.md)
 - [ ] If I wrote a new docs topic or edited an existing topic, I used the `/write-the-docs` or `/edit-the-docs` skill, which applies the docs [style guide](https://github.com/supabase/supabase/tree/master/apps/docs/style-guide)
+## Openstead changelog note
+
+For a customer-visible change, fill in the block below. Use `Type: none` for internal work. The weekly changelog job reads merged PR notes; it does not infer releases from commits.
+
+Allowed areas: `website`, `dashboard`, `database`, `auth`, `storage`, `realtime`, `functions`, `compute`, `billing`, `developer`, `reliability`.
+Allowed types: `new-feature`, `improvement`, `bug-fix`, `security`, `policy`, `deprecation`, `breaking-change`, `none`.
+
+<!-- openstead-changelog:start -->
+Area: dashboard
+Type: [choose a type, or none for internal work]
+Note: [Describe the customer-facing outcome in one sentence, or leave blank for Type: none]
+<!-- openstead-changelog:end -->
