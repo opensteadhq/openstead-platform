@@ -124,7 +124,7 @@ async function performOrganizationSubscriptionChange(
     const enable = b.tier === 'tier_payg' && (a.plan === 'pro' || a.plan === 'team') && sub.status === 'active'
     if (b.tier === 'tier_payg' && !enable)
       throw new HTTPException(409, { message: 'An active paid subscription is required to enable overages.' })
-    await sql`update openstead.billing_accounts set spend_cap=${!enable},overage_enabled=${enable} where organization_id=${org.id}`
+    await sql`update openstead.billing_accounts set spend_cap=${!enable},overage_enabled=${enable},overage_enabled_at=case when ${enable} then coalesce(overage_enabled_at,now()) else null end where organization_id=${org.id}`
     return { pending_payment_intent_secret: null }
   }
   if (b.address || b.billing_name || b.tax_id)

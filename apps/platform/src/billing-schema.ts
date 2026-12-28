@@ -9,6 +9,8 @@ export async function migrateBilling(tx: postgres.TransactionSql) {
     indirect_tax_registration_declaration text, spend_cap boolean not null default true,
     updated_at timestamptz not null default now())`
   await tx`alter table openstead.billing_accounts add column if not exists overage_enabled boolean not null default false`
+  await tx`alter table openstead.billing_accounts add column if not exists overage_enabled_at timestamptz`
+  await tx`update openstead.billing_accounts set overage_enabled_at=now() where overage_enabled and overage_enabled_at is null`
   await tx`create table if not exists openstead.usage_overage_charges(
     organization_id bigint not null references openstead.organizations(id),
     period_start timestamptz not null,

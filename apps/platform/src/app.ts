@@ -1,3 +1,4 @@
+import { cloudflareCachedEgress } from './cloudflare-cached-egress.ts'
 import { captureException, startSpan } from '@instatus/otel/node'
 import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api'
 import { attachCliCompatibility } from './cli-compatibility.ts'
@@ -243,6 +244,7 @@ app.use('*', runtimeRouting())
 app.use('/project/*', captureGatewayLog)
 app.use('/project/*', normalizeProjectKeys)
 app.use('/project/*', enforceGatewayQuota)
+app.route('/', cloudflareCachedEgress)
 app.route('/platform/projects', projectLifecycle)
 app.route('/', projectCompute)
 app.route('/', projectDisk)
