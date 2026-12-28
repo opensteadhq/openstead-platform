@@ -2,7 +2,7 @@ export type Deployment = {
   id: string
   commit: string
   environment: 'Production' | 'Preview'
-  status: 'Ready' | 'Failed' | 'Queued'
+  status: 'Ready' | 'Failed' | 'Queued' | 'Building' | 'Canceled'
   created: string
   duration: string
 }
@@ -65,3 +65,13 @@ export const initialApplications: Application[] = [
     ],
   },
 ]
+
+export type DeployImport = {
+  name: string
+  repository_id: number
+  installation_id: number
+  branch: string
+  framework: string
+  build: string
+  start: string
+}

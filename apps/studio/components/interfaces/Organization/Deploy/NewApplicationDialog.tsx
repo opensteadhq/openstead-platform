@@ -18,13 +18,21 @@ import {
 } from 'ui'
 import { GithubIcon } from 'ui'
 
-import type { Application } from './DeployTypes'
+import type { Application, DeployImport } from './DeployTypes'
 import { ConnectGitHubButton } from '@/components/interfaces/Settings/Integrations/GithubIntegration/ConnectGitHubButton'
 import { useGitHubRepositoryOptions } from '@/components/interfaces/Settings/Integrations/GithubIntegration/GitHubRepositoryField'
 import { openInstallGitHubIntegrationWindow } from '@/lib/github'
 
-export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application) => void }) {
+export function NewApplicationDialog({
+  onCreate,
+  onImport,
+}: {
+  onCreate: (app: Application) => void
+  onImport?: (body: DeployImport) => Promise<void>
+}) {
   const [open, setOpen] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
+  const [importError, setImportError] = useState('')
   const github = useGitHubRepositoryOptions()
   const [repositoryId, setRepositoryId] = useState('')
   const [repository, setRepository] = useState('')
@@ -64,7 +72,7 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
             </DialogDescription>
           </DialogHeader>
           <form
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault()
               if (
                 !github.githubRepos.some(
@@ -72,6 +80,32 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
                 )
               )
                 return
+              const selectedRepository = github.githubRepos.find((repo) => repo.id === repositoryId)
+              if (!selectedRepository || isImporting) return
+              if (onImport) {
+                setIsImporting(true)
+                setImportError('')
+                try {
+                  await onImport({
+                    name: name.trim(),
+                    repository_id: Number(selectedRepository.id),
+                    installation_id: selectedRepository.installation_id,
+                    branch: branch.trim(),
+                    framework,
+                    build,
+                    start,
+                  })
+                  setOpen(false)
+                  reset()
+                } catch (error) {
+                  setImportError(
+                    error instanceof Error ? error.message : 'Unable to import project.'
+                  )
+                } finally {
+                  setIsImporting(false)
+                }
+                return
+              }
               const id = crypto.randomUUID()
               onCreate({
                 id,
@@ -207,6 +241,11 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
               Hosting is managed through your organization subscription. Application allowances will
               be available before launch.
             </div>
+            {importError && (
+              <p role="alert" className="text-sm text-destructive">
+                {importError}
+              </p>
+            )}
             <DialogFooter>
               <Button
                 variant="default"
@@ -220,7 +259,8 @@ export function NewApplicationDialog({ onCreate }: { onCreate: (app: Application
               <Button
                 variant="primary"
                 type="submit"
-                disabled={!name.trim() || !repository.trim() || !branch.trim()}
+                loading={isImporting}
+                disabled={isImporting || !name.trim() || !repository.trim() || !branch.trim()}
               >
                 Import project
               </Button>

@@ -57,7 +57,7 @@ async function authorization(userId: string) {
   }
   return { ...row, token: openGitHubToken(row.access_encrypted) }
 }
-async function repositories(userId: string) {
+export async function repositories(userId: string) {
   const auth = await authorization(userId),
     result: { id: number; name: string; installation_id: number; default_branch: string }[] = []
   for (let page = 1; page <= 10; page++) {
@@ -301,6 +301,13 @@ githubIntegration.post('/integrations/github/webhook', async (c) => {
       await tx`insert into openstead.github_webhook_deliveries(id,event,payload) values(${delivery},${event},${tx.json(payload)}) on conflict(id) do nothing returning id`
     if (!rows.length) return rows
     const branchEvent = githubBranchEvent(event, payload)
+    if (branchEvent?.kind === 'production') {
+      await tx`insert into openstead.deploy_releases(application_id,commit_sha,environment,delivery_id)
+        select a.id,${branchEvent.sha},'Production',${delivery} from openstead.deploy_applications a
+        where a.installation_id=${branchEvent.installationId} and a.repository_id=${branchEvent.repositoryId}
+          and a.branch=${branchEvent.branch} and a.github_connected and a.authorization_id is not null
+        on conflict(application_id,delivery_id) do nothing`
+    }
     if (branchEvent && branchEvent.kind !== 'production') {
       const connections =
         await tx`select * from openstead.github_connections where installation_id=${branchEvent.installationId} and repository_id=${branchEvent.repositoryId} and new_branch_per_pr`
@@ -314,14 +321,18 @@ githubIntegration.post('/integrations/github/webhook', async (c) => {
       .object({ id: z.number().int().positive() })
       .safeParse(payload.installation)
     if (installation.success) {
-      if (event === 'installation' && payload.action === 'deleted')
+      if (event === 'installation' && payload.action === 'deleted') {
         await tx`delete from openstead.github_connections where installation_id=${installation.data.id}`
+        await tx`update openstead.deploy_applications set github_connected=false where installation_id=${installation.data.id}`
+      }
       if (event === 'installation_repositories' && payload.action === 'removed') {
         const removed = z
           .array(z.object({ id: z.number().int().positive() }))
           .parse(payload.repositories_removed)
-        if (removed.length)
+        if (removed.length) {
           await tx`delete from openstead.github_connections where installation_id=${installation.data.id} and repository_id in ${tx(removed.map((r) => r.id))}`
+          await tx`update openstead.deploy_applications set github_connected=false where installation_id=${installation.data.id} and repository_id in ${tx(removed.map((r) => r.id))}`
+        }
       }
       if (event === 'repository' && payload.action === 'renamed') {
         const repo = githubRepository.parse(payload.repository)

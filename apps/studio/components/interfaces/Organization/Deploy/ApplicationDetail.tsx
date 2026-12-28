@@ -96,12 +96,14 @@ export function ApplicationDetail({
   onBack,
   tab,
   setTab,
+  readOnly = false,
 }: {
   app: Application
   onUpdate: (app: Application) => void
   onBack: () => void
   tab: string
   setTab: (tab: string) => void
+  readOnly?: boolean
 }) {
   const [selected, setSelected] = useState<Deployment | undefined>()
   const [domain, setDomain] = useState('')
@@ -112,6 +114,7 @@ export function ApplicationDetail({
   const [logType, setLogType] = useState('Build')
 
   function queueDeployment(environment: Deployment['environment'], commit: string) {
+    if (readOnly) return
     onUpdate({
       ...app,
       deployments: [
@@ -145,12 +148,19 @@ export function ApplicationDetail({
         </div>
         <Button
           icon={<PlusIcon />}
+          disabled={readOnly}
           onClick={() => queueDeployment('Production', 'Manual deployment')}
         >
           Deploy
         </Button>
       </div>
       <Tabs value={tab} onValueChange={setTab}>
+        {readOnly && (
+          <p className="text-sm text-foreground-light">
+            Application and release records are saved. Runtime execution and configuration changes
+            are pending worker integration.
+          </p>
+        )}
         <TabsContent value="Overview" className="space-y-5">
           <Card>
             <CardHeader>
@@ -237,6 +247,7 @@ export function ApplicationDetail({
             <Button
               variant="default"
               icon={<PlusIcon />}
+              disabled={readOnly}
               onClick={() => queueDeployment('Preview', 'Preview deployment')}
             >
               New preview
@@ -261,14 +272,16 @@ export function ApplicationDetail({
                   <Button
                     variant="default"
                     icon={<RotateCcwIcon />}
-                    disabled={selected.status !== 'Ready'}
+                    disabled={readOnly || selected.status !== 'Ready'}
                     onClick={() => queueDeployment('Production', 'Rollback to ' + selected.commit)}
                   >
                     Rollback
                   </Button>
                   <Button
                     variant="default"
-                    disabled={selected.status !== 'Ready' || selected.environment !== 'Preview'}
+                    disabled={
+                      readOnly || selected.status !== 'Ready' || selected.environment !== 'Preview'
+                    }
                     onClick={() => queueDeployment('Production', 'Promote ' + selected.commit)}
                   >
                     Promote
@@ -314,6 +327,7 @@ export function ApplicationDetail({
             className="flex items-end gap-3"
             onSubmit={(e) => {
               e.preventDefault()
+              if (readOnly) return
               if (!domain.trim() || app.domains.includes(domain.trim())) return
               onUpdate({ ...app, domains: [...app.domains, domain.trim()] })
               setDomain('')
@@ -330,7 +344,7 @@ export function ApplicationDetail({
                 required
               />
             </div>
-            <Button variant="primary" type="submit" icon={<PlusIcon />}>
+            <Button disabled={readOnly} variant="primary" type="submit" icon={<PlusIcon />}>
               Add domain
             </Button>
           </form>
@@ -360,6 +374,7 @@ export function ApplicationDetail({
                     <TableCell>
                       <Button
                         variant="default"
+                        disabled={readOnly}
                         aria-label={'Remove ' + item}
                         icon={<Trash2Icon />}
                         onClick={() =>
@@ -379,6 +394,7 @@ export function ApplicationDetail({
             className="grid gap-3 sm:grid-cols-4 items-end"
             onSubmit={(e) => {
               e.preventDefault()
+              if (readOnly) return
               if (
                 !key.trim() ||
                 app.variables.some((v) => v.name === key.trim() && v.environment === environment)
@@ -425,7 +441,7 @@ export function ApplicationDetail({
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="primary" type="submit">
+            <Button disabled={readOnly} variant="primary" type="submit">
               Add variable
             </Button>
           </form>
@@ -449,6 +465,7 @@ export function ApplicationDetail({
                       <Button
                         variant="default"
                         icon={<Trash2Icon />}
+                        disabled={readOnly}
                         aria-label={'Remove ' + variable.name}
                         onClick={() =>
                           onUpdate({
@@ -498,6 +515,7 @@ export function ApplicationDetail({
                 className="space-y-4"
                 onSubmit={(e) => {
                   e.preventDefault()
+                  if (readOnly) return
                   onUpdate({
                     ...app,
                     name: settings.name,
@@ -526,7 +544,7 @@ export function ApplicationDetail({
                     />
                   </div>
                 ))}
-                <Button variant="primary" type="submit">
+                <Button disabled={readOnly} variant="primary" type="submit">
                   Save changes
                 </Button>
               </form>

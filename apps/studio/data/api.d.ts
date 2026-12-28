@@ -1,5 +1,9 @@
 import type { OAuthDatabaseAccessReadiness } from './oauth-apps/oauth-apps-database-access-readiness-query'
 import type { OAuthCompatiblePaths } from './oauth/api-types'
+import type {
+  Application,
+  DeployImport,
+} from '@/components/interfaces/Organization/Deploy/DeployTypes'
 
 // Import resource schemas directly from 'api-types'.
 export type * from 'api-types'
@@ -128,6 +132,32 @@ export type paths = Omit<
     }
   }
 } & {
+  '/platform/organizations/{slug}/deploy/applications': {
+    get: {
+      parameters: { path: { slug: string } }
+      responses: {
+        200: {
+          content: {
+            'application/json': {
+              applications: Application[]
+              plan: string
+              application_limit: number
+              execution_enabled: boolean
+            }
+          }
+        }
+        default: { content: { 'application/json': unknown } }
+      }
+    }
+    post: {
+      parameters: { path: { slug: string } }
+      requestBody: { content: { 'application/json': DeployImport } }
+      responses: {
+        201: { content: { 'application/json': { applications: Application[] } } }
+        default: { content: { 'application/json': unknown } }
+      }
+    }
+  }
   '/platform/organizations/{slug}/high-availability/eligibility': LocalGet<
     {
       available: boolean

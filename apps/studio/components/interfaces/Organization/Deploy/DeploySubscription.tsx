@@ -4,7 +4,13 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Skeleton } fro
 import { useOrgSubscriptionQuery } from '@/data/subscriptions/org-subscription-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 
-export function DeploySubscription({ orgSlug }: { orgSlug?: string }) {
+export function DeploySubscription({
+  orgSlug,
+  applicationLimit,
+}: {
+  orgSlug?: string
+  applicationLimit?: number
+}) {
   const { can: canReadBilling } = useAsyncCheckPermissionsV2(
     FGA_PERMISSIONS.ORGANIZATION.BILLING_READ
   )
@@ -56,7 +62,7 @@ export function DeploySubscription({ orgSlug }: { orgSlug?: string }) {
         <CardContent className="space-y-3 text-sm">
           <div className="flex justify-between gap-3">
             <span>Included applications</span>
-            <span className="text-foreground-light">To be announced</span>
+            <span className="text-foreground-light">{applicationLimit ?? 'To be announced'}</span>
           </div>
           <div className="flex justify-between gap-3">
             <span>Preview environments</span>

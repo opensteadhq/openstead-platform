@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   ActivityIcon,
   BoxIcon,
@@ -47,6 +48,7 @@ import { initialApplications, type Application } from './DeployTypes'
 import { NewApplicationDialog } from './NewApplicationDialog'
 import { RequestsByCountryMapRenderer } from '@/components/interfaces/Reports/renderers/ApiRenderers'
 import { DeployIcon } from '@/components/ui/DeployIcon'
+import { get, post, handleError } from '@/data/fetchers'
 
 const organizationPages = [
   { title: 'Overview', icon: LayoutDashboardIcon },
@@ -74,7 +76,20 @@ export function DeployPage({
   isPreview?: boolean
   orgSlug?: string
 }) {
-  const [applications, setApplications] = useState<Application[]>([])
+  const [previewApplications, setApplications] = useState<Application[]>([])
+  const query = useQuery({
+    queryKey: ['deploy-applications', orgSlug],
+    enabled: !!orgSlug,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await get('/platform/organizations/{slug}/deploy/applications', {
+        params: { path: { slug: orgSlug! } },
+        signal,
+      })
+      if (error) handleError(error)
+      return data
+    },
+  })
+  const applications = orgSlug ? (query.data?.applications ?? []) : previewApplications
   const [page, setPage] = useState('Overview')
   const [selectedId, setSelectedId] = useState<string>()
   const selected = applications.find((app) => app.id === selectedId)
@@ -85,6 +100,19 @@ export function DeployPage({
   }
   const importButton = (
     <NewApplicationDialog
+      onImport={
+        orgSlug
+          ? async (body) => {
+              const { error } = await post('/platform/organizations/{slug}/deploy/applications', {
+                params: { path: { slug: orgSlug } },
+                body,
+              })
+              if (error) handleError(error)
+              await query.refetch()
+              setPage('Overview')
+            }
+          : undefined
+      }
       onCreate={(app) => {
         setApplications((current) => [...current, app])
         setPage('Overview')
@@ -136,9 +164,11 @@ export function DeployPage({
             <ApplicationDetail
               key={selected.id}
               app={selected}
+              readOnly={!!orgSlug}
               tab={page}
               setTab={setPage}
               onUpdate={(app) =>
+                !orgSlug &&
                 setApplications((current) =>
                   current.map((item) => (item.id === app.id ? app : item))
                 )
@@ -166,6 +196,15 @@ export function DeployPage({
               </PageHeaderMeta>
             </PageHeader>
             <PageContainer size="large" className="py-6 space-y-6">
+              {orgSlug && query.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  Unable to load applications.{' '}
+                  <Button onClick={() => query.refetch()}>Retry</Button>
+                </p>
+              )}
+              {orgSlug && query.isPending && (
+                <p className="text-sm text-foreground-light">Loading applications…</p>
+              )}
               {!applications.length && page !== 'Billing' ? (
                 <Card>
                   <CardContent className="py-12 md:py-20">
@@ -416,7 +455,12 @@ export function DeployPage({
                       </Table>
                     </Card>
                   )}
-                  {page === 'Billing' && <DeploySubscription orgSlug={orgSlug} />}
+                  {page === 'Billing' && (
+                    <DeploySubscription
+                      orgSlug={orgSlug}
+                      applicationLimit={query.data?.application_limit}
+                    />
+                  )}
                   {['Observability', 'Settings'].includes(page) && (
                     <Card>
                       <CardHeader>
