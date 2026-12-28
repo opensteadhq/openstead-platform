@@ -18,7 +18,7 @@ const present = (i: Stripe.Invoice) => ({
   period_end: i.period_end,
   status: i.status ?? 'draft',
   payment_attempted: i.attempted,
-  payment_is_processing: i.status === 'open' && i.attempt_count > 0,
+  payment_is_processing: i.status === 'open' && i.collection_method === 'charge_automatically' && i.attempt_count > 0,
   prepaid_credits_applied_cents: Math.max(0, -i.starting_balance),
   amount_refunded_cents: 0,
   credit_notes_applied_cents:
@@ -123,7 +123,7 @@ billingApi.get('/platform/stripe/invoices/overdue', authenticate, async (c) => {
       status: 'open',
       limit: 100,
     }))
-      if ((i.due_date ?? i.created) < Date.now() / 1000 && i.attempted) count++
+      if ((i.due_date ?? i.created) < Date.now() / 1000 && (i.attempted || i.collection_method === 'send_invoice')) count++
     if (count) result.push({ organization_id: Number(org.id), overdue_invoice_count: count })
   }
   return c.json(result)

@@ -11,6 +11,7 @@ const ref = randomBytes(10).toString('hex'),
 let org: number
 after(async () => {
   if (org) {
+    await sql`delete from openstead.usage_overage_charges where organization_id=${org}`
     await sql`delete from openstead.projects where organization_id=${org}`
     await sql`delete from openstead.organizations where id=${org}`
   }
@@ -75,4 +76,17 @@ test('paid beta quotas remain enforced when the legacy spend cap is disabled', a
     () => consumeQuota(ref, 'EGRESS', 1),
     (e: unknown) => (e as { status?: number }).status === 402
   )
+})
+
+test('active paid opt-in meters excess exactly once and restores enforcement when capped', async () => {
+  const start = new Date(Date.now() - 60_000)
+  const end = new Date(Date.now() + 86_400_000)
+  await sql`update openstead.billing_accounts set stripe_customer_id=${'cus_' + ref},subscription_status='active',overage_enabled=true,spend_cap=false,period_start=${start},period_end=${end} where organization_id=${org}`
+  await recordQuotaUsage(ref, 'EGRESS', 20e9 - 1e9, tag + '-overage-seed')
+  await consumeQuota(ref, 'EGRESS', 2e9, tag + '-overage')
+  await consumeQuota(ref, 'EGRESS', 2e9, tag + '-overage')
+  const [charge] = await sql`select amount_usd::float8 as amount from openstead.usage_overage_charges where organization_id=${org} and metric='EGRESS'`
+  assert.equal(charge.amount, 0.08)
+  await sql`update openstead.billing_accounts set spend_cap=true where organization_id=${org}`
+  await assert.rejects(() => consumeQuota(ref, 'EGRESS', 1), (e: unknown) => (e as {status?:number}).status === 402)
 })

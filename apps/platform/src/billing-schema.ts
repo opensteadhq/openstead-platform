@@ -8,6 +8,23 @@ export async function migrateBilling(tx: postgres.TransactionSql) {
     additional_emails text[] not null default '{}',
     indirect_tax_registration_declaration text, spend_cap boolean not null default true,
     updated_at timestamptz not null default now())`
+  await tx`alter table openstead.billing_accounts add column if not exists overage_enabled boolean not null default false`
+  await tx`create table if not exists openstead.usage_overage_charges(
+    organization_id bigint not null references openstead.organizations(id),
+    period_start timestamptz not null,
+    period_end timestamptz not null,
+    metric text not null,
+    amount_usd numeric not null default 0,
+    primary key(organization_id,period_start,metric))`
+  await tx`create table if not exists openstead.usage_overage_samples(
+    organization_id bigint not null references openstead.organizations(id) on delete cascade,
+    bucket timestamptz not null,
+    primary key(organization_id,bucket))`
+  await tx`create table if not exists openstead.usage_overage_invoices(
+    organization_id bigint not null references openstead.organizations(id),
+    period_start timestamptz not null,
+    stripe_invoice_id text unique,
+    primary key(organization_id,period_start))`
   await tx`create table if not exists openstead.billing_account_attempts(id bigint generated always as identity primary key,user_id uuid not null references auth.users(id) on delete cascade,created_at timestamptz not null default now())`
   await tx`create index if not exists billing_account_attempts_recent on openstead.billing_account_attempts(user_id,created_at)`
   await tx`create table if not exists openstead.billing_attempts(id bigint generated always as identity primary key,organization_id bigint not null references openstead.organizations(id) on delete cascade,action text not null,created_at timestamptz not null default now())`

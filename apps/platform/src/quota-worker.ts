@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { MiddlewareHandler } from 'hono'
 import { sql } from './database.ts'
 import { openRuntimeSecrets, type RuntimeProject } from './project-runtime.ts'
+import { usageOveragesEnabled } from './quota-pricing.ts'
 import { quotaDecision, quotaMetric, quotaPeriod, type QuotaMetric } from './quota-policy.ts'
 import { enqueueMail } from './mail-worker.ts'
 import { config } from './config.ts'
@@ -33,7 +34,7 @@ export async function recordQuotaUsage(
 }
 export async function quotaState(ref: string, metric: QuotaMetric) {
   const [p] =
-    await sql`select p.organization_id,b.period_start,b.period_end,coalesce(b.plan,'free') as plan,coalesce(b.spend_cap,true) as spend_cap from openstead.projects p left join openstead.billing_accounts b on b.organization_id=p.organization_id where p.ref=${ref} and p.status<>'REMOVED'`
+    await sql`select p.organization_id,b.period_start,b.period_end,coalesce(b.plan,'free') as plan,coalesce(b.spend_cap,true) as spend_cap,b.overage_enabled,b.subscription_status,b.stripe_customer_id from openstead.projects p left join openstead.billing_accounts b on b.organization_id=p.organization_id where p.ref=${ref} and p.status<>'REMOVED'`
   if (!p) throw new HTTPException(404, { message: 'Project not found.' })
   const period =
     p.period_start && new Date(p.period_start) <= new Date() && new Date(p.period_end) > new Date()
@@ -70,7 +71,7 @@ export async function quotaState(ref: string, metric: QuotaMetric) {
     quantity = usage.quantity
   }
   return {
-    ...quotaDecision(p.plan, p.spend_cap, metric, quantity),
+    ...quotaDecision(p.plan, !(usageOveragesEnabled(p) && p.period_start && p.period_end && new Date(p.period_start) <= new Date() && new Date(p.period_end) > new Date()), metric, quantity),
     quantity,
     plan: p.plan,
     organizationId: Number(p.organization_id),

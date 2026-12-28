@@ -1,3 +1,4 @@
+import { usageOveragesEnabled } from './quota-pricing.ts'
 import { randomUUID } from 'node:crypto'
 import { changeOrganizationSubscription } from './billing-subscriptions.ts'
 import { billingAccount, addressSchema, taxSchema } from './billing-stripe.ts'
@@ -23,6 +24,8 @@ export const orgResponse = (o: {
   stripe_customer_id?: string | null
   subscription_id?: string | null
   spend_cap?: boolean
+  overage_enabled?: boolean
+  subscription_status?: string | null
   opt_in_tags?: string[]
   mfa_enforced?: boolean
 }) =>
@@ -39,7 +42,7 @@ export const orgResponse = (o: {
     opt_in_tags: o.opt_in_tags ?? [],
     restriction_data: {},
     restriction_status: null,
-    usage_billing_enabled: false,
+    usage_billing_enabled: usageOveragesEnabled({ ...o, plan: o.billing_plan }),
     organization_requires_mfa: o.mfa_enforced ?? false,
     requires_indirect_tax_declaration: false,
     organization_missing_address: true,
@@ -57,7 +60,7 @@ export const orgResponse = (o: {
   }) satisfies platformComponents['schemas']['OrganizationResponse_Output']
 organizations.get('/', async (c) => {
   const rows =
-    await sql`select o.*,m.role,b.plan as billing_plan,b.stripe_customer_id,b.subscription_id,b.spend_cap from openstead.organizations o join openstead.memberships m on m.organization_id=o.id left join openstead.billing_accounts b on b.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
+    await sql`select o.*,m.role,b.plan as billing_plan,b.stripe_customer_id,b.subscription_id,b.spend_cap,b.overage_enabled,b.subscription_status from openstead.organizations o join openstead.memberships m on m.organization_id=o.id left join openstead.billing_accounts b on b.organization_id=o.id where m.user_id=${c.get('account').id} order by o.created_at`
   const grant = c.get('tokenGrant')
   const visible = grant?.organizationIds
     ? rows.filter((o) => grant.organizationIds!.includes(String(o.id)))
@@ -76,6 +79,8 @@ organizations.get('/', async (c) => {
         stripe_customer_id: o.stripe_customer_id,
         subscription_id: o.subscription_id,
         spend_cap: o.spend_cap,
+        overage_enabled: o.overage_enabled,
+        subscription_status: o.subscription_status,
       })
     )
   )

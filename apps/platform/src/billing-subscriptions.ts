@@ -99,7 +99,9 @@ async function performOrganizationSubscriptionChange(
   userId: string,
   key: string
 ) {
-  const targetLimits = entitlements(normalized(b.tier))
+  const existingAccount = await billingAccount(orgId)
+  const requestedTier = b.tier === 'tier_payg' && existingAccount.plan === 'team' ? 'team' : normalized(b.tier)
+  const targetLimits = entitlements(requestedTier)
   const [allocation] =
     await sql`select (select count(*) from openstead.projects where organization_id=${orgId} and status not in ('REMOVED','INIT_FAILED')) as projects,(select count(*) from openstead.memberships where organization_id=${orgId})+(select count(*) from openstead.invitations where organization_id=${orgId} and expires_at>now()) as members`
   if (
@@ -113,13 +115,16 @@ async function performOrganizationSubscriptionChange(
     customer = await ensureCustomer(orgId),
     client = stripeClient(),
     prices = await planPrices(),
-    tier = normalized(b.tier),
+    tier = requestedTier,
     next = prices.find((p) => p.tier === tier)
   const sub = await syncSubscription(customer),
     a = await billingAccount(Number(org.id)),
     item = sub?.items.data[0]
   if (sub && tier === a.plan) {
-    await sql`update openstead.billing_accounts set spend_cap=true where organization_id=${org.id}`
+    const enable = b.tier === 'tier_payg' && (a.plan === 'pro' || a.plan === 'team') && sub.status === 'active'
+    if (b.tier === 'tier_payg' && !enable)
+      throw new HTTPException(409, { message: 'An active paid subscription is required to enable overages.' })
+    await sql`update openstead.billing_accounts set spend_cap=${!enable},overage_enabled=${enable} where organization_id=${org.id}`
     return { pending_payment_intent_secret: null }
   }
   if (b.address || b.billing_name || b.tax_id)

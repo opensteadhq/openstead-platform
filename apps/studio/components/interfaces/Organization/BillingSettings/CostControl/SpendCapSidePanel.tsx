@@ -133,8 +133,8 @@ export const SpendCapSidePanel = () => {
     if (!slug) return console.error('Org slug is required')
 
     const tier = (
-      selectedOption === 'on' ? PRICING_TIER_PRODUCT_IDS.PRO : PRICING_TIER_PRODUCT_IDS.PAYG
-    ) as 'tier_pro' | 'tier_payg'
+      selectedOption === 'on' ? (subscription?.plan?.id === 'team' ? 'tier_team' : PRICING_TIER_PRODUCT_IDS.PRO) : PRICING_TIER_PRODUCT_IDS.PAYG
+    ) as 'tier_pro' | 'tier_team' | 'tier_payg'
 
     updateOrgSubscription({ slug, tier })
   }
@@ -231,7 +231,7 @@ export const SpendCapSidePanel = () => {
               <Admonition
                 type="note"
                 layout="horizontal"
-                title="Toggling of the spend cap is only available on the Pro Plan"
+                title="Toggling of the spend cap is available on paid plans"
                 description="Upgrade your plan to disable the spend cap"
                 actions={
                   <Button onClick={() => setPanel('subscriptionPlan')}>View available plans</Button>
@@ -327,8 +327,8 @@ export const SpendCapSidePanel = () => {
                     : 'Upon clicking confirm, spend cap will be disabled for your organization and you will be charged for any usage beyond the included quota.'}
                 </p>
                 <p className="text-sm">
-                  Toggling spend cap triggers an invoice and there might be prorated charges for any
-                  usage beyond the Pro Plans quota during this billing cycle.
+                  Additional metered usage is invoiced at the end of the billing period. Review any
+                  usage beyond your plan’s quota during this billing cycle.
                 </p>
               </>
             )}

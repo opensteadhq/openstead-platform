@@ -1,3 +1,4 @@
+import { usageOveragesEnabled } from './quota-pricing.ts'
 import { billingAttempt } from './billing-captcha.ts'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -228,7 +229,7 @@ billingApi.get('/platform/organizations/:slug/billing/subscription', async (c) =
     current_period_start: item?.current_period_start ?? start,
     current_period_end: item?.current_period_end ?? end,
     next_invoice_at: item?.current_period_end ?? end,
-    usage_billing_enabled: false,
+    usage_billing_enabled: usageOveragesEnabled(fresh),
     plan: {
       id: fresh.plan,
       name: fresh.plan === 'free' ? 'Free' : fresh.plan === 'pro' ? 'Pro' : 'Team',

@@ -6,6 +6,8 @@ import { reconcileRuntimeEndpoints } from './runtime-endpoints.ts'
 import { runtimePreflight } from './runtime-preflight.ts'
 import { reconcileProjectResourceLimits } from './project-resource-limits.ts'
 import { runMailDelivery } from './mail-worker.ts'
+import { meterSizeOverages } from './quota-size-billing.ts'
+import { invoiceClosedOverages } from './quota-overage-invoices.ts'
 import { runQuotaWorker } from './quota-worker.ts'
 import { runPipelineMetering } from './project-pipeline-metering.ts'
 import { recoverSigningKeyRollouts } from './project-signing-keys.ts'
@@ -79,6 +81,7 @@ const quotaPass = async () => {
   try {
     await reconcileProjectResourceLimits()
     await runQuotaWorker()
+
   } catch {
     console.error('Quota worker failed; retrying.')
   } finally {
@@ -88,6 +91,22 @@ const quotaPass = async () => {
 void quotaPass()
 const quotaTimer = setInterval(() => void quotaPass(), 60000)
 quotaTimer.unref()
+let overageRunning = false
+const overagePass = async () => {
+  if (!ownsAccounts || overageRunning) return
+  overageRunning = true
+  try {
+    await meterSizeOverages()
+    await invoiceClosedOverages()
+  } catch {
+    console.error('Usage billing worker failed; retrying.')
+  } finally {
+    overageRunning = false
+  }
+}
+void overagePass()
+const overageTimer = setInterval(() => void overagePass(), 60000)
+overageTimer.unref()
 let inactivityRunning = false
 const inactivityTimer = setInterval(async () => {
   if (!ownsRuntimes || inactivityRunning) return
@@ -233,6 +252,7 @@ async function shutdown() {
   deadline.unref()
   clearInterval(endpointsTimer)
   clearInterval(quotaTimer)
+  clearInterval(overageTimer)
   clearInterval(mailTimer)
   clearInterval(pipelineMeterTimer)
   clearInterval(authLogsTimer)

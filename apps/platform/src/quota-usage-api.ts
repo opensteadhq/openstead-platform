@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { sql } from './database.ts'
 import { authenticate, membership, adminRoles, type Env } from './security.ts'
 import { quotaDecision, quotaMetric, quotaPeriod } from './quota-policy.ts'
+import { quotaPrices, usageOveragesEnabled } from './quota-pricing.ts'
 export const quotaUsageApi = new Hono<Env>()
 quotaUsageApi.use('/platform/organizations/*', authenticate)
 for (const daily of [false, true])
@@ -44,10 +45,16 @@ for (const daily of [false, true])
         where p.organization_id=${org.id} and s.bucket>=date_trunc('hour',${start}::timestamptz) and s.bucket<=${end}
         and (${q.project_ref ?? null}::text is null or s.project_ref=${q.project_ref ?? null})
         group by s.metric,s.project_ref,p.name,date`
+      const activeUsers = daily ? [] : await sql`select 'MONTHLY_ACTIVE_USERS' as metric,a.project_ref,p.name,'' as date,count(*)::float8 as quantity
+        from openstead.quota_active_users a left join openstead.projects p on p.ref=a.project_ref
+        where a.organization_id=${org.id} and a.period_start>=${start} and a.period_start<=${end}
+        and (${q.project_ref ?? null}::text is null or a.project_ref=${q.project_ref ?? null})
+        group by a.project_ref,p.name`
       const plan = billing?.plan ?? 'free',
-        cap = billing?.spend_cap ?? true
+        cap = !billing || !usageOveragesEnabled(billing)
+      const charges = await sql`select metric,sum(amount_usd)::float8 as amount from openstead.usage_overage_charges where organization_id=${org.id} and period_start>=${start} and period_start<=${end} group by metric`
       const usages = quotaMetric.options.flatMap((metric) => {
-        const rows = [...cumulative, ...samples].filter((r) => r.metric === metric)
+        const rows = [...cumulative, ...samples.filter(r => daily || r.metric !== 'MONTHLY_ACTIVE_USERS'), ...activeUsers].filter((r) => r.metric === metric)
         const dates = daily ? [...new Set(rows.map((r) => r.date))] : ['']
         return dates.map((date) => {
           const grouped = new Map<string, { project_ref: string; name: string; quantity: number }>()
@@ -71,13 +78,13 @@ for (const daily of [false, true])
             ...(daily
               ? { date }
               : {
-                  cost: 0,
-                  unit_price_desc: 'Included usage; overages require configured billing meters',
+                  cost: q.project_ref ? 0 : (charges.find((r) => r.metric === metric)?.amount ?? 0),
+                  unit_price_desc: quotaPrices[metric].description,
                   available_in_plan: true,
                   unlimited: false,
-                  capped: true,
+                  capped: cap,
                   pricing_strategy: 'UNIT',
-                  pricing_per_unit_price: 0,
+                  pricing_per_unit_price: quotaPrices[metric].price,
                   pricing_free_units: decision.limit / unit,
                   project_allocations: allocations.map((r) => ({
                     ref: r.project_ref,
@@ -95,7 +102,7 @@ for (const daily of [false, true])
       c.res = Response.json(
         {
           ...prior,
-          usage_billing_enabled: plan !== 'free' && !cap,
+          usage_billing_enabled: !cap,
           usages: [...usages, ...prior.usages],
         },
         { headers: c.res.headers }

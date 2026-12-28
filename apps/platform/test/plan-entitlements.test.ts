@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { entitlements, reserveRealtimeConnection } from '../src/plan-entitlements.ts'
 import { quotaDecision } from '../src/quota-policy.ts'
 
-test('paid plan quotas block at the boundary even when legacy spend caps are disabled', () => {
+test('paid plan quotas respect spend caps', () => {
   for (const [plan, metric, limit] of [
     ['pro', 'EGRESS', 20e9],
     ['team', 'EGRESS', 50e9],
@@ -19,7 +19,8 @@ test('paid plan quotas block at the boundary even when legacy spend caps are dis
     ['team', 'MONTHLY_ACTIVE_USERS', 25000],
   ] as const) {
     assert.equal(quotaDecision(plan, false, metric, limit - 1).blocked, false)
-    assert.equal(quotaDecision(plan, false, metric, limit).blocked, true)
+    assert.equal(quotaDecision(plan, true, metric, limit).blocked, true)
+    assert.equal(quotaDecision(plan, false, metric, limit).blocked, false)
   }
 })
 

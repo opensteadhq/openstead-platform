@@ -135,8 +135,8 @@ export const PlanUpgradeSuccessView = ({
       {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
         <Section title="Usage limits">
           <p className="text-sm text-foreground-light">
-            Usage caps apply during the paid beta. Review your organization's usage before reaching
-            an allowance. Automatic overage charges are unavailable.
+            Review your organization's usage before reaching an allowance. To pay for additional
+            usage, disable the spend cap in Cost Control.
           </p>
         </Section>
       ) : (

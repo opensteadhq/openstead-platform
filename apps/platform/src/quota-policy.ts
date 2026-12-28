@@ -43,7 +43,7 @@ export function quotaPeriod(date = new Date()) {
 }
 export function quotaDecision(
   plan: string,
-  _spendCap: boolean,
+  spendCap: boolean,
   metric: QuotaMetric,
   quantity: number
 ) {
@@ -61,7 +61,7 @@ export function quotaDecision(
   return {
     limit,
     ratio,
-    blocked: quantity >= limit,
+    blocked: (plan === 'free' || spendCap) && quantity >= limit,
     threshold: ratio >= 1 ? 100 : ratio >= 0.8 ? 80 : 0,
   }
 }
