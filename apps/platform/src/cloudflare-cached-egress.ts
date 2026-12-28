@@ -42,8 +42,7 @@ cloudflareCachedEgress.post('/platform/internal/cloudflare/cached-egress', async
   const received = Buffer.from(supplied)
   if (!secret || secret.length < 32 || received.length !== expected.length || !timingSafeEqual(received, expected))
     throw new HTTPException(401)
-  const domain = productionNetwork.OPENSTEAD_PROJECT_DOMAIN
-  if (!domain) throw new HTTPException(503)
+  const domain = productionNetwork.OPENSTEAD_PROJECT_DOMAIN ?? 'ostead.click'
   const max = 8 * 1024 * 1024
   const reader = c.req.raw.body?.getReader()
   const chunks: Uint8Array[] = []

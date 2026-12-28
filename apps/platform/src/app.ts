@@ -119,8 +119,10 @@ app.use('*', (c, next) => {
 app.use('*', (c, next) =>
   bodyLimit({
     maxSize:
-      c.req.path === '/integrations/github/webhook'
-        ? 1024 * 1024
+      c.req.path === '/platform/internal/cloudflare/cached-egress'
+        ? 8 * 1024 * 1024
+        : c.req.path === '/integrations/github/webhook'
+          ? 1024 * 1024
         : c.req.path.startsWith('/v2/compute-uploads/')
           ? 6 * 1024 * 1024
           : c.req.path.match(/^\/v1\/projects\/[a-f0-9]{20}\/functions\/deploy$/)
