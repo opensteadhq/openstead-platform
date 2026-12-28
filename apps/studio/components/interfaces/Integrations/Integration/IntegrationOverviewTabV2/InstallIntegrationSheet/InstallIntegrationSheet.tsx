@@ -143,35 +143,35 @@ export const InstallIntegrationSheet = ({ integration }: InstallIntegrationSheet
         await installationCommand({ ref: project.ref, track, ...values })
       }
 
-      if (!!checkInstallationStatus) {
-        const pollInstallationStatus = async () => {
-          try {
-            const { ref: projectRef, connectionString } = project || {}
-            const status = await checkInstallationStatus({ projectRef, connectionString })
-            if (status === 'installed') {
-              toast.success(`Successfully installed ${name}`, { id: toastId })
-              setOpen(false)
-              setIsInstalling(false)
-            } else {
-              setTimeout(() => pollInstallationStatus(), 5000)
-            }
-          } catch (error) {
-            toast.error(`Failed to install ${name}: ${(error as StudioError).message}`, {
-              id: toastId,
-            })
-            setIsInstalling(false)
-          }
+      if (checkInstallationStatus) {
+        const deadline = AbortSignal.timeout(120_000)
+        const expired = new Promise<never>((_, reject) => {
+          deadline.addEventListener(
+            'abort',
+            () =>
+              reject(
+                new Error('Installation timed out. Check the integration status before retrying.')
+              ),
+            { once: true }
+          )
+        })
+        while (true) {
+          const status = await Promise.race([
+            checkInstallationStatus({
+              projectRef: project.ref,
+              connectionString: project.connectionString,
+            }),
+            expired,
+          ])
+          if (status === 'installed') break
+          await Promise.race([new Promise((resolve) => setTimeout(resolve, 5000)), expired])
         }
-        pollInstallationStatus()
-      } else {
-        toast.success(`Successfully installed ${name}`, { id: toastId })
-        setOpen(false)
-        setIsInstalling(false)
       }
+      toast.success(`Successfully installed ${name}`, { id: toastId })
+      setOpen(false)
     } catch (error) {
-      toast.error(`Failed to install ${name}: ${(error as StudioError).message}`, {
-        id: toastId,
-      })
+      toast.error(`Failed to install ${name}: ${(error as StudioError).message}`, { id: toastId })
+    } finally {
       setIsInstalling(false)
     }
   }

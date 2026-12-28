@@ -123,24 +123,41 @@ const useRuntimeReplicaEligibility = () => {
   const { can, isLoading: permissionsLoading } = useAsyncCheckPermissionsV2(
     FGA_PERMISSIONS.PROJECT.INFRA_DISK_CONFIG_WRITE
   )
+  const addons = useProjectAddonsQuery({ projectRef })
+  const free = addons.data?.billing?.plan === 'free'
   const max = capabilities.data?.max_replicas ?? 0
   const limit =
     !!replicas.data && replicas.data.filter((r) => r.identifier !== projectRef).length >= max
   const isLoading =
-    capabilities.isPending || replicas.isPending || projectPending || permissionsLoading
+    capabilities.isPending ||
+    addons.isPending ||
+    replicas.isPending ||
+    projectPending ||
+    permissionsLoading
   const unavailable = !capabilities.data?.enabled || project?.status !== 'ACTIVE_HEALTHY' || !can
-  const isError = capabilities.isError || replicas.isError || (!isLoading && unavailable)
+  const isError =
+    free ||
+    addons.isError ||
+    capabilities.isError ||
+    replicas.isError ||
+    (!isLoading && unavailable)
   return {
     can: !isLoading && !isError && !limit,
     isLoading,
     isError,
     error:
+      addons.error ??
       capabilities.error ??
       replicas.error ??
-      (unavailable
-        ? { message: 'An active block-storage project and administrator permissions are required.' }
-        : null),
-    refetch: () => Promise.all([capabilities.refetch(), replicas.refetch()]),
+      (free
+        ? { message: 'New replicas require an active Pro or Team subscription.' }
+        : unavailable
+          ? {
+              message:
+                'An active block-storage project and administrator permissions are required.',
+            }
+          : null),
+    refetch: () => Promise.all([addons.refetch(), capabilities.refetch(), replicas.refetch()]),
     hasOverdueInvoices: false,
     isAWSProvider: true,
     isAwsK8s: false,

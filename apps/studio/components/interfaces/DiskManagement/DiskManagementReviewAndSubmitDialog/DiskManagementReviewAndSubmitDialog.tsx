@@ -116,7 +116,11 @@ export const DiskManagementReviewAndSubmitDialog = ({
       <DialogContent className="min-w-[560px] p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-5 py-4">
           <DialogTitle>Review changes</DialogTitle>
-          <DialogDescription>Changes will be applied shortly after confirmation.</DialogDescription>
+          <DialogDescription>
+            {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && hasComputeChanges
+              ? 'The monthly compute fee is prorated for active time, outside the usage cap. Your database will restart.'
+              : 'Changes will be applied shortly after confirmation.'}
+          </DialogDescription>
         </DialogHeader>
         <DialogSectionSeparator />
 
@@ -220,7 +224,7 @@ export const DiskManagementReviewAndSubmitDialog = ({
                 label="Disk size"
                 description={
                   runtimeDisk
-                    ? 'Disk size can only increase. Local test storage costs $0/month; no payment is collected.'
+                    ? 'Disk size can only increase. Database usage counts towards the organization’s allowance.'
                     : 'For 4 hours after changes you will not be able to modify disk attributes.'
                 }
               >
@@ -281,7 +285,8 @@ export const DiskManagementReviewAndSubmitDialog = ({
             block
             variant="primary"
             size="large"
-            type="submit"
+            type="button"
+            disabled={disabled || loading}
             loading={loading}
             onClick={async () => {
               await onSubmit(form.getValues())

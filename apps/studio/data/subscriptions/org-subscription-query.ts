@@ -48,7 +48,8 @@ export const useOrgSubscriptionQuery = <TData = OrgSubscriptionData>(
     queryKey: subscriptionKeys.orgSubscription(orgSlug),
     queryFn: ({ signal }) => getOrgSubscription({ orgSlug }, signal),
     enabled: enabled && canReadSubscriptions && typeof orgSlug !== 'undefined',
-    staleTime: 60 * 60 * 1000,
+    staleTime:
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? 30_000 : 60 * 60 * 1000,
     ...options,
   })
 }

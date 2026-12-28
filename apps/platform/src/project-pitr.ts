@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
+import { acceptAddon } from './project-addon-billing.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { projectAdmin } from './project-connection-runtime.ts'
@@ -71,7 +72,7 @@ export async function pitrPreflight(
     if (size.bytes > 256 * 1024 ** 2)
       throw new HTTPException(409, {
         message:
-          'This database exceeds the development PITR size limit. Export a backup before continuing.',
+          'This database exceeds the 256 MiB PITR size limit. Export a backup before continuing.',
       })
   } finally {
     await db.end()
@@ -106,7 +107,23 @@ projectPitr.post('/platform/database/:ref/backups/pitr/config', authenticate, as
       await tx`select 1 from openstead.project_backup_restores where target_ref=${p.ref} and status='pending'`
     if (pending.length) throw new HTTPException(409, { message: 'Wait for the restore to finish.' })
     const [config] = await tx`select * from openstead.project_pitr where project_ref=${p.ref}`
+    // Backup epochs rotate independently of the retention subscription.
+    const clearRetention = () =>
+      tx`delete from openstead.project_addon_terms where project_ref=${p.ref} and addon in ('pitr_7','pitr_14','pitr_28')`
+    const acceptRetention = async (epoch: string) => {
+      await clearRetention()
+      await acceptAddon(
+        tx,
+        p.ref,
+        c.get('account').id,
+        `pitr_${body.retention_days}`,
+        epoch,
+        c.req.header('X-Openstead-Monthly-Cents')
+      )
+    }
     if (config?.state === 'ready' && body.enabled) {
+      if (config.retention_days === body.retention_days) return
+      await acceptRetention(config.epoch)
       await tx`update openstead.project_pitr set retention_days=${body.retention_days},updated_at=now() where project_ref=${p.ref}`
       return
     }
@@ -116,7 +133,8 @@ projectPitr.post('/platform/database/:ref/backups/pitr/config', authenticate, as
       const [e] =
         await tx`insert into openstead.project_pitr_epochs(project_ref) values(${p.ref}) returning id`
       epoch = e.id
-    }
+      await acceptRetention(e.id)
+    } else await clearRetention()
     await tx`insert into openstead.project_pitr(project_ref,state,retention_days,epoch) values(${p.ref},${body.enabled ? 'enabling' : 'disabling'},${body.retention_days},${epoch ?? null}) on conflict(project_ref) do update set state=excluded.state,retention_days=excluded.retention_days,epoch=excluded.epoch,error=null,updated_at=now()`
     await tx`update openstead.projects set status='RESTARTING',provisioning_step=${body.enabled ? 'Preparing point-in-time recovery' : 'Disabling point-in-time recovery'},updated_at=now() where ref=${p.ref}`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${p.organization_id},'project.pitr_configured',${tx.json({ project_ref: p.ref, enabled: body.enabled, retention_days: body.retention_days })})`

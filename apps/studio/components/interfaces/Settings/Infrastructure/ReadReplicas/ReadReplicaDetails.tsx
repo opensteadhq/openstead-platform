@@ -50,7 +50,7 @@ export const ReadReplicaDetails = () => {
   const { identifier, connectionString, status: baseStatus, restUrl, region } = replica ?? {}
   const regionLabel =
     Object.values(AWS_REGIONS).find((x) => x.code === region)?.displayName ??
-    (region === 'local' ? 'Openstead development runtime' : region)
+    (region === 'local' ? 'Project region' : region)
 
   const { data: project } = useSelectedProjectQuery()
   const computeSize = getComputeSizeLabel(project?.infra_compute_size)

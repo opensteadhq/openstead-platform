@@ -88,8 +88,8 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
       {props.beforeScaling}
       {isHighAvailability && (
         <HighAvailabilityDisabledSectionNotice
-          title="Local cluster"
-          description="Three database nodes run on this computer with a combined 3 GiB memory and 2 CPU limit. Automatic node failover is available for testing; host and availability-zone failures are not covered. Local runtime cost: $0."
+          title="Single-host cluster"
+          description="All three nodes share a host. Node failover does not protect against host or availability zone failures."
         />
       )}
       {isHighAvailability ? (
@@ -104,7 +104,7 @@ export function DiskManagementForm(props: Parameters<typeof ConfiguredDiskManage
           {project?.disk_resize_available === false && (
             <HighAvailabilityDisabledSectionNotice
               title="Disk resizing is unavailable"
-              description="This project's disk size is fixed on its current runtime."
+              description="This runtime has no resizable project disk. Database usage counts towards the organization’s allowance."
             />
           )}
         </>

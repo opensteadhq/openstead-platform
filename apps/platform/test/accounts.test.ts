@@ -8,11 +8,27 @@ const auth = 'http://localhost:9999'
 const password = 'Openstead-Test-42!'
 const prefix = 'accounts-' + randomBytes(6).toString('hex')
 const created: string[] = []
-async function request(path: string, token?: string, method = 'GET', body?: object) {
+// Free organizations have one seat and cannot authorize paid resources.
+async function useProFixture(orgId: number) {
+  const customer = 'cus_test_' + randomUUID()
+  const subscription = 'sub_test_' + randomUUID()
+  await sql`insert into openstead.billing_accounts(organization_id,plan,subscription_status,stripe_customer_id,subscription_id,period_start,period_end)
+    values(${orgId},'pro','active',${customer},${subscription},now()-interval '1 day',now()+interval '29 days')
+    on conflict(organization_id) do update set plan=excluded.plan,subscription_status=excluded.subscription_status,
+    stripe_customer_id=excluded.stripe_customer_id,subscription_id=excluded.subscription_id,period_start=excluded.period_start,period_end=excluded.period_end`
+}
+async function request(
+  path: string,
+  token?: string,
+  method = 'GET',
+  body?: object,
+  monthlyCents?: number
+) {
   return fetch(api + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      ...(monthlyCents === undefined ? {} : { 'X-Openstead-Monthly-Cents': String(monthlyCents) }),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -72,6 +88,9 @@ after(async () => {
   for (const email of created) {
     const [user] = await sql`select id from auth.users where email=${email}`
     if (user) {
+      await sql`delete from openstead.usage_overage_charges c using openstead.billing_accounts b
+        where c.organization_id=b.organization_id and b.subscription_id like 'sub_test_%'
+        and b.organization_id in (select id from openstead.organizations where slug like ${prefix + '%'})`
       await sql`delete from openstead.organizations where slug like ${prefix + '%'}`
       await sql`delete from auth.users where id=${user.id}`
     }
@@ -89,6 +108,7 @@ test('verified accounts, organization ownership, invitation scope and logout are
   })
   assert.equal(orgRes.status, 201)
   const org = await orgRes.json()
+  await useProFixture(org.id)
   const ownList = await (await request('/organizations', owner.access_token)).json()
   assert.ok(ownList.some((o: { slug: string }) => o.slug === org.slug))
   assert.deepEqual(await (await request('/organizations', stranger.access_token)).json(), [])
@@ -224,6 +244,12 @@ test('verified accounts, organization ownership, invitation scope and logout are
   )
   const fresh = await login(stranger.email, password)
   assert.equal((await request('/profile', fresh.access_token)).status, 200)
+  assert.equal(
+    (await request('/organizations/' + org.slug, owner.access_token, 'DELETE')).status,
+    409,
+    'active subscriptions prevent organization deletion'
+  )
+  await sql`delete from openstead.billing_accounts where organization_id=${org.id}`
   assert.equal(
     (await request('/organizations/' + org.slug, owner.access_token, 'DELETE')).status,
     200
@@ -1098,6 +1124,7 @@ test('F007 invitations rotate on resend, cancel and expire safely, and original 
       tier: 'tier_free',
     })
   ).json()
+  await useProFixture(org.id)
   const base = '/organizations/' + org.slug + '/members'
   const invite = () =>
     request(base + '/invitations', owner.access_token, 'POST', {
@@ -1949,6 +1976,7 @@ test('F013 signed webhooks enforce scope, rotation, filters, replay and real lif
       })
     ).json()
     await sql`insert into openstead.memberships(organization_id,user_id,role) values(${org.id},${reader.user.id},'readonly')`
+    await useProFixture(org.id)
     const prefixPath = `/v2/organizations/${org.slug}/webhooks`,
       base = prefixPath + '/endpoints'
     const call = (path: string, token?: string, method = 'GET', body?: object) =>
@@ -3067,6 +3095,7 @@ test('F019 compute resize applies quotas, preserves data and recovers failed job
   })
   assert.equal(creation.status, 201, await creation.clone().text())
   const { ref } = await creation.json()
+  await useProFixture(org.id)
   const endpoint = '/projects/' + ref + '/billing/addons',
     body = (size: string) => ({ addon_type: 'compute_instance', addon_variant: 'ci_' + size })
   async function wait() {
@@ -3090,7 +3119,8 @@ test('F019 compute resize applies quotas, preserves data and recovers failed job
     const catalog = await (await request(endpoint, owner.access_token)).json()
     assert.equal(catalog.available_addons[0].variants.length, 2)
     assert.equal(catalog.available_addons[0].variants[1].meta.memory_gb, 1)
-    assert.equal(catalog.available_addons[0].variants[1].price, 0)
+    assert.equal(catalog.available_addons[0].variants[1].price, 9)
+    assert.equal((await request(endpoint, owner.access_token, 'POST', body('micro'))).status, 409)
     assert.equal((await request(endpoint, reader.access_token, 'POST', body('micro'))).status, 403)
     assert.equal(
       (await request(endpoint, outsider.access_token, 'POST', body('micro'))).status,
@@ -3100,12 +3130,12 @@ test('F019 compute resize applies quotas, preserves data and recovers failed job
     const held = await sql.reserve()
     await held`select pg_advisory_lock(714015)`
     try {
-      const accepted = await request(endpoint, owner.access_token, 'POST', body('micro'))
+      const accepted = await request(endpoint, owner.access_token, 'POST', body('micro'), 900)
       assert.equal(accepted.status, 202, await accepted.clone().text())
       const job = await accepted.json()
       assert.equal((await request(endpoint, owner.access_token, 'POST', body('nano'))).status, 409)
       const duplicate = await (
-        await request(endpoint, owner.access_token, 'POST', body('micro'))
+        await request(endpoint, owner.access_token, 'POST', body('micro'), 900)
       ).json()
       assert.equal(duplicate.operation_id, job.operation_id)
       assert.equal(
@@ -3381,10 +3411,15 @@ test('F021 physical read replicas stream writes, reject replica writes, enforce 
   })
   assert.equal(creation.status, 201, await creation.clone().text())
   const { ref } = await creation.json()
+  await useProFixture(org.id)
   async function v1(path: string, body: object, token = owner.access_token) {
     return fetch('http://localhost:8083/v1/projects/' + ref + '/read-replicas/' + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        'X-Openstead-Monthly-Cents': '1500',
+      },
       body: JSON.stringify(body),
     })
   }
@@ -5691,6 +5726,7 @@ test('F033 WAL recovery preserves committed history, rotates retention and rejec
   })
   assert.equal(response.status, 201, await response.clone().text())
   const { ref } = await response.json()
+  await useProFixture(org.id)
   const root = 'http://localhost:8083/platform/database/' + ref + '/backups/pitr'
   const headers = {
     Authorization: 'Bearer ' + owner.access_token,
@@ -5699,7 +5735,14 @@ test('F033 WAL recovery preserves committed history, rotates retention and rejec
   const post = (path: string, body: object, token = owner.access_token) =>
     fetch(root + path, {
       method: 'POST',
-      headers: { ...headers, Authorization: 'Bearer ' + token },
+      headers: {
+        ...headers,
+        Authorization: 'Bearer ' + token,
+        ...('retention_days' in body && {
+          'X-Openstead-Monthly-Cents':
+            body.retention_days === 28 ? '4500' : body.retention_days === 14 ? '2500' : '1500',
+        }),
+      },
       body: JSON.stringify(body),
     })
   async function state() {
@@ -6278,12 +6321,15 @@ test('project drain tests report receiver rejection without claiming success', a
     ).json()
     const ref = randomBytes(10).toString('hex')
     await sql`insert into openstead.projects(ref,organization_id,name) values(${ref},${org.id},'Disposable drain response check')`
+    await useProFixture(org.id)
     const path = `/projects/${ref}/analytics/log-drains`
-    const createdDrain = await request(path, owner.access_token, 'POST', {
+    const destination = {
       name: 'Disposable receiver',
       type: 'webhook',
       config: { url: 'http://127.0.0.1:8094/', http: 'http1', gzip: false },
-    })
+    }
+    assert.equal((await request(path, owner.access_token, 'POST', destination)).status, 409)
+    const createdDrain = await request(path, owner.access_token, 'POST', destination, 1000)
     assert.equal(createdDrain.status, 201)
     const drain = await createdDrain.json()
     const failed = await request(`${path}/${drain.token}/test`, owner.access_token, 'POST')

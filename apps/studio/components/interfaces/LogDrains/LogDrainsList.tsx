@@ -39,11 +39,13 @@ export function LogDrainsList({
   onEditDrain,
   allowedTypes,
   showPricing = IS_PLATFORM,
+  monthlyCents,
   isTesting = false,
 }: {
   onEditDrain?: (drain: LogDrainData) => void
   allowedTypes?: readonly LogDrainType[]
   showPricing?: boolean
+  monthlyCents?: number
   isTesting?: boolean
   logDrains: readonly LogDrainData[] | undefined
   isLoading: boolean
@@ -57,6 +59,12 @@ export function LogDrainsList({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [selectedLogDrain, setSelectedLogDrain] = useState<LogDrainData | null>(null)
 
+  const priceLabel =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+      ? monthlyCents
+        ? '$' + monthlyCents / 100 + ' / month'
+        : undefined
+      : 'Additional $60'
   const enabledDrainTypes = useEnabledLogDrainTypes(allowedTypes)
   const hasLogDrains = !!logDrains?.length
 
@@ -91,7 +99,7 @@ export function LogDrainsList({
               title={src.name}
               description={src.description}
               icon={src.icon}
-              rightLabel={showPricing ? 'Additional $60' : undefined}
+              rightLabel={showPricing ? priceLabel : undefined}
               onClick={() => {
                 onNewDrainClick(src.value)
               }}

@@ -21,6 +21,7 @@ import type { RecommendedComputeForReadReplicas } from './recommendCompute'
 import { AlertError } from '@/components/ui/AlertError'
 import { DocsButton } from '@/components/ui/DocsButton'
 import { HighAvailabilityDisabledSectionNotice } from '@/components/ui/HighAvailability/HighAvailabilityDisabledSectionNotice'
+import { useReplicaCapabilitiesQuery } from '@/data/read-replicas/replica-capabilities-query'
 import { useReadReplicasQuery } from '@/data/read-replicas/replicas-query'
 import { createQueryHooks } from '@/hooks/misc/createQueryHooks'
 import { useProjectRef } from '@/hooks/misc/routeParams'
@@ -69,8 +70,16 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
     }
   )
 
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { data: capabilities } = useReplicaCapabilitiesQuery({ projectRef })
   const readReplicas = databases.filter((database) => database.identifier !== projectRef)
   const hasReplicas = isDatabasesSuccess && readReplicas.length > 0
+  const canAddReplica =
+    canCreateReplicas &&
+    (!hosted ||
+      (capabilities?.enabled === true &&
+        isDatabasesSuccess &&
+        readReplicas.length < capabilities.max_replicas))
 
   useEffect(() => {
     if (!isDatabasesSuccess) return
@@ -101,7 +110,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
 
           <PageSectionAside>
             <DocsButton href={`${DOCS_URL}/guides/platform/read-replicas`} />
-            {!isHighAvailability && canCreateReplicas && (
+            {!isHighAvailability && canAddReplica && (
               <Button
                 type="button"
                 variant="primary"
@@ -154,9 +163,13 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
             <EmptyStatePresentational
               icon={Database}
               title="No read replicas"
-              description="All reads and writes currently go to the primary."
+              description={
+                hosted && capabilities?.enabled === false
+                  ? 'This runtime does not support provisioning read replicas for this project.'
+                  : 'All reads and writes currently go to the primary.'
+              }
             >
-              {!isHighAvailability && canCreateReplicas && (
+              {!isHighAvailability && canAddReplica && (
                 <Button type="button" icon={<PlusIcon />} onClick={() => setAddReplica(true)}>
                   Add read replica
                 </Button>
@@ -166,7 +179,7 @@ export const ReadReplicasSection = ({ onRecommendCompute }: ReadReplicasSectionP
         </PageSectionContent>
       </PageSection>
 
-      {canCreateReplicas && (
+      {canAddReplica && (
         <AddReadReplicaDialog
           open={isAddReplicaOpen}
           onOpenChange={setAddReplica}

@@ -72,6 +72,29 @@ export const DiskSizeConfiguration = ({ disabled = false }: DiskSizeConfiguratio
   })
   const databaseSizeBytesUsed = data ?? 0
 
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') {
+    return (
+      <PageSection id="disk-management">
+        <PageSectionMeta>
+          <PageSectionTitle>Disk management</PageSectionTitle>
+        </PageSectionMeta>
+        <PageSectionContent>
+          {data != null && <p>Database size: {formatBytes(data, 1)}</p>}
+          {project?.disk_resize_available === false && (
+            <p>This runtime has no resizable project disk.</p>
+          )}
+          <Button asChild variant="secondary">
+            <Link to="/project/$ref/settings/infrastructure" params={{ ref: projectRef ?? '_' }}>
+              {project?.disk_resize_available && canUpdateDiskSizeConfig && !disabled
+                ? 'Manage disk size'
+                : 'View infrastructure'}
+            </Link>
+          </Button>
+        </PageSectionContent>
+      </PageSection>
+    )
+  }
+
   return (
     <>
       <PageSection id="disk-management">

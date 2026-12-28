@@ -145,7 +145,32 @@ const DiskSizeConfigurationModal = ({
           <DialogTitle>Increase Disk Storage Size</DialogTitle>
         </DialogHeader>
         <DialogSectionSeparator />
-        {isLoading ? (
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+          <DialogSection>
+            <Alert>
+              <StatusInfoIcon />
+              <AlertTitle>
+                {project?.disk_resize_available
+                  ? 'Manage disk size in Infrastructure'
+                  : 'Disk resizing is unavailable on this runtime'}
+              </AlertTitle>
+              <AlertDescription>
+                {project?.disk_resize_available ? (
+                  <Button asChild className="mt-3">
+                    <Link
+                      to="/project/$ref/settings/infrastructure"
+                      params={{ ref: projectRef ?? '_' }}
+                    >
+                      Open Infrastructure
+                    </Link>
+                  </Button>
+                ) : (
+                  'This project uses a shared-volume runtime without a resizable project disk.'
+                )}
+              </AlertDescription>
+            </Alert>
+          </DialogSection>
+        ) : isLoading ? (
           <div className="flex flex-col gap-4 p-4">
             <ShimmeringLoader />
             <ShimmeringLoader />

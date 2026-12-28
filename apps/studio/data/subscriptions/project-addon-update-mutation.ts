@@ -13,11 +13,13 @@ export type ProjectAddonUpdateVariables = {
   variant: AddonVariantId | 'ci_nano'
   type: ProjectAddonType
   suppressToast?: boolean
+  monthlyCents?: number
 }
 
 export async function updateSubscriptionAddon({
   projectRef,
   variant,
+  monthlyCents,
   type,
 }: ProjectAddonUpdateVariables) {
   if (!projectRef) throw new Error('projectRef is required')
@@ -25,6 +27,7 @@ export async function updateSubscriptionAddon({
   if (!type) throw new Error('type is required')
 
   const { data, error } = await post(`/platform/projects/{ref}/billing/addons`, {
+    headers: monthlyCents ? { 'X-Openstead-Monthly-Cents': String(monthlyCents) } : undefined,
     params: {
       path: {
         ref: projectRef,

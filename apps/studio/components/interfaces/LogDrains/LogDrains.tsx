@@ -8,6 +8,7 @@ import { LogDrainsList } from './LogDrainsList'
 import { useDeleteLogDrainMutation } from '@/data/log-drains/delete-log-drain-mutation'
 import { LogDrainData, useLogDrainsQuery } from '@/data/log-drains/log-drains-query'
 import { useTestLogDrainMutation } from '@/data/log-drains/test-log-drain-mutation'
+import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
 import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { useTrack } from '@/lib/telemetry/track'
 
@@ -19,6 +20,10 @@ export function LogDrains({
   onUpdateDrainClick: (drain: LogDrainData) => void
 }) {
   const { ref } = useParams()
+  const { data: addons } = useProjectAddonsQuery(
+    { projectRef: ref },
+    { enabled: process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' }
+  )
   const track = useTrack()
   const { hasAccess: hasAccessToLogDrains, isLoading: isLoadingEntitlement } =
     useCheckEntitlements('log_drains')
@@ -62,6 +67,7 @@ export function LogDrains({
   return (
     <LogDrainsList
       logDrains={logDrains}
+      monthlyCents={addons?.billing?.log_drain}
       isLoading={isLoading}
       isError={isError}
       error={error}

@@ -48,7 +48,11 @@ export const useAWSAccountsQuery = <TData = AWSAccountsData>(
   return useQuery<AWSAccountsData, AWSAccountsError, TData>({
     queryKey: awsAccountKeys.list(projectRef),
     queryFn: ({ signal }) => getAWSAccounts({ projectRef }, signal),
-    enabled: IS_PLATFORM && enabled && typeof projectRef !== 'undefined',
+    enabled:
+      IS_PLATFORM &&
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
+      enabled &&
+      typeof projectRef !== 'undefined',
     refetchInterval: (query) => {
       // Poll every 5 seconds if any accounts are in transitional states
       const accounts = query.state.data

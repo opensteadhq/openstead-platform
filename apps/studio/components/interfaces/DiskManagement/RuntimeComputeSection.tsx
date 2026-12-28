@@ -15,13 +15,17 @@ import { analyticsKeys } from '@/data/analytics/keys'
 import { projectKeys } from '@/data/projects/keys'
 import { useProjectStatusQuery } from '@/data/projects/project-status-query'
 import { replicaKeys } from '@/data/read-replicas/keys'
+import { subscriptionKeys } from '@/data/subscriptions/keys'
 import { useProjectAddonUpdateMutation } from '@/data/subscriptions/project-addon-update-mutation'
+import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { getErrorMessage } from '@/lib/get-error-message'
 
 export function RuntimeComputeSection() {
   const { ref } = useParams()
   const client = useQueryClient()
+  const { data: addons } = useProjectAddonsQuery({ projectRef: ref })
+  const billing = addons?.billing
   const settingsRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false),
     [operationId, setOperationId] = useState<string | null>(null),
@@ -49,6 +53,7 @@ export function RuntimeComputeSection() {
   useEffect(() => {
     if (!operationId || job?.id !== operationId || job.status === 'pending') return
     void client.invalidateQueries({ queryKey: projectKeys.detail(ref) })
+    void client.invalidateQueries({ queryKey: subscriptionKeys.addons(ref) })
     void client.invalidateQueries({ queryKey: replicaKeys.list(ref) })
     void client.invalidateQueries({ queryKey: analyticsKeys.infraMonitoringRoot(ref) })
     setOperationId(null)
@@ -57,7 +62,12 @@ export function RuntimeComputeSection() {
     setError(null)
     try {
       const variant = z.enum(['ci_nano', 'ci_micro']).parse(values.computeSize)
+      const selected = addons?.available_addons
+        .find((a) => a.type === 'compute_instance')
+        ?.variants.find((v) => v.identifier === variant)
+      if (!selected) throw new Error('Refresh the compute options and review the price.')
       const result = await mutation.mutateAsync({
+        monthlyCents: Math.round(selected.price * 100),
         projectRef: ref,
         type: 'compute_instance',
         variant,
@@ -74,7 +84,7 @@ export function RuntimeComputeSection() {
     return <AlertError error={statusError} subject="Failed to retrieve compute operation" />
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(submit)}>
+      <form onSubmit={(e) => e.preventDefault()}>
         <ComputeSection
           form={form}
           settingsRef={settingsRef}
@@ -87,9 +97,17 @@ export function RuntimeComputeSection() {
           <PageSectionContent>
             <Admonition
               type="default"
-              title="Local runtime pricing"
-              description="These sizes allocate resources on this computer. Estimated additional cost: $0/month. No payment is collected and no cloud VM is created."
+              title="Project compute allocation"
+              description="Paid compute is prorated for active time and invoiced separately from usage caps. Changing size restarts your database."
             />
+            {billing && (
+              <p className="text-sm text-foreground-light">
+                Your organization includes {billing.database_gb} GB of database usage.
+                {billing.database_overage
+                  ? ' Additional usage costs ' + billing.database_overage + '.'
+                  : ' Usage is capped at the plan allowance.'}
+              </p>
+            )}
             {resizing && (
               <Admonition
                 type="default"

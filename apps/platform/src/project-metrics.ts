@@ -71,7 +71,7 @@ export async function sampleProjectMetrics(p: RuntimeProject) {
     })
     try {
       const [reading] =
-        await db`select pg_database_size(current_database())::float8 as database_bytes,(select count(*)::int from pg_stat_activity where backend_type='client backend') as connections,(select coalesce(sum(size),0)::float8 from pg_ls_waldir()) as wal_bytes`
+        await db`select pg_database_size(current_database())::float8 as database_bytes,(select count(*)::int from pg_stat_activity where backend_type='client backend' and datname=current_database() and pid<>pg_backend_pid()) as connections,(select coalesce(sum(size),0)::float8 from pg_ls_waldir()) as wal_bytes`
       const raw = await docker([
         'exec',
         name,

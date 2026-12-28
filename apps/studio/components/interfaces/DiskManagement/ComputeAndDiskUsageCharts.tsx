@@ -38,6 +38,7 @@ const USAGE_ATTRIBUTES = [
   'disk_fs_used_system',
   'disk_fs_used_wal',
   'pg_database_size',
+  'pg_stat_database_num_backends',
   'disk_fs_size',
 ] satisfies InfraMonitoringAttribute[]
 
@@ -157,10 +158,25 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
 
   const databaseBytes =
     usageData && 'series' in usageData ? usageData.series.pg_database_size?.total : undefined
-  const displayedDatabaseBytes = latestDiskDataPoint?.databaseBytes ?? databaseBytes
+  const peakConnections =
+    usageData && 'series' in usageData
+      ? usageData.series.pg_stat_database_num_backends?.total
+      : undefined
   const isDiskUnavailable = usageData && 'errors' in usageData && !!usageData.errors?.disk_fs_size
   const isComputeEmpty = computeChartData.length === 0
-  const isDiskEmpty = diskChartData.length === 0
+  const databaseHistory =
+    isOpenstead && isDiskUnavailable && usageData && 'series' in usageData
+      ? usageData.data.flatMap((point) => {
+          const value = point.values.pg_database_size
+          return value?.trim() && Number.isFinite(Number(value)) && Number(value) >= 0
+            ? [{ timestamp: point.period_start, databaseBytes: Number(value) }]
+            : []
+        })
+      : []
+  const showDatabaseHistory = databaseHistory.length > 0
+  const displayedDatabaseBytes =
+    latestDiskDataPoint?.databaseBytes ?? databaseHistory.at(-1)?.databaseBytes ?? databaseBytes
+  const isDiskEmpty = diskChartData.length === 0 && !showDatabaseHistory
 
   return (
     <div
@@ -198,6 +214,13 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
                   status={getUsageMetricStatus(peakMemoryUsage)}
                   align="end"
                 />
+                {isOpenstead && (
+                  <ChartMetric
+                    label="Peak connections"
+                    value={peakConnections?.toLocaleString() ?? '—'}
+                    align="end"
+                  />
+                )}
                 {supportsBurstableIO && (
                   <ChartMetric
                     label="Disk IO balance"
@@ -256,40 +279,50 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
           <ChartCard className={getUsageCardClassName(diskUsageStatus)}>
             <ChartHeader align="start" className="min-h-[5.5rem]">
               <ChartMetric
-                label="Disk"
-                tooltip="Database, WAL, and system usage as a share of provisioned disk. The percentage uses the latest complete daily sample from the last 7 days."
-                value={formatUsagePercent(latestDiskUsage)}
+                label={showDatabaseHistory ? 'Database size' : 'Disk'}
+                tooltip={
+                  showDatabaseHistory
+                    ? 'Daily peak database size on shared storage over the last 7 days.'
+                    : 'Database, WAL and system usage as a share of provisioned disk.'
+                }
+                value={
+                  showDatabaseHistory && displayedDatabaseBytes != null
+                    ? formatBytes(displayedDatabaseBytes, 1)
+                    : formatUsagePercent(latestDiskUsage)
+                }
                 status={diskUsageStatus}
               />
-              <div className="flex flex-wrap items-center gap-6">
-                <ChartMetric
-                  label="Database"
-                  value={
-                    displayedDatabaseBytes === undefined
-                      ? '—'
-                      : formatBytes(displayedDatabaseBytes, 1)
-                  }
-                  align="end"
-                />
-                <ChartMetric
-                  label="WAL"
-                  value={
-                    latestDiskDataPoint === undefined
-                      ? '—'
-                      : formatBytes(latestDiskDataPoint.walBytes, 1)
-                  }
-                  align="end"
-                />
-                <ChartMetric
-                  label="System"
-                  value={
-                    latestDiskDataPoint === undefined
-                      ? '—'
-                      : formatBytes(latestDiskDataPoint.systemBytes, 1)
-                  }
-                  align="end"
-                />
-              </div>
+              {!showDatabaseHistory && (
+                <div className="flex flex-wrap items-center gap-6">
+                  <ChartMetric
+                    label="Database"
+                    value={
+                      displayedDatabaseBytes === undefined
+                        ? '—'
+                        : formatBytes(displayedDatabaseBytes, 1)
+                    }
+                    align="end"
+                  />
+                  <ChartMetric
+                    label="WAL"
+                    value={
+                      latestDiskDataPoint === undefined
+                        ? '—'
+                        : formatBytes(latestDiskDataPoint.walBytes, 1)
+                    }
+                    align="end"
+                  />
+                  <ChartMetric
+                    label="System"
+                    value={
+                      latestDiskDataPoint === undefined
+                        ? '—'
+                        : formatBytes(latestDiskDataPoint.systemBytes, 1)
+                    }
+                    align="end"
+                  />
+                </div>
+              )}
             </ChartHeader>
             <ChartContent
               className="p-0"
@@ -317,15 +350,29 @@ export const ComputeAndDiskUsageCharts = ({ className }: { className?: string })
             >
               <div className="h-48 px-card pb-4 pt-2">
                 <ChartLine
-                  data={diskChartData}
-                  dataKey="databaseUsagePercent"
-                  dataKeys={['databaseUsagePercent', 'walUsagePercent', 'systemUsagePercent']}
+                  data={showDatabaseHistory ? databaseHistory : diskChartData}
+                  dataKey={showDatabaseHistory ? 'databaseBytes' : 'databaseUsagePercent'}
+                  dataKeys={
+                    showDatabaseHistory
+                      ? ['databaseBytes']
+                      : ['databaseUsagePercent', 'walUsagePercent', 'systemUsagePercent']
+                  }
                   DateTimeFormat="MMM D"
                   isFullHeight
                   showGrid
                   showYAxis
-                  config={DISK_CHART_CONFIG}
-                  YAxisProps={PERCENTAGE_Y_AXIS_PROPS}
+                  config={
+                    showDatabaseHistory
+                      ? {
+                          databaseBytes: { label: 'Database size', color: 'var(--primary-bright)' },
+                        }
+                      : DISK_CHART_CONFIG
+                  }
+                  YAxisProps={
+                    showDatabaseHistory
+                      ? { tickFormatter: (value: number) => formatBytes(value, 1), width: 64 }
+                      : PERCENTAGE_Y_AXIS_PROPS
+                  }
                 />
               </div>
             </ChartContent>

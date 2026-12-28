@@ -1,5 +1,13 @@
 import type { TransactionSql } from 'postgres'
 export async function migrateProjects(tx: TransactionSql) {
+  await tx`create table if not exists openstead.project_addon_terms(
+    id bigint generated always as identity primary key,
+    project_ref text not null references openstead.projects(ref) on delete cascade,
+    organization_id bigint not null references openstead.organizations(id) on delete cascade,
+    subscription_id text not null, addon text not null, resource text not null,
+    actor_id uuid not null, monthly_cents integer not null check(monthly_cents>0),
+    accepted_at timestamptz not null default now(), last_sample timestamptz,
+    unique(project_ref,addon,resource))`
   await tx`create table if not exists openstead.public_postgres_ports(project_ref text primary key references openstead.projects(ref) on delete cascade,port integer not null unique check(port between 1024 and 65535))`
   await tx`create table if not exists openstead.project_log_drains(token uuid primary key default gen_random_uuid(),project_ref text not null references openstead.projects(ref) on delete cascade,name text not null,description text not null,config_encrypted text not null,created_at timestamptz not null default now(),cursor_time bigint not null default 0,cursor_id text not null default '',attempts integer not null default 0,next_attempt timestamptz not null default now(),last_error text)`
   await tx`create table if not exists openstead.advisor_exceptions(id uuid primary key default gen_random_uuid(),project_ref text not null references openstead.projects(ref) on delete cascade,lint_category text,lint_name text,lint_metadata jsonb,assigned_to uuid,last_updated_by uuid not null references auth.users(id),is_disabled boolean not null,note text,inserted_at timestamptz not null default now())`

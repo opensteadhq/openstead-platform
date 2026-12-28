@@ -30,26 +30,39 @@ function* serviceEvents(source: ReportServiceSource): Generator<ReportEvent> {
         timestamp: Number(row.timestamp),
         source: row.log_type === 'pipelines' ? 'etl_replication_logs' : String(row.log_type) + '_logs',
         event_message: String(row.event_message),
-        metadata: [{
-          ...m,
-          identifier: source.ref,
-          request: [{
-            path,
-            method: m.method,
-            search: m.search ?? '',
-            headers: [{ content_length: m.request_bytes ?? null }],
-            cf: [{ country: m.country ?? null }],
-          }],
-          response: [{
-            status_code: m.status,
-            origin_time: m.duration_ms,
-            headers: [{
-              content_length: m.response_bytes ?? null,
-              cf_cache_status: m.cache_status ?? null,
-              x_sb_error_code: m.error_code ?? null,
-            }],
-          }],
-        }],
+        metadata: [
+          {
+            ...m,
+            ...(row.log_type === 'postgres' && !m.parsed
+              ? {
+                  parsed: [{ error_severity: String(row.level).toUpperCase() }],
+                }
+              : {}),
+            identifier: source.ref,
+            request: [
+              {
+                path,
+                method: m.method,
+                search: m.search ?? '',
+                headers: [{ content_length: m.request_bytes ?? null }],
+                cf: [{ country: m.country ?? null }],
+              },
+            ],
+            response: [
+              {
+                status_code: m.status,
+                origin_time: m.duration_ms,
+                headers: [
+                  {
+                    content_length: m.response_bytes ?? null,
+                    cf_cache_status: m.cache_status ?? null,
+                    x_sb_error_code: m.error_code ?? null,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       }
     }
   } finally {
@@ -137,6 +150,18 @@ export function translateReportSql(input: string) {
     /cross\s+join\s+unnest\(([^)]+)\)\s+as\s+(\w+)/gi,
     (_, value, alias) => `cross join json_each(${value}) as ${alias}`
   )
+  // Log explorer selects an unqualified event id. SQLite json_each exposes its own id.
+  const logTable = /\bfrom\s+(\w+_logs)\s+cross join json_each/i.exec(q)?.[1]
+  if (logTable) {
+    q = q.replace(
+      /^(select\s+)([\s\S]+?)(?=\s+from\s)/i,
+      (_, select, columns) =>
+        select +
+        columns
+          .replace(/(^|,\s*)id(?=\s*,|\s*$)/gi, '$1' + logTable + '.id')
+          .replace(/\b(parsed|request|response)\.(\w+)(?=\s*,|\s*$)/gi, '$1.$2 as $2')
+    )
+  }
   const eventAlias = /\bfrom\s+\w+\s+(?:as\s+)?(\w+)\s+cross join json_each/i.exec(q)?.[1]
   if (eventAlias) {
     q = q.replace(/\bcount\(\s*id\s*\)/gi, `count(${eventAlias}.id)`)
@@ -173,6 +198,16 @@ export function translateReportSql(input: string) {
     /(json_extract\(response.value, '\$.status_code'\))(?=\s+from)/gi,
     '$1 as status_code'
   )
+  // Studio chart filters use ISO dates while log timestamps are microseconds.
+  q = q.replace(
+    /(\b(?:t\.)?timestamp\s*(?:>=?|<=?)\s*)__report_literal_(\d+)__/gi,
+    (original, comparison, index) => {
+      const value = literals[Number(index)]?.slice(1, -1)
+      if (!value || !/^\d{4}-\d\d-\d\dT/.test(value)) return original
+      const ms = Date.parse(value)
+      return Number.isFinite(ms) ? comparison + String(ms * 1000) : original
+    }
+  )
   return q.replace(/__report_literal_(\d+)__/g, (_, index) => literals[Number(index)])
 }
 function execute(input: { sql: string; events: ReportEvent[]; serviceSource?: ReportServiceSource; authSource?: ReportAuthSource; functionSource?: ReportFunctionSource }) {
@@ -207,6 +242,8 @@ function execute(input: { sql: string; events: ReportEvent[]; serviceSource?: Re
       function_edge_logs: 'function_edge_logs',
       function_logs: 'function_logs',
       postgres_logs: 'postgres_logs',
+      postgrest_logs: 'postgrest_logs',
+      supavisor_logs: 'supavisor_logs',
       realtime_logs: 'realtime_logs',
       storage_logs: 'storage_logs',
       etl_replication_logs: 'etl_replication_logs',

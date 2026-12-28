@@ -172,3 +172,23 @@ test('reports scan more than 10000 relevant requests and exclude unrelated logs'
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('log viewer resolves event ids, named fields and ISO chart boundaries', async () => {
+  const list = await runReportQuery(
+    'select id, timestamp, request.method, response.status_code from edge_logs cross join unnest(metadata) as m cross join unnest(m.request) as request cross join unnest(m.response) as response order by timestamp desc limit 100',
+    events
+  )
+  assert.equal(list.length, 3)
+  assert.equal(list[0].method, 'GET')
+  assert.deepEqual(list.map((r) => r.id).sort(), ['0', '1', '2'])
+  for (const source of ['supavisor_logs', 'postgrest_logs', 'postgres_logs']) {
+    const rows = await runReportQuery(
+      `select timestamp_trunc(t.timestamp, minute) as timestamp,count(*) as count, from ${source} t where t.timestamp > '2026-01-01T00:00:00Z' group by timestamp`,
+      [
+        { ...events[0], source },
+        { ...events[1], source, timestamp: 1000 },
+      ]
+    )
+    assert.equal(rows[0]?.count, 1)
+  }
+})

@@ -308,14 +308,20 @@ export const PhoneMfaForm = ({
           phoneForm.handleSubmit(onSubmitPhoneForm)()
         }}
       >
-        Enabling SMS MFA will result in an additional charge of <span translate="no">$75</span> per
-        month for the first project in the organization and an additional{' '}
-        <span translate="no">$10</span> per month for additional projects.
-        <p className="mt-2">
-          Billing will start immediately upon enabling this add-on, regardless of whether your
-          customers are using SMS MFA.
-        </p>
-        <TaxDisclaimer className="mt-2" />
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+          <p>Your SMS provider may charge for messages sent during enrollment and verification.</p>
+        ) : (
+          <>
+            Enabling SMS MFA will result in an additional charge of <span translate="no">$75</span>{' '}
+            per month for the first project in the organization and an additional{' '}
+            <span translate="no">$10</span> per month for additional projects.
+            <p className="mt-2">
+              Billing will start immediately upon enabling this add-on, regardless of whether your
+              customers are using SMS MFA.
+            </p>
+            <TaxDisclaimer className="mt-2" />
+          </>
+        )}
       </ConfirmationModal>
     </>
   )

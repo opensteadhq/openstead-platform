@@ -385,9 +385,12 @@ export function applyPriorDecisionToSDK(
 async function initUserCentrics() {
   if (process.env.NODE_ENV === 'test' || !IS_PLATFORM) return
 
-  const rulesetId = process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID?.trim()
+  const configuredRuleset = process.env.NEXT_PUBLIC_USERCENTRICS_RULESET_ID?.trim()
   const settingsId = process.env.NEXT_PUBLIC_USERCENTRICS_SETTINGS_ID?.trim()
-  const configurationId = rulesetId || settingsId
+  // Older Openstead builds supplied their settings ID through the ruleset variable.
+  const legacySettings = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && !settingsId
+  const rulesetId = legacySettings ? undefined : configuredRuleset
+  const configurationId = rulesetId || settingsId || configuredRuleset
   if (!configurationId) {
     consentState.isResolved = true
     return

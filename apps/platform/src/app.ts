@@ -1,3 +1,4 @@
+import { advancedMetrics } from './project-addon-pricing.ts'
 import { cloudflareCachedEgress } from './cloudflare-cached-egress.ts'
 import { captureException, startSpan } from '@instatus/otel/node'
 import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api'
@@ -149,6 +150,7 @@ const dashboardCors = cors({
     'tracestate',
     'X-Client-Info',
     'x-openstead-query-id',
+    'X-Openstead-Monthly-Cents',
     'X-Pg-Application-Name',
     'X-Connection-Encrypted',
     'x-graphql-authorization',
@@ -321,9 +323,12 @@ app.route('/platform/projects', projects)
 app.route('/', experienceStatus)
 app.route('/', notifications)
 app.get('/platform/organizations/:slug/entitlements', authenticate, async (c) => {
-  await membership(c.get('account').id, c.req.param('slug'))
+  const org = await membership(c.get('account').id, c.req.param('slug'))
+  if (org.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
   return c.json({
     entitlements: [
+      advancedMetrics(org.billing_plan),
       {
         feature: { key: 'branching_limit', type: 'numeric' },
         hasAccess: true,

@@ -194,6 +194,8 @@ projectUpgrade.get(
           .pipe(z.string().datetime({ offset: true })),
         iso_timestamp_end: z
           .string()
+          .default('')
+          .transform((value) => value || new Date().toISOString())
           .transform((value) =>
             /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? value + 'Z' : value
           )

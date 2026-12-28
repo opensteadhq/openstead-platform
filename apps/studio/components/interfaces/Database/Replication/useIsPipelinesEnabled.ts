@@ -1,5 +1,6 @@
 import { useFlag } from 'common'
 
+import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 
 /**
@@ -47,5 +48,7 @@ export const useIsPipelinesEnabled = () => {
     useIsPipelinesClickHouseEnabled(),
   ]
 
-  return destinationAccess.some(Boolean)
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { hasAccess } = useCheckEntitlements('replication.etl', undefined, { enabled: hosted })
+  return hosted ? hasAccess : destinationAccess.some(Boolean)
 }

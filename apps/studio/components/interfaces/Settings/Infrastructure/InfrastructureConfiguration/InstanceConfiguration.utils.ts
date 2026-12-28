@@ -78,7 +78,7 @@ export const generateNodesAndEdges = ({
     data: {
       id: primary.identifier,
       region: primaryRegion ?? {
-        name: primary.region === 'local' ? 'Openstead development runtime' : primary.region,
+        name: primary.region === 'local' ? 'Project region' : primary.region,
         region: primary.region,
       },
       provider: primary.cloud_provider,
@@ -118,7 +118,7 @@ export const generateNodesAndEdges = ({
         id: database.identifier,
         region: region ?? {
           key: database.region,
-          name: database.region === 'local' ? 'Openstead development runtime' : database.region,
+          name: database.region === 'local' ? 'Project region' : database.region,
           region: database.region,
         },
         provider: database.cloud_provider,

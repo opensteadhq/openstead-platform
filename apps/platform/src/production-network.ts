@@ -106,6 +106,7 @@ export function projectPublicRequest(ref: string, requestUrl: string) {
 }
 
 export const isRuntimePath = (path: string) =>
+  /^\/platform\/database\/[a-f0-9]{20}\/backups\/pitr(?:\/(?:status|config))?$/.test(path) ||
   /^\/(?:platform|v1)\/projects(?:\/|$)/.test(path) ||
   /^\/platform\/(?:pg-meta|auth|storage|realtime)\/[a-f0-9]{20}(?:\/|$)/.test(path) ||
   /^\/platform\/backup-downloads\/[a-f0-9]+$/.test(path) ||

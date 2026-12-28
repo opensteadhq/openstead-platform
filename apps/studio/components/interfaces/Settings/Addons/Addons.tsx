@@ -65,9 +65,11 @@ import { UpgradeToPro } from '@/components/ui/UpgradeToPro'
 import { useAuthConfigQuery } from '@/data/auth/auth-config-query'
 import { useDiskAttributesQuery } from '@/data/config/disk-attributes-query'
 import { useProjectSettingsV2Query } from '@/data/config/project-settings-v2-query'
+import { useReplicaCapabilitiesQuery } from '@/data/read-replicas/replica-capabilities-query'
 import { useReadReplicasQuery } from '@/data/read-replicas/replicas-query'
 import { useOrgSubscriptionQuery } from '@/data/subscriptions/org-subscription-query'
 import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
+import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { useIsFeatureEnabled } from '@/hooks/misc/useIsFeatureEnabled'
 import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganization'
 import {
@@ -201,10 +203,15 @@ const AddonsBillingSidebar = ({
 }) => (
   <aside aria-label="Billing" className="flex flex-col gap-3 @4xl:pt-12">
     <div className="flex flex-col gap-1">
-      <h2 className="text-sm text-foreground">Billed by the hour</h2>
+      <h2 className="text-sm text-foreground">
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+          ? 'Organization billing'
+          : 'Billed by the hour'}
+      </h2>
       <p className="text-sm text-foreground-light">
-        Add-ons are charged with your plan at the end of each billing cycle. Remove one and you stop
-        paying for it.
+        {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+          ? 'View your subscription and applicable charges in organization billing.'
+          : 'Add-ons are charged with your plan at the end of each billing cycle. Remove one and you stop paying for it.'}
       </p>
     </div>
     {/* The upcoming invoice breakdown only renders for paid plans */}
@@ -246,7 +253,9 @@ export const Addons = () => {
   const { data: selectedOrg } = useSelectedOrganizationQuery()
   const { data: selectedProject } = useSelectedProjectQuery()
   const parentProjectRef = selectedProject?.parent_project_ref
-  const isFreePlan = selectedOrg?.plan?.id === 'free'
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { hasAccess: pipelinesAvailable } = useCheckEntitlements('replication.etl')
+  const capabilities = useReplicaCapabilitiesQuery({ projectRef })
 
   const { data: settings } = useProjectSettingsV2Query({ projectRef })
   const { data: subscription } = useOrgSubscriptionQuery({ orgSlug: selectedOrg?.slug })
@@ -269,6 +278,13 @@ export const Addons = () => {
     isSuccess,
   } = useProjectAddonsQuery({ projectRef })
 
+  const billing = addons?.billing
+  const plan = hosted
+    ? (subscription?.plan.id ?? billing?.plan ?? selectedOrg?.plan?.id)
+    : selectedOrg?.plan?.id
+  const isFreePlan = plan === 'free'
+  const monthly = (cents?: number) => (cents ? formatMonthlyAddonPrice(cents / 100) : undefined)
+
   const selectedAddons = addons?.selected_addons ?? []
   const availableAddons = addons?.available_addons ?? []
   const { pitr, customDomain, ipv4, computeInstance } = getAddons(selectedAddons)
@@ -286,10 +302,10 @@ export const Addons = () => {
   // Each database, including read replicas, gets its own IPv4 address and is billed for it
   const activeDatabaseCount = countActiveDatabases(replicasQuery.data ?? [], projectRef)
   // Log drains and pipelines are billed per instance, so the project's add-ons carry their counts
-  const logDrainCount = countSelectedAddons(selectedAddons, 'log_drain')
+  const logDrainCount = addons?.log_drain_count ?? countSelectedAddons(selectedAddons, 'log_drain')
   const pipelineCount = countSelectedAddons(selectedAddons, 'etl_pipeline')
   const computeSize = computeInstance?.variant.identifier
-  const computeEnabled = isComputeAddonEnabled(computeSize)
+  const computeEnabled = hosted ? !!computeSize : isComputeAddonEnabled(computeSize)
   const computeDetail =
     computeEnabled && computeInstance
       ? `${formatRoundedCurrency(getMonthlyComputePrice(computeInstance.variant))} / month`
@@ -340,42 +356,47 @@ export const Addons = () => {
   const lowestPitrPrice = getLowestPaidPrice(availableAddons, 'pitr')
 
   const allEntries: Array<AddonEntry | false> = [
-    projectAddonsDedicatedIpv4Address && {
-      id: 'ipv4',
-      group: 'Networking',
-      icon: GlobeIcon,
-      title: 'Dedicated IPv4 address',
-      description: 'Reserve a dedicated IPv4 address for your project.',
-      docsUrl: `${DOCS_URL}/guides/platform/ipv4-address`,
-      isEnabled: ipv4Enabled,
-      status: ipv4Enabled ? 'Enabled' : undefined,
-      detail: ipv4Enabled
-        ? formatMonthlyAddonPrice(ipv4.variant.price * activeDatabaseCount)
-        : formatMonthlyAddonPrice(lowestIpv4Price, 'from '),
-      action: {
-        type: 'panel',
-        disabledReason: ipv4DisabledReason,
-        onClick: () => setPanel('ipv4'),
+    projectAddonsDedicatedIpv4Address &&
+      (!hosted || availableAddons.some((a) => a.type === 'ipv4')) && {
+        id: 'ipv4',
+        group: 'Networking',
+        icon: GlobeIcon,
+        title: 'Dedicated IPv4 address',
+        description: 'Reserve a dedicated IPv4 address for your project.',
+        docsUrl: `${DOCS_URL}/guides/platform/ipv4-address`,
+        isEnabled: ipv4Enabled,
+        status: ipv4Enabled ? 'Enabled' : undefined,
+        detail: ipv4Enabled
+          ? formatMonthlyAddonPrice(ipv4.variant.price * activeDatabaseCount)
+          : formatMonthlyAddonPrice(lowestIpv4Price, 'from '),
+        action: {
+          type: 'panel',
+          disabledReason:
+            process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' && !isAws
+              ? 'Dedicated IPv4 is unavailable for this runtime'
+              : ipv4DisabledReason,
+          onClick: () => setPanel('ipv4'),
+        },
       },
-    },
-    projectSettingsCustomDomains && {
-      id: 'customDomain',
-      group: 'Networking',
-      icon: LinkIcon,
-      title: 'Custom domain',
-      description: 'Serve your project on your own domain name.',
-      docsUrl: `${DOCS_URL}/guides/platform/custom-domains`,
-      isEnabled: customDomainEnabled,
-      status: customDomainEnabled ? 'Enabled' : undefined,
-      detail: customDomainEnabled
-        ? formatMonthlyAddonPrice(customDomain.variant.price)
-        : formatMonthlyAddonPrice(lowestCustomDomainPrice),
-      action: {
-        type: 'panel',
-        disabledReason: customDomainDisabledReason,
-        onClick: () => setPanel('customDomain'),
+    projectSettingsCustomDomains &&
+      (!hosted || availableAddons.some((a) => a.type === 'custom_domain')) && {
+        id: 'customDomain',
+        group: 'Networking',
+        icon: LinkIcon,
+        title: 'Custom domain',
+        description: 'Serve your project on your own domain name.',
+        docsUrl: `${DOCS_URL}/guides/platform/custom-domains`,
+        isEnabled: customDomainEnabled,
+        status: customDomainEnabled ? 'Enabled' : undefined,
+        detail: customDomainEnabled
+          ? formatMonthlyAddonPrice(customDomain.variant.price)
+          : formatMonthlyAddonPrice(lowestCustomDomainPrice),
+        action: {
+          type: 'panel',
+          disabledReason: customDomainDisabledReason,
+          onClick: () => setPanel('customDomain'),
+        },
       },
-    },
     {
       id: 'computeSize',
       group: 'Database',
@@ -387,30 +408,31 @@ export const Addons = () => {
       status: computeEnabled
         ? `${getComputeSizeLabel(computeSize) ?? 'Custom'} Compute`
         : undefined,
-      detail: computeDetail,
+      detail: hosted ? computeInstance?.variant.price_description : computeDetail,
       action: {
         type: 'link',
         to: '/project/$ref/settings/infrastructure',
         hash: 'compute',
       },
     },
-    infrastructureReadReplicas && {
-      id: 'readReplicas',
-      group: 'Database',
-      icon: CopyIcon,
-      title: 'Read replicas',
-      description: 'Deploy read-only copies of your database across regions.',
-      docsUrl: `${DOCS_URL}/guides/platform/read-replicas`,
-      isEnabled: replicaCount > 0,
-      ...getReadState(replicasQuery),
-      status: replicaCount > 0 ? getActiveCountLabel(replicaCount) : undefined,
-      detail: 'Billed per replica',
-      action: {
-        type: 'link',
-        to: '/project/$ref/settings/infrastructure',
-        hash: 'read-replicas',
+    infrastructureReadReplicas &&
+      (!hosted || capabilities.data?.enabled === true || replicaCount > 0) && {
+        id: 'readReplicas',
+        group: 'Database',
+        icon: CopyIcon,
+        title: 'Read replicas',
+        description: 'Deploy read-only copies of your database across regions.',
+        docsUrl: `${DOCS_URL}/guides/platform/read-replicas`,
+        isEnabled: replicaCount > 0,
+        ...getReadState(replicasQuery),
+        status: replicaCount > 0 ? getActiveCountLabel(replicaCount) : undefined,
+        detail: hosted ? monthly(billing?.replica) : 'Billed per replica',
+        action: {
+          type: 'link',
+          to: '/project/$ref/settings/infrastructure',
+          hash: 'read-replicas',
+        },
       },
-    },
     {
       id: 'pitr',
       group: 'Database',
@@ -420,12 +442,18 @@ export const Addons = () => {
       docsUrl: `${DOCS_URL}/guides/platform/backups#point-in-time-recovery`,
       isEnabled: pitrEnabled,
       status: pitrEnabled ? 'Enabled' : undefined,
-      detail: pitrEnabled
-        ? formatMonthlyAddonPrice(pitr.variant.price)
-        : formatMonthlyAddonPrice(lowestPitrPrice, 'from '),
+      detail:
+        hosted && pitr
+          ? pitr.variant.price_description
+          : pitrEnabled
+            ? formatMonthlyAddonPrice(pitr.variant.price)
+            : formatMonthlyAddonPrice(lowestPitrPrice, 'from '),
       action: {
         type: 'panel',
-        disabledReason: pitrDisabledReason,
+        disabledReason:
+          hosted && replicaCount > 0
+            ? 'Remove read replicas before changing recovery settings.'
+            : pitrDisabledReason,
         onClick: () => setPanel('pitr'),
       },
       footer: (
@@ -454,21 +482,22 @@ export const Addons = () => {
         hash: 'advanced',
       },
     },
-    databaseReplication && {
-      id: 'pipelines',
-      group: 'Database',
-      icon: WorkflowIcon,
-      title: 'Pipelines',
-      description: 'Replicate database changes to external destinations.',
-      docsUrl: `${DOCS_URL}/guides/database/replication/pipelines`,
-      isEnabled: pipelineCount > 0,
-      status: pipelineCount > 0 ? getActiveCountLabel(pipelineCount) : undefined,
-      detail: PIPELINES_PRICE_LABEL,
-      action: {
-        type: 'link',
-        to: '/project/$ref/database/pipelines',
+    databaseReplication &&
+      (!hosted || pipelinesAvailable) && {
+        id: 'pipelines',
+        group: 'Database',
+        icon: WorkflowIcon,
+        title: 'Pipelines',
+        description: 'Replicate database changes to external destinations.',
+        docsUrl: `${DOCS_URL}/guides/database/replication/pipelines`,
+        isEnabled: pipelineCount > 0,
+        status: pipelineCount > 0 ? getActiveCountLabel(pipelineCount) : undefined,
+        detail: hosted ? 'Usage based' : PIPELINES_PRICE_LABEL,
+        action: {
+          type: 'link',
+          to: '/project/$ref/database/pipelines',
+        },
       },
-    },
     projectSettingsLogDrains && {
       id: 'logDrains',
       group: 'Observability',
@@ -478,7 +507,7 @@ export const Addons = () => {
       docsUrl: `${DOCS_URL}/guides/telemetry/log-drains`,
       isEnabled: logDrainCount > 0,
       status: logDrainCount > 0 ? getActiveCountLabel(logDrainCount) : undefined,
-      detail: LOG_DRAIN_PRICE_LABEL,
+      detail: hosted ? monthly(billing?.log_drain) : LOG_DRAIN_PRICE_LABEL,
       action: {
         type: 'link',
         to: '/project/$ref/settings/log-drains',
@@ -494,7 +523,7 @@ export const Addons = () => {
       isEnabled: smsMfaEnabled,
       ...getReadState(authConfigQuery),
       status: smsMfaEnabled ? 'Enabled' : undefined,
-      detail: SMS_MFA_PRICE_LABEL,
+      detail: hosted ? billing?.sms_mfa : SMS_MFA_PRICE_LABEL,
       action: {
         type: 'link',
         to: '/project/$ref/auth/mfa',

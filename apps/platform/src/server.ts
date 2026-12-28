@@ -6,6 +6,7 @@ import { reconcileRuntimeEndpoints } from './runtime-endpoints.ts'
 import { runtimePreflight } from './runtime-preflight.ts'
 import { reconcileProjectResourceLimits } from './project-resource-limits.ts'
 import { runMailDelivery } from './mail-worker.ts'
+import { meterProjectAddons } from './project-addon-billing.ts'
 import { meterSizeOverages } from './quota-size-billing.ts'
 import { invoiceClosedOverages } from './quota-overage-invoices.ts'
 import { runQuotaWorker } from './quota-worker.ts'
@@ -97,6 +98,9 @@ const overagePass = async () => {
   overageRunning = true
   try {
     await meterSizeOverages()
+    await meterProjectAddons().catch(() =>
+      console.error('Add-on metering failed. Retrying next minute.')
+    )
     await invoiceClosedOverages()
   } catch {
     console.error('Usage billing worker failed; retrying.')

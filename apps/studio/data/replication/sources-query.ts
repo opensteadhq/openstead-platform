@@ -3,6 +3,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { replicationKeys } from './keys'
 import { checkReplicationFeatureFlagRetry } from './utils'
 import { get, handleError } from '@/data/fetchers'
+import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomQueryOptions } from '@/types'
 
@@ -48,9 +49,11 @@ export const useReplicationSourcesQuery = <TData = ReplicationSourcesData>(
   }: UseCustomQueryOptions<ReplicationSourcesData, StudioError, TData> = {}
 ) => {
   const { projectRef, clusterId } = variables
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { hasAccess } = useCheckEntitlements('replication.etl', undefined, { enabled: hosted })
   return useQuery<ReplicationSourcesData, StudioError, TData>({
     ...replicationSourcesQueryOptions<TData>({ projectRef, clusterId }),
-    enabled: enabled && typeof projectRef !== 'undefined',
+    enabled: (!hosted || hasAccess) && !!projectRef ? enabled : false,
     ...options,
   })
 }

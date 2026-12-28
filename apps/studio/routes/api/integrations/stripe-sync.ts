@@ -19,9 +19,8 @@ const UninstallBodySchema = z.object({
 })
 
 async function isStripeSyncEnabled() {
-  // The ConfigClient doesn't seem to work properly so we'll just gate access from the frontend
-  // for now
-  return true
+  // The installer requires a management SQL endpoint and a compatible function domain.
+  return process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
 }
 
 async function handleDeleteStripeSyncInstall({ request }: ApiHandlerContext) {

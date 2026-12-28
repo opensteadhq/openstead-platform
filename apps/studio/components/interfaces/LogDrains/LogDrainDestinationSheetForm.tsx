@@ -974,30 +974,42 @@ export function LogDrainDestinationSheetForm({
         </SheetSection>
 
         <div className="mt-auto">
-          <SheetSection
-            className={cn(
-              'border-t bg-background-alternative-200 mt-auto py-1.5',
-              !showPricing && 'hidden'
-            )}
-          >
-            <ul className="text-right text-foreground-light divide-y divide-dashed text-sm">
-              <li className="flex items-center justify-between gap-2 py-2" translate="no">
-                <span className="text-foreground-lighter">Additional drain cost</span>
-                <span className="text-foreground">$60 per month</span>
-              </li>
-              <li className="flex items-center justify-between gap-2 py-2" translate="no">
-                <span className="text-foreground-lighter">Per million events</span>
-                <span>+$0.20</span>
-              </li>
-              <li className="flex items-center justify-between gap-2 py-2" translate="no">
-                <span className="text-foreground-lighter">Per GB egress</span>
-                <span>+$0.09</span>
-              </li>
-            </ul>
-          </SheetSection>
+          {process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ? (
+            <p className="px-5 pt-4 text-sm text-foreground-light">
+              Review the monthly price before adding a destination. Provider charges may apply.
+            </p>
+          ) : (
+            <SheetSection
+              className={cn(
+                'border-t bg-background-alternative-200 mt-auto py-1.5',
+                !showPricing && 'hidden'
+              )}
+            >
+              <ul className="text-right text-foreground-light divide-y divide-dashed text-sm">
+                <li className="flex items-center justify-between gap-2 py-2" translate="no">
+                  <span className="text-foreground-lighter">Additional drain cost</span>
+                  <span className="text-foreground">$60 per month</span>
+                </li>
+                <li className="flex items-center justify-between gap-2 py-2" translate="no">
+                  <span className="text-foreground-lighter">Per million events</span>
+                  <span>+$0.20</span>
+                </li>
+                <li className="flex items-center justify-between gap-2 py-2" translate="no">
+                  <span className="text-foreground-lighter">Per GB egress</span>
+                  <span>+$0.09</span>
+                </li>
+              </ul>
+            </SheetSection>
+          )}
 
           <SheetFooter className="p-content mt-0! justify-between! flex-row! w-full items-center">
-            <div className={cn('flex flex-col gap-0.5', !showPricing && 'hidden')}>
+            <div
+              className={cn(
+                'flex flex-col gap-0.5',
+                (!showPricing || process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true') &&
+                  'hidden'
+              )}
+            >
               <span className="text-sm text-foreground-light">
                 <span>See full pricing breakdown</span>{' '}
                 <a

@@ -9,45 +9,11 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
+import { acceptAddon } from './project-addon-billing.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { docker, runtimePorts, runtimeSettings, type RuntimeProject } from './project-runtime.ts'
 import { COMPUTE_SIZES, sizeSchema, type ComputeSize } from './project-compute-catalog.ts'
-export function computeAddons(size: string = 'nano') {
-  return {
-    selected_addons: [
-      {
-        type: 'compute_instance',
-        variant: {
-          identifier: 'ci_' + size,
-          name: size,
-          price: 0,
-          price_interval: 'monthly',
-          price_type: 'usage',
-        },
-      },
-    ],
-    available_addons: [
-      {
-        type: 'compute_instance',
-        variants: Object.entries(COMPUTE_SIZES).map(([name, s]) => ({
-          identifier: 'ci_' + name,
-          name: name === 'nano' ? 'Nano' : 'Micro',
-          price_description: 'Local runtime: $0/month; no payment is collected',
-          price: 0,
-          price_interval: 'monthly',
-          price_type: 'usage',
-          meta: {
-            cpu_cores: s.cpus,
-            memory_gb: s.memory / 1024 ** 3,
-            supported_cloud_providers: ['OPENSTEAD'],
-            connections_direct: 40,
-          },
-        })),
-      },
-    ],
-  }
-}
 export async function assertComputeCapacity(
   size: ComputeSize,
   ref: string,
@@ -150,6 +116,15 @@ projectCompute.post('/platform/projects/:ref/billing/addons', authenticate, asyn
     }
     const [job] =
       await tx`insert into openstead.project_compute_jobs(project_ref,previous_size,target_size,actor_id) values(${p.ref},${current.compute_size},${target},${c.get('account').id}) returning *`
+    if (target === 'micro')
+      await acceptAddon(
+        tx,
+        p.ref,
+        c.get('account').id,
+        'ci_micro',
+        job.id,
+        c.req.header('X-Openstead-Monthly-Cents')
+      )
     await tx`update openstead.projects set status='RESIZING',provisioning_step='Compute resize queued',initialization_error=null where ref=${p.ref}`
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${p.organization_id},'project.compute_resize_requested',${tx.json({ project_ref: p.ref, from: current.compute_size, to: target })})`
     return job

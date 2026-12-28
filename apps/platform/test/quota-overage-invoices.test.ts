@@ -38,14 +38,21 @@ test('closed usage creates one hosted invoice with direct amounts and recovers a
   }
   try {
     await sql`insert into openstead.billing_accounts(organization_id,stripe_customer_id) values(${id},${'cus_'+slug})`
-    await sql`insert into openstead.usage_overage_charges(organization_id,period_start,period_end,metric,amount_usd) values(${id},${start},${end},'EGRESS',1.2),(${id},${start},${end},'AUTH_EMAILS',0.8)`
+    await sql`insert into openstead.usage_overage_charges(organization_id,period_start,period_end,metric,amount_usd) values(${id},${start},${end},'EGRESS',1.2),(${id},${start},${end},'AUTH_EMAILS',0.8),(${id},${start},${end},'ADDON_ci_micro',4.50)`
     const factory = () => mock as unknown as ReturnType<typeof stripeClient>
     await invoiceClosedOverages(factory, id)
     await invoiceClosedOverages(factory, id)
     await invoiceClosedOverages(factory, id)
     assert.equal(created, 1)
-    assert.equal(lines.length, 2)
-    assert.equal(lines.reduce((sum, line) => sum + line.amount, 0), 200)
+    assert.equal(lines.length, 3)
+    assert.equal(
+      lines.find((line) => line.metadata.openstead_metric === 'ADDON_ci_micro')?.amount,
+      450
+    )
+    assert.equal(
+      lines.reduce((sum, line) => sum + line.amount, 0),
+      650
+    )
     assert.equal(invoice.status, 'open')
     const [saved] = await sql`select stripe_invoice_id from openstead.usage_overage_invoices where organization_id=${id}`
     assert.equal(saved.stripe_invoice_id, invoice.id)

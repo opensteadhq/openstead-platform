@@ -28,7 +28,11 @@ export function useIsWarehouseEnabled(): boolean {
   const { data: allowedOrgSlugs, isSuccess } = useQuery({
     queryKey: ['warehouse-configcat-flag', projectRef],
     queryFn: () => getStringArrayFlag(WAREHOUSE_CONFIGCAT_FLAG_KEY, projectRef!),
-    enabled: IS_PLATFORM && isFeatureFlagEnabled && !!projectRef,
+    enabled:
+      IS_PLATFORM &&
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true' &&
+      isFeatureFlagEnabled &&
+      !!projectRef,
     staleTime: 5 * 60 * 1000,
   })
 

@@ -36,6 +36,7 @@ import {
 } from '@/data/log-drains/create-log-drain-mutation'
 import { LogDrainData, useLogDrainsQuery } from '@/data/log-drains/log-drains-query'
 import { useUpdateLogDrainMutation } from '@/data/log-drains/update-log-drain-mutation'
+import { useProjectAddonsQuery } from '@/data/subscriptions/project-addons-query'
 import { useCheckEntitlements } from '@/hooks/misc/useCheckEntitlements'
 import { FGA_PERMISSIONS, useAsyncCheckPermissionsV2 } from '@/hooks/misc/useCheckPermissionsV2'
 import { DOCS_URL } from '@/lib/constants'
@@ -55,6 +56,9 @@ function LogDrainsSettings() {
   const track = useTrack()
   const [open, setOpen] = useState(false)
   const { ref } = Route.useParams()
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const { data: addons } = useProjectAddonsQuery({ projectRef: ref }, { enabled: hosted })
+  const monthlyCents = addons?.billing?.log_drain
   const [selectedLogDrain, setSelectedLogDrain] = useState<Partial<LogDrainData> | null>(null)
   const [isCreateConfirmModalOpen, setIsCreateConfirmModalOpen] = useState(false)
   const [pendingLogDrainValues, setPendingLogDrainValues] =
@@ -77,8 +81,8 @@ function LogDrainsSettings() {
       setIsCreateConfirmModalOpen(false)
       setOpen(false)
     },
-    onError: () => {
-      toast.error('Failed to create log drain')
+    onError: (error) => {
+      toast.error(error.message || 'Failed to create log drain')
       setIsCreateConfirmModalOpen(false)
       setOpen(false)
     },
@@ -104,12 +108,16 @@ function LogDrainsSettings() {
   }
 
   function handleNewClick(src: LogDrainType) {
+    if (hosted && addons?.billing?.plan === 'free')
+      return toast.error('New log drains require an active Pro or Team subscription.')
     setSelectedLogDrain({ type: src })
     setMode('create')
     setOpen(true)
   }
 
   function handleAddDestinationClick() {
+    if (hosted && addons?.billing?.plan === 'free')
+      return toast.error('New log drains require an active Pro or Team subscription.')
     setSelectedLogDrain(null)
     setMode('create')
     setOpen(true)
@@ -176,7 +184,8 @@ function LogDrainsSettings() {
         visible={isCreateConfirmModalOpen}
         onConfirm={() => {
           if (pendingLogDrainValues) {
-            createLogDrain(pendingLogDrainValues)
+            if (hosted && !monthlyCents) return toast.error('Refresh to review the current price.')
+            createLogDrain({ ...pendingLogDrainValues, monthlyCents })
             setPendingLogDrainValues(null)
           }
           setIsCreateConfirmModalOpen(false)
@@ -191,7 +200,16 @@ function LogDrainsSettings() {
             You are about to create a new log drain destination:{' '}
             <span className="text-foreground">{pendingLogDrainValues?.name}</span>
           </p>
-          {IS_PLATFORM && (
+          {hosted && (
+            <p>
+              {monthlyCents
+                ? '$' +
+                  monthlyCents / 100 +
+                  ' per month per destination, prorated separately from usage caps.'
+                : 'Pricing unavailable. Refresh before confirming.'}
+            </p>
+          )}
+          {IS_PLATFORM && !hosted && (
             <p>
               This will incur an additional <span className="text-foreground">$60 per month</span>{' '}
               charge to your subscription.
@@ -255,7 +273,12 @@ function LogDrainsSettings() {
                             <div className="space-y-1">
                               <p className="block text-foreground">{drainType.name}</p>
                               {IS_PLATFORM && (
-                                <p className="text-xs text-foreground-lighter">Additional $60</p>
+                                <p className="text-xs text-foreground-lighter">
+                                  {hosted
+                                    ? addons?.billing &&
+                                      '$' + addons.billing.log_drain / 100 + ' / month'
+                                    : 'Additional $60'}
+                                </p>
                               )}
                             </div>
                           </div>

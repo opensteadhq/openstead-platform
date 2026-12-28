@@ -138,7 +138,8 @@ export const ProjectCreationForm = ({
   const { data: currentOrg } = useSelectedOrganizationQuery()
   const hasSelectedOrganization = currentOrg !== undefined
   const isFreePlan = currentOrg?.plan?.id === 'free'
-  const canChooseInstanceSize = !isFreePlan
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const canChooseInstanceSize = !isFreePlan && !hosted
 
   const { lastVisitedOrganization } = useLastVisitedOrganization()
   const { can: isAdmin } = useAsyncCheckPermissionsV2(FGA_PERMISSIONS.ORGANIZATION.PROJECTS_CREATE)
@@ -278,9 +279,8 @@ export const ProjectCreationForm = ({
   const organizationProjects =
     allProjects?.filter((project) => project.status !== PROJECT_STATUS.INACTIVE) ?? []
   const availableComputeCredits = organizationProjects.length === 0 ? 10 : 0
-  const additionalMonthlySpend = isFreePlan
-    ? 0
-    : monthlyInstancePrice(instanceSize) - availableComputeCredits
+  const additionalMonthlySpend =
+    isFreePlan || hosted ? 0 : monthlyInstancePrice(instanceSize) - availableComputeCredits
 
   const selectedCloudProvider = cloudProvider as CloudProvider
   const { data: autoDefaultRegion, error: defaultRegionError } = useDefaultRegionQuery(
@@ -615,7 +615,7 @@ export const ProjectCreationForm = ({
       // gets ignored due to org billing subscription anyway
       dbPricingTierId: 'tier_free',
       // only set the compute size on pro+ plans. Free plans always use micro (nano in the future) size.
-      dbInstanceSize: isFreePlan ? undefined : (instanceSize as DesiredInstanceSize),
+      dbInstanceSize: !canChooseInstanceSize ? undefined : (instanceSize as DesiredInstanceSize),
       dataApiExposedSchemas: !dataApi ? [] : undefined,
       dataApiUseApiSchema: false,
       dataApiRevokeDefaultPrivileges: dataApi && !dataApiDefaultPrivileges,
@@ -877,6 +877,12 @@ export const ProjectCreationForm = ({
                     />
 
                     {canChooseInstanceSize && <ComputeSizeSelector form={form} />}
+                    {hosted && !highAvailability && (
+                      <p className="text-sm text-foreground-light">
+                        Nano compute is included. You can review available upgrades in
+                        Infrastructure after creation.
+                      </p>
+                    )}
 
                     <DatabasePasswordInput form={form} />
 

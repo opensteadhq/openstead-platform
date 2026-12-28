@@ -12,7 +12,9 @@ export const LogDrainsEmpty = () => {
       step: 1,
       title: 'Pricing',
       description:
-        'Log Drains are available as a project Add-On for all Pro, Team, and Enterprise users. Each Log Drain costs $60 per month.',
+        process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+          ? 'Review the monthly price before adding a destination. Provider charges may apply.'
+          : 'Log Drains are available as a project Add-On for all Pro, Team, and Enterprise users. Each Log Drain costs $60 per month.',
       label: 'See our pricing',
       link: `${DOCS_URL}/guides/platform/manage-your-usage/log-drains`,
     },

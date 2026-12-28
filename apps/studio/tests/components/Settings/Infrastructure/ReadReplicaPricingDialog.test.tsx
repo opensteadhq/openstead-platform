@@ -21,6 +21,19 @@ const replicaCost = {
 } as const
 
 describe('ReadReplicaPricingDialog', () => {
+  test('uses the Openstead monthly rate without an AWS cost breakdown', () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING', 'true')
+    try {
+      customRender(
+        <ReadReplicaPricingDialog replicaCost={{ ...replicaCost, monthlyCents: 1500 }} />
+      )
+      expect(screen.getByText('$15 / month per replica')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'View breakdown' })).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('does not show a partial estimate while pricing data loads', () => {
     customRender(<ReadReplicaPricingDialog replicaCost={{ ...replicaCost, isLoading: true }} />)
 

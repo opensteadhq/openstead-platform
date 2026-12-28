@@ -6,7 +6,8 @@ import { legacyProjectBaseUrl, productionNetwork, publicProjectBaseUrl, publicPr
 import { publicApiDocument } from './project-openapi.ts'
 import { haEligibility } from './project-ha.ts'
 import { listReplicaRecords } from './project-replica-runtime.ts'
-import { assertComputeCapacity, computeAddons } from './project-compute.ts'
+import { assertComputeCapacity } from './project-compute.ts'
+import { addonBilling, computeAddons, monthly, recoveryVariants } from './project-addon-pricing.ts'
 import { AUTO_RLS_SQL } from './project-security-sql.ts'
 import { randomBytes } from 'node:crypto'
 import { Hono, type Context } from 'hono'
@@ -146,6 +147,15 @@ export async function createProject(
     throw new HTTPException(403, {
       message: 'Complete MFA verification before creating a project.',
     })
+  if (
+    !body.high_availability &&
+    body.desired_instance_size === 'micro' &&
+    config.NODE_ENV === 'production'
+  )
+    throw new HTTPException(409, {
+      message:
+        'Create the project on Nano, then review and confirm the Micro price in Infrastructure.',
+    })
   if (!body.region_selection && !body.db_region)
     throw new HTTPException(400, { message: 'Select an available region.' })
   if (body.db_region && body.db_region !== productionNetwork.OPENSTEAD_RUNTIME_REGION)
@@ -252,7 +262,7 @@ projects.get('/:ref', async (c) => {
   return c.json({
     ...projectResponse(p),
     organization_slug: p.slug,
-    disk_resize_available: !!disk,
+    disk_resize_available: !!disk && runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'docker',
   })
 })
 projects.get('/:ref/settings', async (c) => {
@@ -300,26 +310,32 @@ projects.get('/:ref/settings', async (c) => {
 })
 projects.get('/:ref/billing/addons', async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
-  const result = computeAddons(p.compute_size)
+  if (p.mfa_enforced && !c.get('mfaVerified'))
+    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+  const account = await membership(c.get('account').id, p.slug)
+  const [drains] =
+    await sql`select count(*)::int as count from openstead.project_log_drains where project_ref=${p.ref}`
+  const terms = await sql`select addon,monthly_cents from openstead.project_addon_terms t
+    where project_ref=${p.ref} and organization_id=${p.organization_id} and subscription_id=${account.subscription_id ?? null}
+      and (addon like 'pitr_%' or (addon='ci_micro' and resource=(
+        select id::text from openstead.project_compute_jobs where project_ref=${p.ref} and status='succeeded' order by finished_at desc limit 1)))`
+  const currentRate = (id: string) => terms.find((t) => t.addon === id)?.monthly_cents ?? 0
+  const result = computeAddons(p.compute_size, currentRate('ci_' + p.compute_size))
   const recovery = await (await import('./project-pitr.ts')).pitrInfo(p.ref)
-  const variants = [7, 14, 28].map((days) => ({
-    identifier: 'pitr_' + days,
-    name: days + ' days',
-    meta: { backup_duration_days: days },
-    price: 0,
-    price_interval: 'monthly',
-    price_type: 'usage',
-    price_description: 'Development runtime only. No payment is collected.',
-  }))
+  const variants = recoveryVariants
   return c.json({
-    ...result,
+    billing: addonBilling(account),
+    log_drain_count: drains.count,
     selected_addons: [
       ...result.selected_addons,
       ...(recovery.enabled
         ? [
             {
               type: 'pitr',
-              variant: variants.find((v) => v.identifier === 'pitr_' + recovery.retention_days)!,
+              variant: {
+                ...variants.find((v) => v.identifier === 'pitr_' + recovery.retention_days)!,
+                ...monthly(currentRate('pitr_' + recovery.retention_days)),
+              },
             },
           ]
         : []),
@@ -364,7 +380,7 @@ projects.get('/:ref/databases', async (c) => {
       inserted_at: r.created_at.toISOString(),
       status: r.status,
       size: p.compute_size,
-      region: r.region,
+      region: r.region === 'local' ? p.region : r.region,
       cloud_provider: 'OPENSTEAD',
       db_port: r.db_port,
       db_name: 'postgres',

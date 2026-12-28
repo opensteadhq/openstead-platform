@@ -131,6 +131,7 @@ const PITRSidePanel = () => {
         projectRef,
         enabled: selectedCategory === 'on',
         retention_days: days[selectedOption] ?? 7,
+        monthlyCents: selectedPitr && Math.round(selectedPitr.price * 100),
       })
       return
     }
@@ -198,9 +199,12 @@ const PITRSidePanel = () => {
           </p>
           {isOpenstead && (
             <p className="text-sm text-foreground-light">
-              Development runtime: $0/month. No payment is collected. Enabling recovery restarts
-              your database while a physical base backup is prepared. Recovery is available only for
-              WAL already copied to the archive.
+              {subscriptionPitr && (
+                <span>Current recovery fee: {subscriptionPitr.variant.price_description}. </span>
+              )}
+              Recovery requires a database of 256 MiB or less and no read replicas. Enabling
+              recovery restarts your database while a physical base backup is prepared. Recovery is
+              available only for WAL already copied to the archive.
             </p>
           )}
 
@@ -323,9 +327,13 @@ const PITRSidePanel = () => {
                           </p>
                           <div className="flex items-center space-x-1 mt-2">
                             <p className="text-foreground text-sm" translate="no">
-                              {formatCurrency(option.price)}
+                              {isOpenstead && option.price === 0
+                                ? option.price_description
+                                : formatCurrency(option.price)}
                             </p>
-                            <p className="text-foreground-light translate-y-px"> / month</p>
+                            {(!isOpenstead || option.price > 0) && (
+                              <p className="text-foreground-light translate-y-px"> / month</p>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -339,10 +347,11 @@ const PITRSidePanel = () => {
             </div>
           )}
 
-          {hasChanges && selectedOption !== 'pitr_0' && selectedPitr?.price !== 0 && (
+          {hasChanges && selectedOption !== 'pitr_0' && !!selectedPitr?.price && (
             <p className="text-sm text-foreground-light">
-              There are no immediate charges. The add-on is billed at the end of your billing cycle
-              based on your usage and prorated to the hour.
+              {isOpenstead
+                ? 'Billed for active time at the end of the billing cycle, separately from usage caps.'
+                : 'There are no immediate charges. The add-on is billed at the end of your billing cycle based on your usage and prorated to the hour.'}
             </p>
           )}
         </div>

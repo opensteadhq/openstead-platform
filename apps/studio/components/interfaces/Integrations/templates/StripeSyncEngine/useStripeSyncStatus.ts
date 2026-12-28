@@ -92,7 +92,7 @@ export function useStripeSyncStatus(): StripeSyncStatusResult {
   return {
     schemaComment,
     syncState: installed ? syncState : undefined,
-    isLoading: isSchemasLoading || isLoadingStripeSyncState,
+    isLoading: isSchemasLoading || (installed && isLoadingStripeSyncState),
     latestAvailableVersion,
     timedOut,
   }

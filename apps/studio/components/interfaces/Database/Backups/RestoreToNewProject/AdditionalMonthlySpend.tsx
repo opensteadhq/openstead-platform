@@ -23,8 +23,8 @@ export const AdditionalMonthlySpend = ({
       <div className="flex flex-col gap-y-2">
         {isOpenstead && (
           <p>
-            The new project uses the development Nano allocation. No payment is collected for this
-            local restoration.
+            The restored project uses Nano compute and counts towards your organization’s project
+            and database allowances.
           </p>
         )}
         {!isOpenstead && (

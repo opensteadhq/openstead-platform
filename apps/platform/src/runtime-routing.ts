@@ -33,7 +33,7 @@ export function runtimeRouting(
       if (!onProjectHost && !runtimeTokenMatches(c.req.header(transportHeader), settings.OPENSTEAD_RUNTIME_TOKEN))
         return c.json({ message: 'Runtime authentication required.' }, 401)
       const addressedProject = c.req.path.match(
-        /^\/(?:project|v[12]\/projects|platform\/(?:projects|pg-meta|auth|storage|realtime))\/([a-f0-9]{20})(?:\/|$)/
+        /^\/(?:project|v[12]\/projects|platform\/(?:projects|pg-meta|auth|storage|realtime|database))\/([a-f0-9]{20})(?:\/|$)/
       )?.[1]
       if (
         addressedProject &&

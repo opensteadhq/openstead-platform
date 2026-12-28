@@ -670,7 +670,11 @@ const INTEGRATIONS_WITH_CATEGORIES = [
       categories: categoryMap[integration.id] || [],
     }
   }),
-  ...TEMPLATE_INTEGRATIONS.map((integration) => {
+  ...TEMPLATE_INTEGRATIONS.filter(
+    (integration) =>
+      integration.id !== 'stripe_sync_engine' ||
+      process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING !== 'true'
+  ).map((integration) => {
     const categoryMap: Record<string, string[]> = {
       stripe_sync_engine: ['billing'],
     }

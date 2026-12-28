@@ -57,7 +57,7 @@ export const ReadReplicaForm = ({
     onSuccess: () => {
       const region =
         selectedRegion === 'local'
-          ? 'Openstead development runtime'
+          ? capabilities?.regions.find((r) => r.id === selectedRegion)?.name
           : AVAILABLE_REPLICA_REGIONS.find((r) => r.key === selectedRegion)?.name
       toast.success(`Spinning up new replica in ${region ?? 'Unknown'}...`)
       onSuccess?.()
@@ -83,7 +83,11 @@ export const ReadReplicaForm = ({
         : AWS_REGIONS[selectedRegion as AWS_REGIONS_KEYS]?.code
     if (!regionKey) return toast.error('Unable to deploy replica: Unsupported region selected')
 
-    setUpReplica({ projectRef, region: regionKey as Region })
+    setUpReplica({
+      projectRef,
+      region: regionKey as Region,
+      monthlyCents: replicaCost.monthlyCents,
+    })
   }
 
   return (
@@ -99,7 +103,10 @@ export const ReadReplicaForm = ({
             canDeployReplica ? (
               <span>
                 This replica will be deployed in{' '}
-                <span translate="no">{selectedRegionDetails?.region}</span>.
+                <span translate="no">
+                  {isOpenstead ? selectedRegionDetails?.name : selectedRegionDetails?.region}
+                </span>
+                .
               </span>
             ) : undefined
           }
@@ -107,12 +114,14 @@ export const ReadReplicaForm = ({
           <Select
             value={selectedRegion}
             onValueChange={setSelectedRegion}
-            disabled={!canDeployReplica || isSettingUp}
+            disabled={
+              !canDeployReplica || isSettingUp || (isOpenstead && !replicaCost.monthlyCents)
+            }
           >
             <SelectTrigger>
               <SelectValue placeholder="Select a region">
                 <span className="flex min-w-0 items-center gap-x-2">
-                  {selectedRegionDetails !== undefined && (
+                  {!isOpenstead && selectedRegionDetails !== undefined && (
                     <RegionFlag className="w-5 shrink-0" region={selectedRegionDetails.region} />
                   )}
                   <span className="truncate">{selectedRegionDetails?.name}</span>
@@ -123,12 +132,14 @@ export const ReadReplicaForm = ({
               {availableRegions.map((region) => (
                 <SelectItem key={region.key} value={region.key}>
                   <div className="flex gap-x-3 items-center">
-                    <RegionFlag className="w-5" region={region.region} />
+                    {!isOpenstead && <RegionFlag className="w-5" region={region.region} />}
                     <p className="flex items-center gap-x-2">
                       <span>{region.name}</span>
-                      <span className="text-xs text-foreground-lighter font-mono">
-                        {region.region}
-                      </span>
+                      {!isOpenstead && (
+                        <span className="text-xs text-foreground-lighter font-mono">
+                          {region.region}
+                        </span>
+                      )}
                     </p>
                   </div>
                 </SelectItem>
@@ -154,7 +165,7 @@ export const ReadReplicaForm = ({
         </Button>
         <Button
           variant="primary"
-          disabled={!canDeployReplica || isSettingUp}
+          disabled={!canDeployReplica || isSettingUp || (isOpenstead && !replicaCost.monthlyCents)}
           loading={isSettingUp}
           onClick={onSubmit}
         >

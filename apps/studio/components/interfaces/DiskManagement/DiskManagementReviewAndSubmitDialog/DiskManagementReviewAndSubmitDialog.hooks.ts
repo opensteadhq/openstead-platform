@@ -69,29 +69,43 @@ export function useDiskManagementReviewChanges(
   const planId = org?.plan.id ?? 'free'
 
   const availableAddons = useMemo(() => addons?.available_addons ?? [], [addons])
+  const hosted = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const availableOptions = useMemo(
-    () => getAvailableComputeOptions(availableAddons, project?.cloud_provider),
-    [availableAddons, project?.cloud_provider]
+    () =>
+      getAvailableComputeOptions(availableAddons, hosted ? 'OPENSTEAD' : project?.cloud_provider),
+    [availableAddons, hosted, project?.cloud_provider]
   )
 
   // --- Prices ---
 
-  const computeSizePrice = calculateComputeSizePrice({
-    availableOptions,
-    oldComputeSize: defaultValues?.computeSize || 'ci_micro',
-    newComputeSize: computeSize,
-    plan: planId,
-  })
-  const diskSizePrice = runtimeDisk
-    ? { oldPrice: '0.00', newPrice: '0.00' }
-    : calculateDiskSizePrice({
-        planId,
-        oldSize: defaultValues?.totalSize || 0,
-        oldStorageType: defaultValues?.storageType as DiskType,
-        newSize: totalSize,
-        newStorageType: storageType as DiskType,
-        numReplicas,
+  const computeSizePrice = hosted
+    ? {
+        oldPrice: (
+          addons?.selected_addons.find((a) => a.type === 'compute_instance')?.variant.price ?? 0
+        ).toFixed(2),
+        newPrice: (
+          (computeSize === defaultValues?.computeSize
+            ? addons?.selected_addons.find((a) => a.type === 'compute_instance')?.variant.price
+            : availableOptions.find((v) => v.identifier === computeSize)?.price) ?? 0
+        ).toFixed(2),
+      }
+    : calculateComputeSizePrice({
+        availableOptions,
+        oldComputeSize: defaultValues?.computeSize || 'ci_micro',
+        newComputeSize: computeSize,
+        plan: planId,
       })
+  const diskSizePrice =
+    hosted || runtimeDisk
+      ? { oldPrice: '0.00', newPrice: '0.00' }
+      : calculateDiskSizePrice({
+          planId,
+          oldSize: defaultValues?.totalSize || 0,
+          oldStorageType: defaultValues?.storageType as DiskType,
+          newSize: totalSize,
+          newStorageType: storageType as DiskType,
+          numReplicas,
+        })
   const iopsPrice = calculateIOPSPrice({
     oldStorageType: defaultValues?.storageType as DiskType,
     oldProvisionedIOPS: defaultValues?.provisionedIOPS || 0,

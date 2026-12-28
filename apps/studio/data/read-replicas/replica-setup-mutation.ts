@@ -26,10 +26,16 @@ export type Region =
 export type ReadReplicaSetUpVariables = {
   projectRef: string
   region: Region
+  monthlyCents?: number
 }
 
-export async function setUpReadReplica({ projectRef, region }: ReadReplicaSetUpVariables) {
+export async function setUpReadReplica({
+  projectRef,
+  region,
+  monthlyCents,
+}: ReadReplicaSetUpVariables) {
   const { data, error } = await post('/v1/projects/{ref}/read-replicas/setup', {
+    headers: monthlyCents ? { 'X-Openstead-Monthly-Cents': String(monthlyCents) } : undefined,
     params: {
       path: { ref: projectRef },
     },

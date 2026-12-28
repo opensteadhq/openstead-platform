@@ -1,7 +1,13 @@
 import { useRegisterCommands } from '..'
 import { Inbox } from 'lucide-react'
 
-const useChangelogCommand = ({ route, enabled = true }: { route: string; enabled?: boolean }) => {
+const useChangelogCommand = ({
+  route,
+  enabled = true,
+}: {
+  route: `/${string}` | `http${string}`
+  enabled?: boolean
+}) => {
   useRegisterCommands(
     'Updates',
     [

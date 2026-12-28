@@ -31,7 +31,22 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
   const { isLoading, isError, retry, totalCost, compute, disk, iops, throughput } = replicaCost
 
   const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
-  const isNewDiskManagementUI = project?.cloud_provider === 'AWS' || isOpenstead
+  if (isOpenstead)
+    return (
+      <Admonition
+        type={isError ? 'warning' : 'note'}
+        title={
+          isError
+            ? 'Unable to load replica pricing'
+            : replicaCost.monthlyCents
+              ? '$' + replicaCost.monthlyCents / 100 + ' / month per replica'
+              : 'Loading replica pricing'
+        }
+        description="Includes matching compute and disk. Active time is prorated separately from usage caps."
+        actions={isError ? <Button onClick={retry}>Retry pricing</Button> : undefined}
+      />
+    )
+  const isNewDiskManagementUI = project?.cloud_provider === 'AWS'
 
   let title = `Estimated additional cost of ${totalCost}/month`
   if (isLoading) title = 'Estimated additional cost'
@@ -72,9 +87,9 @@ export const ReadReplicaPricingDialog = ({ replicaCost }: ReadReplicaPricingDial
           {isNewDiskManagementUI ? (
             <>
               <p className="mb-3 text-sm text-foreground-light">
-                {isOpenstead
-                  ? 'The replica uses the same compute and disk allocation as its primary. Local testing costs $0; no payment is collected.'
-                  : 'The replica matches your primary compute and includes 25% additional disk capacity for WAL files.'}
+                {
+                  'The replica matches your primary compute and includes 25% additional disk capacity for WAL files.'
+                }
               </p>
               <Card>
                 <Table>

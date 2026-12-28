@@ -4,6 +4,10 @@ import { useMemo } from 'react'
 import useDbQuery from '@/hooks/analytics/useDbQuery'
 
 export function buildSlowQueriesCountSql(): SafeSqlFragment {
+  if (process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true')
+    return safeSql`select count(*)::int as slow_queries_count
+      from extensions.pg_stat_statements
+      where total_exec_time + total_plan_time > 1000`
   // A SQL CASE resolves the function even when the extension is missing. PL/pgSQL
   // defers that lookup, and pg-meta runs the block and SELECT in one transaction.
   return safeSql`

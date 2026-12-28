@@ -1,7 +1,16 @@
 import { sql } from './database.ts'
 import { stripeClient } from './billing-stripe.ts'
 import { quotaPrices } from './quota-pricing.ts'
+import { addonRates, type PaidAddon } from './project-addon-pricing.ts'
 import { quotaMetric } from './quota-policy.ts'
+
+export function invoiceLineDescription(metric: string) {
+  const key = metric.slice('ADDON_'.length)
+  if (metric.startsWith('ADDON_') && Object.hasOwn(addonRates, key))
+    return addonRates[key as PaidAddon].name + ' (prorated)'
+  const usage = quotaMetric.parse(metric)
+  return `Additional ${usage.toLowerCase().replaceAll('_', ' ')} (${quotaPrices[usage].description})`
+}
 
 // A closed billing period is invoiced once. Stripe's hosted invoice page is
 // served by the existing organization-owned invoice payment-link endpoint.
@@ -52,19 +61,22 @@ export async function invoiceClosedOverages(getStripe = stripeClient, organizati
             if (line.metadata?.openstead_metric) existingMetrics.add(line.metadata.openstead_metric)
           let cumulative = 0
           for (const charge of charges) {
-            const metric = quotaMetric.parse(charge.metric)
+            const metric = String(charge.metric)
             const before = Math.round(cumulative * 100)
             cumulative += charge.amount
             const cents = Math.round(cumulative * 100) - before
             if (!cents || existingMetrics.has(metric)) continue
-            await stripe.invoiceItems.create({
-              customer: period.stripe_customer_id,
-              invoice: invoice.id,
-              amount: cents,
-              currency: 'usd',
-              description: `Additional ${metric.toLowerCase().replaceAll('_', ' ')} (${quotaPrices[metric].description})`,
-              metadata: { openstead_metric: metric }
-            }, { idempotencyKey: `${key}-${metric}` })
+            await stripe.invoiceItems.create(
+              {
+                customer: period.stripe_customer_id,
+                invoice: invoice.id,
+                amount: cents,
+                currency: 'usd',
+                description: invoiceLineDescription(metric),
+                metadata: { openstead_metric: metric },
+              },
+              { idempotencyKey: `${key}-${metric}` }
+            )
           }
           invoice = await stripe.invoices.finalizeInvoice(invoice.id, { auto_advance: false }, { idempotencyKey: `${key}-finalize` })
         }

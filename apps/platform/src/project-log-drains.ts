@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from './database.ts'
+import { acceptAddon } from './project-addon-billing.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import {
@@ -55,8 +56,19 @@ for (const method of ['post', 'put'] as const)
       b = body.parse(await c.req.json())
     await resolveDrainTarget(b.config.url)
     if (method === 'post') {
-      const [r] =
-        await sql`insert into openstead.project_log_drains(project_ref,name,description,config_encrypted,cursor_time) values(${p.ref},${b.name},${b.description},${sealDrainConfig(b.config)},${Date.now() * 1000}) returning *`
+      const r = await sql.begin(async (tx) => {
+        const [drain] =
+          await tx`insert into openstead.project_log_drains(project_ref,name,description,config_encrypted,cursor_time) values(${p.ref},${b.name},${b.description},${sealDrainConfig(b.config)},${Date.now() * 1000}) returning *`
+        await acceptAddon(
+          tx,
+          p.ref,
+          c.get('account').id,
+          'log_drain',
+          drain.token,
+          c.req.header('X-Openstead-Monthly-Cents')
+        )
+        return drain
+      })
       return c.json(wire(r), 201)
     }
     const token = z.string().uuid().parse(c.req.param('token'))

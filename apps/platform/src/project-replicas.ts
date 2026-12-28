@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto'
+import { addonRates } from './project-addon-pricing.ts'
+import { productionNetwork } from './production-network.ts'
+import { runtimeProjectScope } from './runtime-project-scope.ts'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
+import { acceptAddon } from './project-addon-billing.ts'
 import { authenticate, type Env } from './security.ts'
 import { projectAccess } from './projects.ts'
 import { blockStorageEnabled } from './project-block-storage.ts'
@@ -23,7 +27,7 @@ export async function assertReplicaCapacity(
 ) {
   const total = Number(await docker(['info', '--format', '{{.MemTotal}}']))
   const projects =
-    await db`select p.ref,p.compute_size,p.high_availability,coalesce((select j.target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1),p.compute_size) as desired,(select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
+    await db`select p.ref,p.compute_size,p.high_availability,coalesce((select j.target_size from openstead.project_compute_jobs j where j.project_ref=p.ref and j.status='pending' limit 1),p.compute_size) as desired,(select count(*)::int from openstead.project_replicas r where r.project_ref=p.ref and r.status not in ('REMOVED','INIT_READ_REPLICA_FAILED')) as replicas from openstead.projects p where ${runtimeProjectScope('p.ref')} and p.status not in ('REMOVED','INIT_FAILED','INACTIVE')`
   const allocated = projects.reduce(
     (sum, p) =>
       sum +
@@ -45,13 +49,23 @@ projectReplicas.get(
   authenticate,
   async (c) => {
     const p = await access(c)
-    const [disk] = await sql`select size_gb from openstead.project_disks where project_ref=${p.ref}`
+    const [disk] = await sql`select d.size_gb,
+      exists(select 1 from openstead.project_pitr where project_ref=d.project_ref and state in ('ready','enabling','disabling')) as pitr
+      from openstead.project_disks d where d.project_ref=${p.ref}`
+    const enabled =
+      blockStorageEnabled &&
+      runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'docker' &&
+      !!disk &&
+      !p.high_availability &&
+      !disk.pitr &&
+      p.status === 'ACTIVE_HEALTHY'
     return c.json({
-      enabled:
-        blockStorageEnabled && runtimeSettings.OPENSTEAD_PROJECT_PROVISIONER === 'docker' && !!disk,
-      regions: [{ id: 'local', name: 'Openstead development runtime' }],
+      enabled,
+      regions: enabled
+        ? [{ id: 'local', name: productionNetwork.OPENSTEAD_RUNTIME_REGION_NAME }]
+        : [],
       max_replicas: 1,
-      monthly_cost: 0,
+      monthly_cost: addonRates.replica.cents / 100,
       size: p.compute_size,
       disk_size_gb: disk?.size_gb ?? null,
     })
@@ -101,6 +115,14 @@ projectReplicas.post('/v1/projects/:ref/read-replicas/setup', authenticate, asyn
     await assertReplicaCapacity(p.ref, current.compute_size, tx)
     const [r] =
       await tx`insert into openstead.project_replicas(identifier,project_ref,disk_size,actor_id,operation) values(${randomBytes(10).toString('hex')},${p.ref},${disk.size_gb},${c.get('account').id},'create') returning *`
+    await acceptAddon(
+      tx,
+      p.ref,
+      c.get('account').id,
+      'replica',
+      r.identifier,
+      c.req.header('X-Openstead-Monthly-Cents')
+    )
     await tx`insert into openstead.audit_events(user_id,organization_id,action,details) values(${c.get('account').id},${p.organization_id},'project.replica_create_requested',${tx.json({ project_ref: p.ref, replica_id: r.identifier })})`
     return r
   })

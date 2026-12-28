@@ -12,8 +12,15 @@ const date = z
   .string()
   .transform((v) => (/Z$|[+-]\d\d:\d\d$/.test(v) ? v : v + 'Z'))
   .pipe(z.string().datetime({ offset: true }))
-const schema = z
-  .object({ sql: z.string().max(20000), iso_timestamp_start: date, iso_timestamp_end: date })
+export const reportQuerySchema = z
+  .object({
+    sql: z.string().max(20000),
+    iso_timestamp_start: date,
+    iso_timestamp_end: z.preprocess(
+      (value) => (value === '' || value === undefined ? new Date().toISOString() : value),
+      date
+    ),
+  })
   .refine(
     (q) =>
       Date.parse(q.iso_timestamp_end) >= Date.parse(q.iso_timestamp_start) &&
@@ -70,14 +77,27 @@ projectReportAnalytics.on(
   async (c, next) => {
     const input = c.req.method === 'GET' ? c.req.query() : await c.req.json()
     if (/\bpg_upgrade_logs\b/i.test(input.sql ?? '')) return next()
-    const q = schema.parse(input),
+    const q = reportQuerySchema.parse(input),
       p = await projectAccess(c.get('account').id, c.req.param('ref')!, false)
     if (p.mfa_enforced && !c.get('mfaVerified'))
       throw new HTTPException(403, { message: 'Complete MFA verification.' })
-    const start = Date.parse(q.iso_timestamp_start), end = Date.parse(q.iso_timestamp_end)
-    const authSource = /\bauth_logs\b/i.test(q.sql) ? reportAuthSource(p.ref, start, end) : undefined
-    const serviceTypes = ['edge', 'storage', 'postgres', 'realtime', 'pipelines'].filter((type) =>
-      new RegExp('\\b' + (type === 'pipelines' ? 'etl_replication' : type) + '_logs\\b', 'i').test(q.sql)
+    const start = Date.parse(q.iso_timestamp_start),
+      end = Date.parse(q.iso_timestamp_end)
+    const authSource = /\bauth_logs\b/i.test(q.sql)
+      ? reportAuthSource(p.ref, start, end)
+      : undefined
+    const serviceTypes = [
+      'edge',
+      'storage',
+      'postgres',
+      'postgrest',
+      'supavisor',
+      'realtime',
+      'pipelines',
+    ].filter((type) =>
+      new RegExp('\\b' + (type === 'pipelines' ? 'etl_replication' : type) + '_logs\\b', 'i').test(
+        q.sql
+      )
     )
     const serviceSource = serviceTypes.length
       ? reportServiceSource(p.ref, start, end, serviceTypes)

@@ -98,7 +98,7 @@ export const ReadReplicaRow = ({ replica, onUpdateReplica }: ReadReplicaRow) => 
           <Tooltip>
             <TooltipTrigger asChild>
               <p className="text-foreground-lighter w-fit">
-                {region === 'local' ? 'Openstead development runtime' : regionMeta?.displayName}
+                {region === 'local' ? 'Project region' : regionMeta?.displayName}
               </p>
             </TooltipTrigger>
             <TooltipContent side="right">{regionMeta?.code ?? region}</TooltipContent>

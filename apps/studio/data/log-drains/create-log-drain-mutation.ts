@@ -14,10 +14,14 @@ export type LogDrainCreateVariables = {
   description: string
   config: Record<string, never>
   type: LogDrainType
+  monthlyCents?: number
 }
 
 export async function createLogDrain(payload: LogDrainCreateVariables) {
   const { data, error } = await post('/platform/projects/{ref}/analytics/log-drains', {
+    headers: payload.monthlyCents
+      ? { 'X-Openstead-Monthly-Cents': String(payload.monthlyCents) }
+      : undefined,
     params: { path: { ref: payload.projectRef } },
     body: {
       name: payload.name,

@@ -48,24 +48,28 @@ export const useGetReplicaCost = () => {
   const selectedComputeMeta = computeAddons.find(
     (addon) => addon.identifier === currentComputeAddon
   )
-  const estComputeMonthlyCost = Math.floor((selectedComputeMeta?.price ?? 0) * 730) // 730 hours in a month
+  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
+  const estComputeMonthlyCost = isOpenstead
+    ? (addons?.billing?.replica ?? 0) / 100
+    : Math.floor((selectedComputeMeta?.price ?? 0) * 730) // 730 hours in a month
 
   // @ts-ignore API types issue
   const { size_gb, type, throughput_mbps, iops } = diskConfiguration?.attributes ?? {}
-  const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const readReplicaDiskSizes = (size_gb ?? 0) * (isOpenstead ? 1 : 1.25)
   const additionalCostDiskSize = isOpenstead
     ? 0
     : readReplicaDiskSizes * (DISK_PRICING[type as DiskType]?.storage ?? 0)
-  const additionalCostIOPS = calculateIOPSPrice({
-    oldStorageType: type as DiskType,
-    newStorageType: type as DiskType,
-    oldProvisionedIOPS: 0,
-    newProvisionedIOPS: iops ?? 0,
-    numReplicas: 0,
-  }).newPrice
+  const additionalCostIOPS = isOpenstead
+    ? 0
+    : calculateIOPSPrice({
+        oldStorageType: type as DiskType,
+        newStorageType: type as DiskType,
+        oldProvisionedIOPS: 0,
+        newProvisionedIOPS: iops ?? 0,
+        numReplicas: 0,
+      }).newPrice
   const additionalCostThroughput =
-    type === 'gp3'
+    !isOpenstead && type === 'gp3'
       ? calculateThroughputPrice({
           storageType: type as DiskType,
           newThroughput: throughput_mbps ?? 0,
@@ -82,6 +86,7 @@ export const useGetReplicaCost = () => {
   )
 
   return {
+    ...(addons?.billing ? { monthlyCents: addons.billing.replica } : {}),
     isLoading,
     isError,
     retry,
@@ -96,7 +101,7 @@ export const useGetReplicaCost = () => {
       label:
         size_gb !== undefined && size_gb !== null && type !== undefined && type !== null
           ? isOpenstead
-            ? `${size_gb} GB (local test disk)`
+            ? `${size_gb} GB`
             : `${(size_gb * 1.25).toLocaleString()} GB (${type})`
           : undefined,
       cost: formatCurrency(additionalCostDiskSize),

@@ -96,7 +96,9 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
     ? mapComputeSizeNameToAddonVariantId(project.infra_compute_size)
     : undefined
 
-  const isOpenstead = project?.cloud_provider === 'OPENSTEAD'
+  const isOpenstead =
+    process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true' ||
+    project?.cloud_provider === 'OPENSTEAD'
   const showComputePrice = useIsFeatureEnabled('project_addons:show_compute_price')
 
   const {
@@ -118,8 +120,11 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
      * Also handles backwards compatibility for older API versions
      * Also handles a case in which Nano is not available from the API
      */
-    return getAvailableComputeOptions(availableAddons, project?.cloud_provider)
-  }, [availableAddons, project?.cloud_provider])
+    return getAvailableComputeOptions(
+      availableAddons,
+      isOpenstead ? 'OPENSTEAD' : project?.cloud_provider
+    )
+  }, [availableAddons, isOpenstead, project?.cloud_provider])
 
   const showSkeletons = isLoading
   const showLoadError = !isLoading && !!addonsError
@@ -166,7 +171,13 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                   const lockedDueToHighAvailability =
                     isHighAvailability && compute.identifier !== currentComputeVariantId
 
-                  const lockedOption = lockedNanoDueToPlan || lockedDueToHighAvailability
+                  const needsPaidPlan =
+                    isOpenstead &&
+                    addons?.billing?.plan === 'free' &&
+                    compute.identifier === 'ci_micro' &&
+                    compute.identifier !== currentComputeVariantId
+                  const lockedOption =
+                    lockedNanoDueToPlan || lockedDueToHighAvailability || needsPaidPlan
 
                   // Nano on a paid plan is billed at the Micro rate
                   const isNanoBilledAsMicro =
@@ -200,33 +211,35 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <div>
-                              {showMicroUpgradeBadge && compute.identifier === 'ci_micro' && (
-                                <HoverCard openDelay={200}>
-                                  <HoverCardTrigger asChild>
-                                    <div
-                                      className="absolute -top-4 -right-3 text-violet-1100 flex items-center gap-1 bg-surface-75 py-0.5 px-2 rounded-full border border-violet-900 cursor-default"
+                              {!isOpenstead &&
+                                showMicroUpgradeBadge &&
+                                compute.identifier === 'ci_micro' && (
+                                  <HoverCard openDelay={200}>
+                                    <HoverCardTrigger asChild>
+                                      <div
+                                        className="absolute -top-4 -right-3 text-violet-1100 flex items-center gap-1 bg-surface-75 py-0.5 px-2 rounded-full border border-violet-900 cursor-default"
+                                        onClick={(e) => e.stopPropagation()}
+                                        onPointerDown={(e) => e.stopPropagation()}
+                                      >
+                                        <span>Upgrade available</span>
+                                      </div>
+                                    </HoverCardTrigger>
+                                    <HoverCardContent
+                                      side="top"
+                                      align="end"
+                                      className="w-72"
                                       onClick={(e) => e.stopPropagation()}
-                                      onPointerDown={(e) => e.stopPropagation()}
                                     >
-                                      <span>Upgrade available</span>
-                                    </div>
-                                  </HoverCardTrigger>
-                                  <HoverCardContent
-                                    side="top"
-                                    align="end"
-                                    className="w-72"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <p className="text-sm font-medium text-foreground">
-                                      Upgrade to Micro compute
-                                    </p>
-                                    <p className="text-sm text-foreground-light">
-                                      This Project is already paying for Micro compute. You can
-                                      upgrade to Micro compute at any time when convenient.
-                                    </p>
-                                  </HoverCardContent>
-                                </HoverCard>
-                              )}
+                                      <p className="text-sm font-medium text-foreground">
+                                        Upgrade to Micro compute
+                                      </p>
+                                      <p className="text-sm text-foreground-light">
+                                        This Project is already paying for Micro compute. You can
+                                        upgrade to Micro compute at any time when convenient.
+                                      </p>
+                                    </HoverCardContent>
+                                  </HoverCard>
+                                )}
                               <div className="w-full flex flex-col gap-3 justify-between">
                                 <div className="relative px-3 opacity-50 group-data-[state=checked]:opacity-100 flex justify-between">
                                   <ComputeBadge
@@ -239,7 +252,16 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                                         <LockIcon size={14} />
                                       </div>
                                     )}
-                                    {!lockedOption && (showComputePrice || isOpenstead) && (
+                                    {!lockedOption && isOpenstead && (
+                                      <span className="text-sm text-foreground-light">
+                                        {addons?.selected_addons.find(
+                                          (a) =>
+                                            a.type === 'compute_instance' &&
+                                            a.variant.identifier === compute.identifier
+                                        )?.variant.price_description ?? compute.price_description}
+                                      </span>
+                                    )}
+                                    {!lockedOption && showComputePrice && !isOpenstead && (
                                       <>
                                         <span
                                           className="text-foreground text-sm font-semibold"
@@ -290,6 +312,11 @@ export function ComputeSizeField({ form, disabled }: ComputeSizeFieldProps) {
                               </div>
                             </div>
                           </TooltipTrigger>
+                          {needsPaidPlan && (
+                            <TooltipContent side="bottom">
+                              Micro requires an active Pro or Team subscription.
+                            </TooltipContent>
+                          )}
                           {lockedDueToHighAvailability && (
                             <TooltipContent side="bottom" className="w-64 text-center">
                               Compute size can't be changed on High Availability projects during

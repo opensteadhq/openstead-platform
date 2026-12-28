@@ -254,7 +254,7 @@ export const ServiceStatus = () => {
             error: undefined,
             docsUrl: `${DOCS_URL}/guides/functions/troubleshooting`,
             isLoading,
-            status: edgeFunctionsStatus?.status,
+            status: edgeFunctionsStatus?.status ?? 'UNHEALTHY',
             logsUrl: isUnifiedLogsEnabled
               ? '/logs?filter=log_type:eq:edge+function'
               : '/logs/edge-functions-logs',

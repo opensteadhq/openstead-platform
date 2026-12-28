@@ -35,8 +35,10 @@ export async function executeSettingsQuery(c: Context<Env>) {
   const observabilityRead = [
     'ai-sql-generate-schemas',
     'cache-hit-rates',
+    'activity',
     'report-db-query',
     'slow-queries-count',
+    'stripe-sync-state',
     'query-performance',
     'query-performance-infinite',
   ].includes(name)

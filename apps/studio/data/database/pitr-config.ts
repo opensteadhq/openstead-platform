@@ -34,8 +34,12 @@ export const usePitrConfigMutation = ({ onSuccess }: { onSuccess?: () => void } 
       projectRef: string
       enabled: boolean
       retention_days: 7 | 14 | 28
+      monthlyCents?: number
     }) => {
       const { data, error } = await post('/platform/database/{ref}/backups/pitr/config', {
+        headers: vars.monthlyCents
+          ? { 'X-Openstead-Monthly-Cents': String(vars.monthlyCents) }
+          : undefined,
         params: { path: { ref: vars.projectRef } },
         body: { enabled: vars.enabled, retention_days: vars.retention_days },
       })

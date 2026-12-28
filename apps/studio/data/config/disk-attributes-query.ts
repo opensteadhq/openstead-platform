@@ -63,15 +63,13 @@ export const useDiskAttributesQuery = <TData = DiskAttributesData>(
   const isOpenstead = process.env.NEXT_PUBLIC_OPENSTEAD_SERVER_ROUTING === 'true'
   const { data: project } = useProjectDetailQuery(
     { ref: projectRef },
-    { enabled: isOpenstead && enabled }
+    { enabled: isOpenstead && enabled !== false && !!projectRef }
   )
   return useQuery<DiskAttributesData, DiskAttributesError, TData>({
     queryKey: configKeys.diskAttributes(projectRef),
     queryFn: ({ signal }) => getDiskAttributes({ projectRef }, signal),
     enabled:
-      enabled &&
-      typeof projectRef !== 'undefined' &&
-      (!isOpenstead || project?.disk_resize_available === true),
+      projectRef && (!isOpenstead || project?.disk_resize_available === true) ? enabled : false,
     ...options,
   })
 }
