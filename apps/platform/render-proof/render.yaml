@@ -20,6 +20,11 @@ services:
         fromDatabase:
           name: openstead-render-compatibility-pg17
           property: connectionString
+      - key: STORAGE_HOST
+        fromService:
+          name: openstead-render-proof-storage
+          type: pserv
+          property: host
       - key: AUTH_HOST
         fromService:
           name: openstead-render-proof-auth
@@ -86,3 +91,52 @@ services:
         value: "10000"
       - key: PGRST_DB_POOL
         value: "3"
+  - type: pserv
+    name: openstead-render-proof-storage
+    runtime: docker
+    plan: starter
+    region: virginia
+    branch: render-runtime-proof
+    autoDeployTrigger: "off"
+    dockerContext: apps/platform/render-proof
+    dockerfilePath: apps/platform/render-proof/Storage.Dockerfile
+    disk:
+      name: proof-files
+      mountPath: /var/lib/storage
+      sizeGB: 1
+    envVars:
+      - fromGroup: openstead-render-proof-secrets
+      - key: DATABASE_URL
+        fromDatabase:
+          name: openstead-render-compatibility-pg17
+          property: connectionString
+      - key: SERVER_PORT
+        value: "10000"
+      - key: SERVER_HOST
+        value: 0.0.0.0
+      - key: MULTI_TENANT
+        value: "false"
+      - key: DB_INSTALL_ROLES
+        value: "false"
+      - key: DB_ANON_ROLE
+        value: osr_anon
+      - key: DB_AUTHENTICATED_ROLE
+        value: osr_authenticated
+      - key: DB_SERVICE_ROLE
+        value: osr_service
+      - key: DATABASE_SEARCH_PATH
+        value: storage,public
+      - key: STORAGE_BACKEND
+        value: file
+      - key: FILE_STORAGE_BACKEND_PATH
+        value: /var/lib/storage
+      - key: STORAGE_FILE_BUCKET
+        value: render-proof
+      - key: FILE_SIZE_LIMIT
+        value: "1048576"
+      - key: TENANT_ID
+        value: render-proof
+      - key: PG_QUEUE_ENABLE
+        value: "false"
+      - key: IMAGE_TRANSFORMATION_ENABLED
+        value: "false"

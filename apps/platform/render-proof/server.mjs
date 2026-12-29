@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const exec=promisify(execFile)
 
-const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST}=process.env
+const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST,STORAGE_HOST}=process.env
 if(!DATABASE_URL||!JWT_SECRET||!AUTH_HOST||!REST_HOST)throw new Error('Missing proof configuration')
 const db=postgres(DATABASE_URL,{max:2,connect_timeout:10,connection:{application_name:'openstead_render_isolated_proof'}})
 const status={ready:false,complete:false,checks:{},failure:null}
@@ -82,6 +82,8 @@ async function main(){
   const forged=await request(REST_HOST,'/records',{method:'POST',headers:{...headers,Authorization:`Bearer ${b.access_token}`},body:JSON.stringify({id:randomUUID(),owner_id:a.user.id,value:'must-be-denied'})});assert.equal(forged.status,403)
   const invalid=await request(REST_HOST,'/records',{headers:{Authorization:'Bearer invalid'}});assert.equal(invalid.status,401)
   const service=await request(REST_HOST,`/records?id=eq.${id}`,{headers:{Authorization:`Bearer ${token('osr_service')}`}});assert.equal(service.status,200);assert.equal(service.data.length,1)
+  const updated=await request(REST_HOST,`/records?id=eq.${id}`,{method:'PATCH',headers,body:JSON.stringify({value:'synthetic-render-proof'})})
+  assert.equal(updated.status,200);assert.equal(updated.data.length,1)
   status.checks.restCrud=true;status.checks.rowIsolation=true;status.checks.forgedOwnerDenied=true;status.checks.invalidJwtDenied=true;status.checks.serviceRoleOwnership=true
   let received
   const message=new Promise(resolve=>{received=resolve})
@@ -124,6 +126,45 @@ async function main(){
    await db`drop database if exists ${db(restoreName)}`
    await rm(directory,{recursive:true,force:true})
   }
+  if(STORAGE_HOST){
+   let storageReady=false
+   for(let i=0;i<120;i++){
+    try{storageReady=(await request(STORAGE_HOST,'/status')).status===200}catch{}
+    if(storageReady)break
+    await wait(5000)
+   }
+   assert.ok(storageReady,'Storage did not become ready')
+   const tables=await db`select tablename from pg_tables where schemaname='storage'`
+   for(const table of tables)await db`alter table storage.${db(table.tablename)} owner to osr_service`
+   await db`grant usage on schema storage to osr_anon,osr_authenticated,osr_service`
+   await db`grant select,insert,update,delete on all tables in schema storage to osr_authenticated`
+   await db`grant usage,select on all sequences in schema storage to osr_authenticated,osr_service`
+   await db`drop policy if exists osr_owner on storage.objects`
+   await db`create policy osr_owner on storage.objects for all to osr_authenticated using (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub','')) with check (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))`
+   const bucket='osr-'+randomBytes(8).toString('hex'),object='probe.txt',payload='Openstead isolated storage proof '+randomUUID()
+   const serviceHeaders={Authorization:`Bearer ${token('osr_service')}`,'Content-Type':'application/json'}
+   let created=false
+   try{
+    const result=await request(STORAGE_HOST,'/bucket',{method:'POST',headers:serviceHeaders,body:JSON.stringify({id:bucket,name:bucket,public:false})})
+    assert.ok([200,201].includes(result.status),'Storage bucket creation failed');created=true
+    const uploaded=await request(STORAGE_HOST,`/object/${bucket}/${object}`,{method:'POST',headers:{Authorization:`Bearer ${a.access_token}`,'Content-Type':'text/plain'},body:payload})
+    assert.equal(uploaded.status,200,'Storage upload failed')
+    const downloaded=await request(STORAGE_HOST,`/object/authenticated/${bucket}/${object}`,{headers:{Authorization:`Bearer ${a.access_token}`}})
+    assert.equal(downloaded.status,200,'Storage download failed');assert.equal(downloaded.data,payload)
+    const denied=await request(STORAGE_HOST,`/object/authenticated/${bucket}/${object}`,{headers:{Authorization:`Bearer ${b.access_token}`}})
+    assert.ok([400,403,404].includes(denied.status),'Storage leaked another user object')
+    status.checks.storageUploadDownload=true;status.checks.storageRowIsolation=true
+   }finally{
+    if(created){
+     const deleted=await request(STORAGE_HOST,`/object/${bucket}`,{method:'DELETE',headers:serviceHeaders,body:JSON.stringify({prefixes:[object]})})
+     assert.equal(deleted.status,200,'Storage object cleanup failed')
+     const removed=await request(STORAGE_HOST,`/bucket/${bucket}`,{method:'DELETE',headers:serviceHeaders})
+     assert.equal(removed.status,200,'Storage bucket cleanup failed')
+    }
+   }
+  }
+  const deleted=await request(REST_HOST,`/records?id=eq.${id}`,{method:'DELETE',headers})
+  assert.equal(deleted.status,200);assert.equal(deleted.data.length,1)
  }finally{
   for(const id of ids)await db`delete from render_probe.records where id=${id}`
   for(const user of users){await db`delete from auth.users where id=${user.user.id}`}
