@@ -1,2 +1,5 @@
 FROM supabase/gotrue:v2.200.0
-CMD ["/bin/sh", "-c", "export GOTRUE_JWT_SECRET=\"$JWT_SECRET\"; exec /usr/local/bin/auth"]
+USER root
+RUN apk add --no-cache postgresql-client
+USER supabase
+CMD ["/bin/sh", "-c", "psql \"$GOTRUE_DB_DATABASE_URL\" -v ON_ERROR_STOP=1 -c 'create schema if not exists auth' && export GOTRUE_JWT_SECRET=\"$JWT_SECRET\" && exec /usr/local/bin/auth"]

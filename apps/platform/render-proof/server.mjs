@@ -13,7 +13,7 @@ http.createServer((req,res)=>{
  res.end(JSON.stringify(allowed?status:{error:'Not found'}))
 }).listen(Number(process.env.PORT||10000),'0.0.0.0')
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-const url=(host,path)=>`http://${host}:${host===AUTH_HOST?9999:3000}${path}`
+const url=(host,path)=>`http://${host}:10000${path}`
 async function request(host,path,options={}){
  const r=await fetch(url(host,path),{...options,signal:AbortSignal.timeout(15000)})
  const text=await r.text()
