@@ -1,4 +1,3 @@
-Deno.env.set('OPENSTEAD_PARENT_SENTINEL', 'isolated-parent-test-value')
 Deno.serve(async (request: Request) => {
   if (new URL(request.url).pathname === '/health') return Response.json({ready: true, parentSentinelPresent: Boolean(Deno.env.get('OPENSTEAD_PARENT_SENTINEL'))})
   try {

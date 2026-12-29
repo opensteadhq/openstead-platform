@@ -9,5 +9,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends libssl3 libblas
 COPY --from=builder /usr/src/edge-runtime/target/release/edge-runtime /usr/local/bin/edge-runtime
 COPY edge-main.ts /functions/main/index.ts
 COPY edge-user.ts /functions/source/index.ts
+ENV OPENSTEAD_PARENT_SENTINEL=isolated-parent-test-value
 USER proof
 ENTRYPOINT ["edge-runtime", "start", "--main-service", "/functions/main", "--policy", "per_worker", "-p", "10000"]
