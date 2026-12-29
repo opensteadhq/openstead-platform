@@ -202,7 +202,7 @@ async function main(){
   for(const id of ids)await db`delete from render_probe.records where id=${id}`
   for(const user of users){await db`delete from auth.users where id=${user.user.id}`}
  }
- status.checks.syntheticDataCleaned=true;status.complete=true
+ status.checks.syntheticDataCleaned=true;status.complete=!status.checks.storagePersistenceFixtureAwaitingRestart
  console.info('Openstead Render proof',JSON.stringify(status))
 }
 main().catch(e=>{status.failure=e.code||e.name;console.error('Render proof failed',status.failure,e instanceof assert.AssertionError?e.message:'check server logs privately')})

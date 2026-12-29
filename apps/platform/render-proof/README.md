@@ -1,9 +1,11 @@
 # Isolated Render compatibility proof
 
-This environment tests managed PostgreSQL 17 with standard PostgreSQL connections, a separate Auth service, PostgREST and a database bootstrap/acceptance service. It uses synthetic accounts and records only. Its schema and roles are prefixed for this proof. No production runtime configuration is changed.
+This environment tests managed PostgreSQL 17 using native PostgreSQL connections, separate Auth and PostgREST services, the pinned Openstead Storage and Edge Runtime forks, and an acceptance service. It uses synthetic accounts and records. Production runtime configuration is not changed.
 
-The service runs signup, password login, REST inserts and reads, cross-user RLS denial, invalid JWT rejection and service-role ownership checks automatically. Public endpoints expose only readiness and aggregate results. A successful result is not approval for a production migration.
+The acceptance service verifies signup and login, REST CRUD, per-user row security, rejected ownership forgery, invalid JWT rejection, service-table ownership without BYPASSRLS, a separate native PostgreSQL LOGIN role, notification delivery, and PostgreSQL dump/restore with its RLS policy. Storage checks exercise private file upload/download, cross-user denial and cleanup. The persistence fixture is retained for a service redeployment and removed when the next test recovers it. Edge checks invoke a user worker and verify that the supplied test environment excludes database and signing secrets.
 
-Managed PostgreSQL replaces host Docker database provisioning in this experiment. The service role owns the test tables rather than using the BYPASSRLS attribute. FORCE ROW LEVEL SECURITY, arbitrary customer DDL, replication, unsupported extensions, storage, customer code isolation and full backup restoration remain separate acceptance requirements.
+`/health` indicates the acceptance service has initialized its database connection and schema. `/acceptance` reports the aggregate test result. A service being healthy does not imply every acceptance test passed. The persistence result must be correlated with an actual intervening Storage deployment. A successful test is not a production migration approval.
 
-Blueprint resources have fixed test names and auto-deploys are off. The database is an existing free test instance with an expiry. Three Starter services have recurring charges until suspended or removed. Review the Render plan before deployment.
+Managed PostgreSQL provides the standard database endpoint. Service roles in this proof own their test tables instead of having BYPASSRLS. FORCE ROW LEVEL SECURITY, arbitrary customer DDL and extensions, logical replication, production R2 configuration, complete project recovery and customer-code isolation remain separate release requirements. The Edge proof does not exercise ONNX inference.
+
+Auto-deployment is disabled. The database is a separate free test instance with an expiry. Paid test services and a persistent disk incur charges while retained. Secrets are generated and supplied by Render and are not committed.
