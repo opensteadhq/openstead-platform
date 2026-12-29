@@ -1,0 +1,1 @@
+{"name":"openstead-render-proof","private":true,"type":"module","dependencies":{"postgres":"4.3.0"},"scripts":{"start":"node server.mjs"}}

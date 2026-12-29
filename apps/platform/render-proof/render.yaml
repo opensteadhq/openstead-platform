@@ -1,0 +1,88 @@
+envVarGroups:
+  - name: openstead-render-proof-secrets
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+services:
+  - type: web
+    name: openstead-render-proof
+    runtime: docker
+    plan: starter
+    region: virginia
+    branch: render-runtime-proof
+    autoDeployTrigger: off
+    dockerContext: apps/platform/render-proof
+    dockerfilePath: apps/platform/render-proof/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: openstead-render-proof-secrets
+      - key: DATABASE_URL
+        fromDatabase:
+          name: openstead-render-compatibility-pg17
+          property: connectionString
+      - key: AUTH_HOST
+        fromService:
+          name: openstead-render-proof-auth
+          type: pserv
+          property: host
+      - key: REST_HOST
+        fromService:
+          name: openstead-render-proof-rest
+          type: pserv
+          property: host
+  - type: pserv
+    name: openstead-render-proof-auth
+    runtime: docker
+    plan: starter
+    region: virginia
+    branch: render-runtime-proof
+    autoDeployTrigger: off
+    dockerContext: apps/platform/render-proof
+    dockerfilePath: apps/platform/render-proof/Auth.Dockerfile
+    envVars:
+      - fromGroup: openstead-render-proof-secrets
+      - key: GOTRUE_DB_DATABASE_URL
+        fromDatabase:
+          name: openstead-render-compatibility-pg17
+          property: connectionString
+      - key: GOTRUE_API_HOST
+        value: 0.0.0.0
+      - key: GOTRUE_API_PORT
+        value: "9999"
+      - key: GOTRUE_DB_DRIVER
+        value: postgres
+      - key: GOTRUE_DB_NAMESPACE
+        value: auth
+      - key: GOTRUE_SITE_URL
+        value: https://openstead.tech
+      - key: API_EXTERNAL_URL
+        value: https://openstead-render-proof.onrender.com
+      - key: GOTRUE_JWT_DEFAULT_GROUP_NAME
+        value: osr_authenticated
+      - key: GOTRUE_JWT_AUD
+        value: authenticated
+      - key: GOTRUE_MAILER_AUTOCONFIRM
+        value: "true"
+  - type: pserv
+    name: openstead-render-proof-rest
+    runtime: docker
+    plan: starter
+    region: virginia
+    branch: render-runtime-proof
+    autoDeployTrigger: off
+    dockerContext: apps/platform/render-proof
+    dockerfilePath: apps/platform/render-proof/Rest.Dockerfile
+    envVars:
+      - key: PGRST_DB_URI
+        fromDatabase:
+          name: openstead-render-compatibility-pg17
+          property: connectionString
+      - fromGroup: openstead-render-proof-secrets
+      - key: PGRST_DB_SCHEMAS
+        value: render_probe
+      - key: PGRST_DB_ANON_ROLE
+        value: osr_anon
+      - key: PGRST_SERVER_PORT
+        value: "3000"
+      - key: PGRST_DB_POOL
+        value: "3"

@@ -1,0 +1,89 @@
+import http from 'node:http'
+import { randomUUID, randomBytes, createHmac } from 'node:crypto'
+import assert from 'node:assert/strict'
+import postgres from 'postgres'
+
+const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST}=process.env
+if(!DATABASE_URL||!JWT_SECRET||!AUTH_HOST||!REST_HOST)throw new Error('Missing proof configuration')
+const db=postgres(DATABASE_URL,{max:2,connect_timeout:10,connection:{application_name:'openstead_render_isolated_proof'}})
+const status={ready:false,complete:false,checks:{},failure:null}
+http.createServer((req,res)=>{
+ const allowed=['/health','/acceptance'].includes(req.url)&&req.method==='GET'
+ res.writeHead(allowed?(req.url==='/health'&&!status.ready?503:200):404,{'Content-Type':'application/json','Cache-Control':'no-store'})
+ res.end(JSON.stringify(allowed?status:{error:'Not found'}))
+}).listen(Number(process.env.PORT||10000),'0.0.0.0')
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+const url=(host,path)=>`http://${host}:${host===AUTH_HOST?9999:3000}${path}`
+async function request(host,path,options={}){
+ const r=await fetch(url(host,path),{...options,signal:AbortSignal.timeout(15000)})
+ const text=await r.text()
+ let data;try{data=JSON.parse(text)}catch{data=text}
+ return {status:r.status,data}
+}
+function token(role){
+ const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+ const data=encode({alg:'HS256',typ:'JWT'})+'.'+encode({role,iss:'openstead-render-proof',exp:Math.floor(Date.now()/1000)+900})
+ return data+'.'+createHmac('sha256',JWT_SECRET).update(data).digest('base64url')
+}
+async function main(){
+ const [server]=await db`select current_setting('server_version') as version`
+ status.checks.database=server.version
+ await db.begin(async tx=>{
+  for(const role of ['osr_anon','osr_authenticated','osr_service']){
+   const [present]=await tx`select 1 from pg_roles where rolname=${role}`
+   if(!present)await tx`create role ${tx(role)} nologin nosuperuser nocreatedb nocreaterole`
+  }
+  const [me]=await tx`select current_user as name`
+  for(const role of ['osr_anon','osr_authenticated','osr_service'])await tx`grant ${tx(role)} to ${tx(me.name)}`
+  await tx`create schema if not exists render_probe`
+  await tx`grant usage on schema render_probe to osr_anon,osr_authenticated,osr_service`
+  await tx`grant create on schema render_probe to osr_service`
+  await tx`create table if not exists render_probe.records(id uuid primary key, owner_id uuid not null, value text not null)`
+  await tx`alter table render_probe.records owner to osr_service`
+  await tx`alter table render_probe.records enable row level security`
+  await tx`grant select,insert,update,delete on render_probe.records to osr_authenticated`
+  await tx`drop policy if exists own_records on render_probe.records`
+  await tx`create policy own_records on render_probe.records for all to osr_authenticated using (owner_id::text = coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub','')) with check (owner_id::text = coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))`
+  await tx`create schema if not exists auth`
+  await tx`notify pgrst, 'reload schema'`
+ })
+ status.checks.bootstrap=true;status.ready=true
+ let authReady=false,restReady=false
+ for(let i=0;i<120;i++){
+  try{authReady=(await request(AUTH_HOST,'/health')).status===200}catch{}
+  try{restReady=(await request(REST_HOST,'/')).status===200}catch{}
+  if(authReady&&restReady)break
+  await wait(5000)
+ }
+ assert.ok(authReady,'Auth did not become ready');assert.ok(restReady,'REST did not become ready')
+ status.checks.authHealth=true;status.checks.restHealth=true
+ const users=[],ids=[]
+ try{
+  for(let i=0;i<2;i++){
+   const email=`render-proof-${randomUUID()}@example.invalid`,password=randomBytes(24).toString('base64url')
+   const signup=await request(AUTH_HOST,'/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+   assert.equal(signup.status,200,'Test signup failed');assert.ok(signup.data.access_token,'Signup returned no session');users.push(signup.data)
+   const login=await request(AUTH_HOST,'/token?grant_type=password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+   assert.equal(login.status,200,'Password login failed')
+  }
+  status.checks.signupAndLogin=true
+  const a=users[0],b=users[1],id=randomUUID();ids.push(id)
+  const headers={'Content-Type':'application/json',Authorization:`Bearer ${a.access_token}`,Prefer:'return=representation'}
+  const inserted=await request(REST_HOST,'/records',{method:'POST',headers,body:JSON.stringify({id,owner_id:a.user.id,value:'synthetic-render-proof'})})
+  assert.equal(inserted.status,201,'REST insert failed')
+  const own=await request(REST_HOST,`/records?id=eq.${id}`,{headers});assert.equal(own.status,200);assert.equal(own.data.length,1)
+  const other=await request(REST_HOST,`/records?id=eq.${id}`,{headers:{Authorization:`Bearer ${b.access_token}`}});assert.equal(other.status,200);assert.equal(other.data.length,0)
+  const forged=await request(REST_HOST,'/records',{method:'POST',headers:{...headers,Authorization:`Bearer ${b.access_token}`},body:JSON.stringify({id:randomUUID(),owner_id:a.user.id,value:'must-be-denied'})});assert.equal(forged.status,403)
+  const invalid=await request(REST_HOST,'/records',{headers:{Authorization:'Bearer invalid'}});assert.equal(invalid.status,401)
+  const service=await request(REST_HOST,`/records?id=eq.${id}`,{headers:{Authorization:`Bearer ${token('osr_service')}`}});assert.equal(service.status,200);assert.equal(service.data.length,1)
+  status.checks.restCrud=true;status.checks.rowIsolation=true;status.checks.forgedOwnerDenied=true;status.checks.invalidJwtDenied=true;status.checks.serviceRoleOwnership=true
+  const notify=await db.listen('osr_probe',()=>{});await db.notify('osr_probe','probe');await notify.unlisten();status.checks.listenNotify=true
+ }finally{
+  for(const id of ids)await db`delete from render_probe.records where id=${id}`
+  for(const user of users){await db`delete from auth.users where id=${user.user.id}`}
+ }
+ status.checks.syntheticDataCleaned=true;status.complete=true
+ console.info('Openstead Render proof',JSON.stringify(status))
+}
+main().catch(e=>{status.failure=e.code||e.name;console.error('Render proof failed',status.failure,e instanceof assert.AssertionError?e.message:'check server logs privately')})
+process.on('SIGTERM',async()=>{await db.end({timeout:5});process.exit(0)})
