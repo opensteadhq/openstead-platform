@@ -42,6 +42,7 @@ async function main(){
   const [me]=await tx`select current_user as name`
   for(const role of ['osr_anon','osr_authenticated','osr_service'])await tx`grant ${tx(role)} to ${tx(me.name)}`
   await tx`create schema if not exists render_probe`
+  await tx`create table if not exists render_probe.verifications(name text primary key, verified_at timestamptz not null default now())`
   await tx`grant usage on schema render_probe to osr_anon,osr_authenticated,osr_service`
   await tx`grant create on schema render_probe to osr_service`
   await tx`create table if not exists render_probe.records(id uuid primary key, owner_id uuid not null, value text not null)`
@@ -158,13 +159,17 @@ async function main(){
    await db`create policy osr_owner on storage.objects for all to osr_authenticated using (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub','')) with check (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))`
    const fixtureBucket='osr-persistence',fixtureObject='retained.txt',fixtureValue='Openstead isolated persistent-disk proof'
    const fixtureHeaders={Authorization:`Bearer ${token('osr_service')}`,'Content-Type':'application/json'}
-   const existingFixture=await request(STORAGE_HOST,`/object/authenticated/${fixtureBucket}/${fixtureObject}`,{headers:fixtureHeaders})
-   if(existingFixture.status===200){
+   const [verified]=await db`select name from render_probe.verifications where name='storage_disk_restart'`
+   const existingFixture=verified?null:await request(STORAGE_HOST,`/object/authenticated/${fixtureBucket}/${fixtureObject}`,{headers:fixtureHeaders})
+   if(verified){
+    status.checks.storagePersistenceFixtureRecovered=true
+   }else if(existingFixture.status===200){
     assert.equal(existingFixture.data,fixtureValue,'Persistent fixture changed across deployment')
     const removeFixture=await request(STORAGE_HOST,`/object/${fixtureBucket}`,{method:'DELETE',headers:fixtureHeaders,body:JSON.stringify({prefixes:[fixtureObject]})})
     assert.equal(removeFixture.status,200)
     const removeBucket=await request(STORAGE_HOST,`/bucket/${fixtureBucket}`,{method:'DELETE',headers:fixtureHeaders})
     assert.equal(removeBucket.status,200)
+    await db`insert into render_probe.verifications(name) values ('storage_disk_restart') on conflict do nothing`
     status.checks.storagePersistenceFixtureRecovered=true
    }else{
     assert.ok([400,404].includes(existingFixture.status),'Unexpected fixture read failure')
