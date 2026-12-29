@@ -10,7 +10,7 @@ services:
     plan: starter
     region: virginia
     branch: render-runtime-proof
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     dockerContext: apps/platform/render-proof
     dockerfilePath: apps/platform/render-proof/Dockerfile
     healthCheckPath: /health
@@ -36,7 +36,7 @@ services:
     plan: starter
     region: virginia
     branch: render-runtime-proof
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     dockerContext: apps/platform/render-proof
     dockerfilePath: apps/platform/render-proof/Auth.Dockerfile
     envVars:
@@ -69,7 +69,7 @@ services:
     plan: starter
     region: virginia
     branch: render-runtime-proof
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     dockerContext: apps/platform/render-proof
     dockerfilePath: apps/platform/render-proof/Rest.Dockerfile
     envVars:
