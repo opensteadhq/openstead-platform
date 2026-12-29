@@ -2,6 +2,12 @@ import http from 'node:http'
 import { randomUUID, randomBytes, createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
 import postgres from 'postgres'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+const exec=promisify(execFile)
 
 const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST}=process.env
 if(!DATABASE_URL||!JWT_SECRET||!AUTH_HOST||!REST_HOST)throw new Error('Missing proof configuration')
@@ -77,7 +83,47 @@ async function main(){
   const invalid=await request(REST_HOST,'/records',{headers:{Authorization:'Bearer invalid'}});assert.equal(invalid.status,401)
   const service=await request(REST_HOST,`/records?id=eq.${id}`,{headers:{Authorization:`Bearer ${token('osr_service')}`}});assert.equal(service.status,200);assert.equal(service.data.length,1)
   status.checks.restCrud=true;status.checks.rowIsolation=true;status.checks.forgedOwnerDenied=true;status.checks.invalidJwtDenied=true;status.checks.serviceRoleOwnership=true
-  const notify=await db.listen('osr_probe',()=>{});await db.notify('osr_probe','probe');await notify.unlisten();status.checks.listenNotify=true
+  let received
+  const message=new Promise(resolve=>{received=resolve})
+  const notify=await db.listen('osr_probe',payload=>received(payload))
+  try{
+   await db.notify('osr_probe','probe')
+   assert.equal(await Promise.race([message,wait(5000).then(()=>null)]),'probe','Notification not delivered')
+  }finally{await notify.unlisten()}
+  status.checks.listenNotify=true
+  const loginRole='osr_client_'+randomBytes(8).toString('hex'),loginPassword=randomBytes(24).toString('base64url')
+  // PostgreSQL role utility statements require quoted literals, not bind parameters.
+  await db.unsafe(`create role "${loginRole}" login password '${loginPassword}' nosuperuser nocreatedb nocreaterole`)
+  const customerUrl=new URL(DATABASE_URL);customerUrl.username=loginRole;customerUrl.password=loginPassword
+  const customer=postgres(customerUrl.toString(),{max:1,connect_timeout:10})
+  try{
+   const [identity]=await customer`select current_user as role`
+   assert.equal(identity.role,loginRole)
+   status.checks.directCustomerPostgresLogin=true
+  }finally{await customer.end();await db`drop role ${db(loginRole)}`}
+  const restoreName='osr_restore_'+randomBytes(8).toString('hex')
+  const directory=await mkdtemp(join(tmpdir(),'osr-'))
+  const pgUrl=new URL(DATABASE_URL)
+  const pgEnv={...process.env,PGHOST:pgUrl.hostname,PGPORT:pgUrl.port||'5432',PGDATABASE:decodeURIComponent(pgUrl.pathname.slice(1)),PGUSER:decodeURIComponent(pgUrl.username),PGPASSWORD:decodeURIComponent(pgUrl.password)}
+  let restored
+  try{
+   await exec('pg_dump',['--format=custom','--schema=render_probe','--no-owner','--no-privileges','--file',join(directory,'proof.dump')],{env:pgEnv})
+   await db`create database ${db(restoreName)}`
+   await exec('pg_restore',['--dbname',restoreName,'--no-owner','--no-privileges','--exit-on-error',join(directory,'proof.dump')],{env:pgEnv})
+   const restoreUrl=new URL(DATABASE_URL);restoreUrl.pathname='/'+restoreName
+   restored=postgres(restoreUrl.toString(),{max:1,connect_timeout:10})
+   const [row]=await restored`select value,owner_id from render_probe.records where id=${id}`
+   assert.equal(row.value,'synthetic-render-proof');assert.equal(row.owner_id,a.user.id)
+   const [security]=await restored`select relrowsecurity from pg_class where oid='render_probe.records'::regclass`
+   assert.equal(security.relrowsecurity,true)
+   const [policy]=await restored`select count(*)::int as count from pg_policies where schemaname='render_probe' and policyname='own_records'`
+   assert.equal(policy.count,1)
+   status.checks.dumpRestoreWithRls=true
+  }finally{
+   if(restored)await restored.end()
+   await db`drop database if exists ${db(restoreName)}`
+   await rm(directory,{recursive:true,force:true})
+  }
  }finally{
   for(const id of ids)await db`delete from render_probe.records where id=${id}`
   for(const user of users){await db`delete from auth.users where id=${user.user.id}`}
