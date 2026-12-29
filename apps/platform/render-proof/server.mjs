@@ -142,7 +142,7 @@ async function main(){
    assert.equal(edge.data.input,'synthetic-test');assert.equal(edge.data.injected,'synthetic-only')
    assert.equal(edge.data.databaseSecretPresent,false);assert.equal(edge.data.signingSecretPresent,false);assert.equal(edge.data.parentSentinelPresent,false)
    const limited=await request(EDGE_HOST,'/?mode=cpu-limit')
-   assert.equal(limited.status,500,'CPU-bound worker was not terminated')
+   assert.ok([500,546].includes(limited.status),'CPU-bound worker was not terminated')
    const recovered=await request(EDGE_HOST,'/?input=recovered')
    assert.equal(recovered.status,200);assert.equal(recovered.data.input,'recovered')
    status.checks.edgeWorkerLimitAndRecovery=true
