@@ -148,6 +148,7 @@ async function main(){
     await wait(5000)
    }
    assert.ok(storageReady,'Storage did not become ready')
+   await db`grant create,usage on schema storage to osr_service`
    const tables=await db`select tablename from pg_tables where schemaname='storage'`
    for(const table of tables)await db`alter table storage.${db(table.tablename)} owner to osr_service`
    await db`grant usage on schema storage to osr_anon,osr_authenticated,osr_service`
