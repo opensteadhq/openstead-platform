@@ -135,10 +135,17 @@ async function main(){
     await wait(5000)
    }
    assert.ok(edgeReady,'Edge runtime did not become ready')
+   const edgeHealth=await request(EDGE_HOST,'/health')
+   assert.equal(edgeHealth.data.parentSentinelPresent,true,'Parent test sentinel missing')
    const edge=await request(EDGE_HOST,'/?input=synthetic-test')
    assert.equal(edge.status,200,'Edge invocation failed')
    assert.equal(edge.data.input,'synthetic-test');assert.equal(edge.data.injected,'synthetic-only')
-   assert.equal(edge.data.databaseSecretPresent,false);assert.equal(edge.data.signingSecretPresent,false)
+   assert.equal(edge.data.databaseSecretPresent,false);assert.equal(edge.data.signingSecretPresent,false);assert.equal(edge.data.parentSentinelPresent,false)
+   const limited=await request(EDGE_HOST,'/?mode=cpu-limit')
+   assert.equal(limited.status,500,'CPU-bound worker was not terminated')
+   const recovered=await request(EDGE_HOST,'/?input=recovered')
+   assert.equal(recovered.status,200);assert.equal(recovered.data.input,'recovered')
+   status.checks.edgeWorkerLimitAndRecovery=true
    status.checks.edgeInvocation=true;status.checks.edgeUnsharedSecrets=true
   }
   if(STORAGE_HOST){
