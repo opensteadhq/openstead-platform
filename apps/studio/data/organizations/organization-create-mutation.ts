@@ -6,6 +6,7 @@ import { castOrganizationResponseToOrganization } from './organizations-query'
 import type { CustomerAddress, CustomerTaxId } from './types'
 import { handleError, post } from '@/data/fetchers'
 import { permissionKeys } from '@/data/permissions/keys'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -32,6 +33,7 @@ export async function createOrganization({
 }: OrganizationCreateVariables) {
   const { data, error } = await post('/platform/organizations', {
     body: {
+      ...xPurchaseConsent(),
       name,
       kind,
       size,

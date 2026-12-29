@@ -6,6 +6,7 @@ import { handleError, post } from '@/data/fetchers'
 import { organizationKeys } from '@/data/organizations/keys'
 import { castOrganizationResponseToOrganization } from '@/data/organizations/organizations-query'
 import { permissionKeys } from '@/data/permissions/keys'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -24,6 +25,7 @@ export async function confirmPendingSubscriptionCreate({
 }: PendingSubscriptionCreateVariables) {
   const { data, error } = await post('/platform/organizations/confirm-subscription', {
     body: {
+      ...xPurchaseConsent(),
       payment_intent_id,
       name,
       kind,

@@ -39,6 +39,7 @@ export async function migrateBilling(tx: postgres.TransactionSql) {
     payment_intent_id text unique, balance_transaction_id text unique,
     refunded_cents integer not null default 0, status text not null default 'pending',
     tax_calculation_id text, created_at timestamptz not null default now())`
+  await tx`alter table openstead.billing_credit_orders add column if not exists x_email_hash text`
   await tx`alter table openstead.billing_credit_orders add column if not exists tax_transaction_id text`
   await tx`alter table openstead.billing_credit_orders add column if not exists refund_id text`
   await tx`alter table openstead.billing_credit_orders add column if not exists credits_refunded_cents integer not null default 0`

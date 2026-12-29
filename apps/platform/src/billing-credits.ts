@@ -1,3 +1,4 @@
+import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { billingAttempt } from './billing-captcha.ts'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -96,7 +97,7 @@ billingApi.post('/platform/organizations/:slug/billing/credits/preview', async (
 export async function applyPurchasedCredits(intent: Stripe.PaymentIntent) {
   if (intent.status !== 'succeeded' || !intent.metadata.openstead_credit_order) return
   const client = stripeClient()
-  await sql.begin(async (tx) => {
+  const conversion = await sql.begin(async (tx) => {
     const [order] =
       await tx`select o.*,a.stripe_customer_id from openstead.billing_credit_orders o join openstead.billing_accounts a on a.organization_id=o.organization_id where o.id=${intent.metadata.openstead_credit_order} for update of o`
     if (!order) return
@@ -132,8 +133,17 @@ export async function applyPurchasedCredits(intent: Stripe.PaymentIntent) {
           { idempotencyKey: `openstead-credit-tax-${order.id}` }
         )
       : undefined
-    await tx`update openstead.billing_credit_orders set tax_transaction_id=${taxTransaction?.id ?? null},status='credited',payment_intent_id=${intent.id},balance_transaction_id=${entry.id} where id=${order.id}`
+    await tx`update openstead.billing_credit_orders set x_email_hash=null,tax_transaction_id=${taxTransaction?.id ?? null},status='credited',payment_intent_id=${intent.id},balance_transaction_id=${entry.id} where id=${order.id}`
+    return { hash: order.x_email_hash, orderId: String(order.id) }
   })
+  // Either the initial request or the Stripe webhook wins the row lock. Only report after commit.
+  if (conversion?.hash) {
+    reportXPurchase(conversion.hash, {
+      id: conversion.orderId,
+      amount: intent.amount_received,
+      currency: intent.currency,
+    })
+  }
 }
 function creditResult(id: string, intent: Stripe.PaymentIntent) {
   return {
@@ -147,7 +157,10 @@ function creditResult(id: string, intent: Stripe.PaymentIntent) {
 
 billingApi.post('/platform/organizations/:slug/billing/credits/top-up', async (c) => {
   const org = await billingAccess(c, true),
-    b = purchase.extend({ payment_method_id: z.string().regex(/^pm_/) }).parse(await c.req.json()),
+    b = purchase.extend({
+      payment_method_id: z.string().regex(/^pm_/),
+      xAdsConsent: z.unknown().optional(),
+    }).parse(await c.req.json()),
     id = z.string().uuid().parse(c.req.header('Idempotency-Key'))
   const customer = await ensureCustomer(Number(org.id)),
     a = await billingAccount(Number(org.id)),
@@ -185,7 +198,8 @@ billingApi.post('/platform/organizations/:slug/billing/credits/top-up', async (c
     )
   await billingAttempt(Number(org.id), 'credit-purchase', b.hcaptcha_token)
   const tax = await taxPreview(b.amount, address, b.tax_id ?? a.tax_id)
-  await sql`insert into openstead.billing_credit_orders(id,organization_id,amount_cents,total_cents,tax_calculation_id) values(${id},${org.id},${cents(b.amount)},${tax.amount_total},${tax.id}) on conflict do nothing`
+  const hash = xEmail(c.req.raw, b.xAdsConsent, c.get('account').email)
+  await sql`insert into openstead.billing_credit_orders(id,organization_id,amount_cents,total_cents,tax_calculation_id,x_email_hash) values(${id},${org.id},${cents(b.amount)},${tax.amount_total},${tax.id},${hash ?? null}) on conflict do nothing`
   const [order] = await sql`select * from openstead.billing_credit_orders where id=${id}`
   if (Number(order.organization_id) !== Number(org.id) || order.amount_cents !== cents(b.amount))
     throw new HTTPException(409, {

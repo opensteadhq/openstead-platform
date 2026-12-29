@@ -1,3 +1,4 @@
+import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { usageOveragesEnabled } from './quota-pricing.ts'
 import { randomUUID } from 'node:crypto'
 import { changeOrganizationSubscription } from './billing-subscriptions.ts'
@@ -89,6 +90,7 @@ organizations.post('/', async (c) => {
   const body = z
     .object({
       name: z.string().trim().min(1).max(80),
+      xAdsConsent: z.unknown().optional(),
       tier: z.enum(['tier_free', 'tier_pro', 'tier_team', 'tier_payg']),
       payment_method: z.string().regex(/^pm_/).optional(),
       billing_name: z.string().trim().min(1).max(200).optional(),
@@ -134,6 +136,9 @@ organizations.post('/', async (c) => {
         .parse(c.req.header('Idempotency-Key') ?? randomUUID())
     )
     if (result.pending_payment_intent_secret) return c.json(result, 202)
+    if ('purchase' in result && result.purchase) {
+      reportXPurchase(xEmail(c.req.raw, body.xAdsConsent, user.email), result.purchase)
+    }
     return c.json({
       ...orgResponse(await membership(user.id, slug)),
       purchase: 'purchase' in result ? result.purchase : undefined,

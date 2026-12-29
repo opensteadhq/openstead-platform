@@ -7,6 +7,7 @@ import { handleError, post } from '@/data/fetchers'
 import { invoicesKeys } from '@/data/invoices/keys'
 import { organizationKeys } from '@/data/organizations/keys'
 import { usageKeys } from '@/data/usage/keys'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -32,6 +33,7 @@ export async function confirmPendingSubscriptionChange({
         },
       },
       body: {
+        ...xPurchaseConsent(),
         payment_intent_id,
       },
     }

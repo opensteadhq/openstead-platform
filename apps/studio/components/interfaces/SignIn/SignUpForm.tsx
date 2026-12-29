@@ -1,4 +1,3 @@
-import { trackXLead } from '@/lib/x-pixel'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useParams } from 'common'
@@ -68,7 +67,6 @@ export const SignUpForm = ({ onSuccess }: { onSuccess?: () => void }) => {
 
   const { mutate: signup, isPending: isSigningUp } = useSignUpMutation({
     onSuccess: () => {
-      trackXLead()
       toast.success(`Signed up successfully!`)
       setIsSubmitted(true)
       onSuccess?.()

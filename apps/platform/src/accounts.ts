@@ -1,3 +1,4 @@
+import { reportXSignup } from './x-conversions.ts'
 import { productionPipelineReady } from './project-pipeline-metering.ts'
 import { vercelSettings } from './vercel-client.ts'
 import type { platformComponents } from 'api-types'
@@ -31,7 +32,7 @@ const signupSchema = z.object({
 })
 const signupAttempts = new Map<string, { count: number; expires: number }>()
 accounts.post('/signup', async (c) => {
-  const body = signupSchema.parse(await c.req.json())
+  const body = signupSchema.extend({ xConversionId: z.unknown().optional() }).parse(await c.req.json())
   const redirect = new URL(body.redirectTo)
   if (redirect.origin !== new URL(config.SITE_URL).origin)
     throw new HTTPException(400, { message: 'Invalid account redirect.' })
@@ -67,6 +68,7 @@ accounts.post('/signup', async (c) => {
       message: 'Unable to create this account. Check your email and password or try signing in.',
     })
   }
+  reportXSignup(c.req.raw, body.xConversionId, body.email)
   return c.json({ message: 'Check your email to verify your Openstead account.' })
 })
 accounts.post('/reset-password', async (c) => {

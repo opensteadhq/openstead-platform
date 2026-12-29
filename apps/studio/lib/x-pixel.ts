@@ -38,8 +38,18 @@ function send(id: string, params: Record<string, unknown>) {
   }
 }
 
-export function trackXLead() {
-  send('tw-qmxyf-qmxyh', { status: 'success' })
+export function prepareXSignup() {
+  const id = canTrack() && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : undefined
+  return {
+    id,
+    confirmed() {
+      if (id) send('tw-qmxyf-qmxyh', { status: 'success', conversion_id: id })
+    },
+  }
+}
+
+export function xPurchaseConsent() {
+  return canTrack() ? { xAdsConsent: true } : {}
 }
 
 function accepted() {

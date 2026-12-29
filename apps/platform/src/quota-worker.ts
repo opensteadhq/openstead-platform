@@ -239,6 +239,9 @@ export async function runQuotaWorker() {
     }
   }
   await sql`delete from openstead.quota_sample_history where bucket<now()-interval '400 days'`
+  // Settled orders clear this at payment time. Discard abandoned payment attribution too.
+  await sql`update openstead.billing_credit_orders set x_email_hash=null
+    where x_email_hash is not null and created_at<now()-interval '24 hours'`
   await sql`delete from openstead.billing_attempts where created_at<now()-interval '7 days'`
   await sql`delete from openstead.billing_account_attempts where created_at<now()-interval '7 days'`
   await sql`delete from openstead.quota_usage_events where created_at<now()-interval '400 days'`

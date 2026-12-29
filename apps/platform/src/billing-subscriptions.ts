@@ -1,3 +1,4 @@
+import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { entitlements } from './plan-entitlements.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -224,16 +225,24 @@ async function performOrganizationSubscriptionChange(
 }
 billingApi.put('/platform/organizations/:slug/billing/subscription', async (c) => {
   const org = await billingAccess(c, true),
-    b = change.parse(await c.req.json()),
+    b = change.extend({ xAdsConsent: z.unknown().optional() }).parse(await c.req.json()),
     key = z
       .string()
       .uuid()
       .parse(c.req.header('Idempotency-Key') ?? randomUUID())
-  return c.json(await changeOrganizationSubscription(Number(org.id), b, c.get('account').id, key))
+  const account = c.get('account')
+  const result = await changeOrganizationSubscription(Number(org.id), b, account.id, key)
+  if ('purchase' in result && result.purchase) {
+    reportXPurchase(xEmail(c.req.raw, b.xAdsConsent, account.email), result.purchase)
+  }
+  return c.json(result)
 })
 billingApi.post('/platform/organizations/:slug/billing/subscription/confirm', async (c) => {
   const org = await billingAccess(c, true),
-    b = z.object({ payment_intent_id: z.string().regex(/^pi_/) }).parse(await c.req.json()),
+    b = z.object({
+      payment_intent_id: z.string().regex(/^pi_/),
+      xAdsConsent: z.unknown().optional(),
+    }).parse(await c.req.json()),
     a = await billingAccount(Number(org.id)),
     intent = await stripeClient().paymentIntents.retrieve(b.payment_intent_id)
   const customer = typeof intent.customer === 'string' ? intent.customer : intent.customer?.id
@@ -242,6 +251,13 @@ billingApi.post('/platform/organizations/:slug/billing/subscription/confirm', as
   await syncSubscription(a.stripe_customer_id)
   if (intent.status !== 'succeeded')
     return c.json({ message: 'Payment confirmation is still pending.' }, 202)
+  if (!intent.metadata.openstead_credit_order) {
+    reportXPurchase(xEmail(c.req.raw, b.xAdsConsent, c.get('account').email), {
+      id: intent.id,
+      amount: intent.amount_received,
+      currency: intent.currency,
+    })
+  }
   return c.json({ pending_payment_intent_secret: null })
 })
 billingApi.post('/platform/organizations/:slug/billing/checkout', async (c) => {

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import type { CustomerAddress, CustomerTaxId } from './types'
 import { handleError, post } from '@/data/fetchers'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -47,6 +48,7 @@ export async function topUpCredits({
     },
     headers: { 'Idempotency-Key': idempotencyKey ?? crypto.randomUUID() },
     body: {
+      ...xPurchaseConsent(),
       payment_method_id,
       amount,
       hcaptcha_token: hcaptchaToken,

@@ -8,6 +8,7 @@ import { invoicesKeys } from '@/data/invoices/keys'
 import { organizationKeys } from '@/data/organizations/keys'
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
 import { usageKeys } from '@/data/usage/keys'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import { UseCustomMutationOptions } from '@/types'
 
@@ -37,6 +38,7 @@ export async function updateOrgSubscription({
   const { error, data } = await put(`/platform/organizations/{slug}/billing/subscription`, {
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: {
+      ...xPurchaseConsent(),
       payment_method: payload.payment_method,
       tier: payload.tier,
       address: address ?? undefined,

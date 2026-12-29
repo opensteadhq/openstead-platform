@@ -1,3 +1,4 @@
+import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { checkBillingCaptcha } from './billing-captcha.ts'
 import { z } from 'zod'
 import { HTTPException } from 'hono/http-exception'
@@ -70,6 +71,7 @@ billingApi.post('/platform/organizations/confirm-subscription', authenticate, as
   const b = z
     .object({
       payment_intent_id: z.string().regex(/^pi_/),
+      xAdsConsent: z.unknown().optional(),
       name: z.string().optional(),
       kind: z.string().optional(),
       size: z.string().optional(),
@@ -83,6 +85,13 @@ billingApi.post('/platform/organizations/confirm-subscription', authenticate, as
   if (!org) throw new HTTPException(404, { message: 'Payment not found for your organization.' })
   if (pi.status !== 'succeeded')
     return c.json({ message: 'Payment confirmation is still pending.' }, 202)
+  if (!pi.metadata.openstead_credit_order) {
+    reportXPurchase(xEmail(c.req.raw, b.xAdsConsent, c.get('account').email), {
+      id: pi.id,
+      amount: pi.amount_received,
+      currency: pi.currency,
+    })
+  }
   await syncSubscription(customer)
   const fresh = await membership(c.get('account').id, org.slug, ['owner'])
   if (!fresh.billing_plan || fresh.billing_plan === 'free')

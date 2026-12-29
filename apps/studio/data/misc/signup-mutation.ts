@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import { handleError, post } from '@/data/fetchers'
 import { captureCriticalError } from '@/lib/error-reporting'
+import { prepareXSignup } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
 import type { UseCustomMutationOptions } from '@/types'
 
@@ -14,12 +15,14 @@ export type SignUpVariables = {
 }
 
 export async function signup({ email, password, hcaptchaToken, redirectTo }: SignUpVariables) {
+  const lead = prepareXSignup()
   const { data, error } = await post('/platform/signup', {
     // @ts-ignore
-    body: { email, password, hcaptchaToken, redirectTo },
+    body: { email, password, hcaptchaToken, redirectTo, xConversionId: lead.id },
   })
 
   if (error) handleError(error)
+  lead.confirmed()
   return data
 }
 
