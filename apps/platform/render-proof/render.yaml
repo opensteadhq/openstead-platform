@@ -20,6 +20,11 @@ services:
         fromDatabase:
           name: openstead-render-compatibility-pg17
           property: connectionString
+      - key: EDGE_HOST
+        fromService:
+          name: openstead-render-proof-edge
+          type: pserv
+          property: host
       - key: STORAGE_HOST
         fromService:
           name: openstead-render-proof-storage
@@ -140,3 +145,12 @@ services:
         value: "false"
       - key: IMAGE_TRANSFORMATION_ENABLED
         value: "false"
+  - type: pserv
+    name: openstead-render-proof-edge
+    runtime: docker
+    plan: starter
+    region: virginia
+    branch: render-runtime-proof
+    autoDeployTrigger: "off"
+    dockerContext: apps/platform/render-proof
+    dockerfilePath: apps/platform/render-proof/Edge.Dockerfile

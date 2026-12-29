@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const exec=promisify(execFile)
 
-const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST,STORAGE_HOST}=process.env
+const {DATABASE_URL,JWT_SECRET,AUTH_HOST,REST_HOST,STORAGE_HOST,EDGE_HOST}=process.env
 if(!DATABASE_URL||!JWT_SECRET||!AUTH_HOST||!REST_HOST)throw new Error('Missing proof configuration')
 const db=postgres(DATABASE_URL,{max:2,connect_timeout:10,connection:{application_name:'openstead_render_isolated_proof'}})
 const status={ready:false,complete:false,checks:{},failure:null}
@@ -125,6 +125,20 @@ async function main(){
    if(restored)await restored.end()
    await db`drop database if exists ${db(restoreName)}`
    await rm(directory,{recursive:true,force:true})
+  }
+  if(EDGE_HOST){
+   let edgeReady=false
+   for(let i=0;i<120;i++){
+    try{edgeReady=(await request(EDGE_HOST,'/health')).status===200}catch{}
+    if(edgeReady)break
+    await wait(5000)
+   }
+   assert.ok(edgeReady,'Edge runtime did not become ready')
+   const edge=await request(EDGE_HOST,'/?input=synthetic-test')
+   assert.equal(edge.status,200,'Edge invocation failed')
+   assert.equal(edge.data.input,'synthetic-test');assert.equal(edge.data.injected,'synthetic-only')
+   assert.equal(edge.data.databaseSecretPresent,false);assert.equal(edge.data.signingSecretPresent,false)
+   status.checks.edgeInvocation=true;status.checks.edgeUnsharedSecrets=true
   }
   if(STORAGE_HOST){
    let storageReady=false
