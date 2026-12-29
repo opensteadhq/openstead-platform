@@ -156,6 +156,24 @@ async function main(){
    await db`grant usage,select on all sequences in schema storage to osr_authenticated,osr_service`
    await db`drop policy if exists osr_owner on storage.objects`
    await db`create policy osr_owner on storage.objects for all to osr_authenticated using (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub','')) with check (owner_id=coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',''))`
+   const fixtureBucket='osr-persistence',fixtureObject='retained.txt',fixtureValue='Openstead isolated persistent-disk proof'
+   const fixtureHeaders={Authorization:`Bearer ${token('osr_service')}`,'Content-Type':'application/json'}
+   const existingFixture=await request(STORAGE_HOST,`/object/authenticated/${fixtureBucket}/${fixtureObject}`,{headers:fixtureHeaders})
+   if(existingFixture.status===200){
+    assert.equal(existingFixture.data,fixtureValue,'Persistent fixture changed across deployment')
+    const removeFixture=await request(STORAGE_HOST,`/object/${fixtureBucket}`,{method:'DELETE',headers:fixtureHeaders,body:JSON.stringify({prefixes:[fixtureObject]})})
+    assert.equal(removeFixture.status,200)
+    const removeBucket=await request(STORAGE_HOST,`/bucket/${fixtureBucket}`,{method:'DELETE',headers:fixtureHeaders})
+    assert.equal(removeBucket.status,200)
+    status.checks.storagePersistenceFixtureRecovered=true
+   }else{
+    assert.ok([400,404].includes(existingFixture.status),'Unexpected fixture read failure')
+    const createFixtureBucket=await request(STORAGE_HOST,'/bucket',{method:'POST',headers:fixtureHeaders,body:JSON.stringify({id:fixtureBucket,name:fixtureBucket,public:false})})
+    assert.ok([200,201].includes(createFixtureBucket.status),'Persistent fixture bucket failed')
+    const fixtureUpload=await request(STORAGE_HOST,`/object/${fixtureBucket}/${fixtureObject}`,{method:'POST',headers:{Authorization:fixtureHeaders.Authorization,'Content-Type':'text/plain'},body:fixtureValue})
+    assert.equal(fixtureUpload.status,200)
+    status.checks.storagePersistenceFixtureAwaitingRestart=true
+   }
    const bucket='osr-'+randomBytes(8).toString('hex'),object='probe.txt',payload='Openstead isolated storage proof '+randomUUID()
    const serviceHeaders={Authorization:`Bearer ${token('osr_service')}`,'Content-Type':'application/json'}
    let created=false
