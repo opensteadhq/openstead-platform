@@ -5,7 +5,12 @@ export const MARKETING_SESSION_PATH = '/api/identity/session'
 export function marketingSessionResponse(request: Request) {
   const origin = request.headers.get('origin')
   const headers = new Headers({ 'Cache-Control': 'private, no-store', Vary: 'Origin' })
-  if (origin !== 'https://openstead.tech' && origin !== 'https://www.openstead.tech') {
+  if (
+    origin !== 'https://openstead.tech' &&
+    origin !== 'https://www.openstead.tech' &&
+    origin !== 'https://openstead.io' &&
+    origin !== 'https://www.openstead.io'
+  ) {
     return new Response(null, { status: 403, headers })
   }
   headers.set('Access-Control-Allow-Origin', origin)
