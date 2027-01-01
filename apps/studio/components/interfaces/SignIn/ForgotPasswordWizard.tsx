@@ -1,3 +1,4 @@
+import { dashboardAuthOrigin } from 'lib/dashboard-auth-origin'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from '@tanstack/react-router'
@@ -138,9 +139,7 @@ const ForgotPasswordForm = ({ onSuccess }: { onSuccess: (email: string) => void 
       email: data.email,
       hcaptchaToken: token,
       redirectTo: `${
-        process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview'
-          ? location.origin
-          : process.env.NEXT_PUBLIC_SITE_URL
+        dashboardAuthOrigin()
       }${BASE_PATH}/reset-password`,
     })
   }

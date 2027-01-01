@@ -1,3 +1,4 @@
+import { dashboardAuthOrigin } from './dashboard-auth-origin'
 import { BASE_PATH } from './constants'
 
 export type ExternalIdentityProviderConfig = {
@@ -166,9 +167,7 @@ export function getProviderDisplay(provider: string): IdentityProviderDisplay {
  */
 export function buildProviderAuthRedirect(providerId: string, returnTo?: string): string {
   const origin =
-    typeof window !== 'undefined' && process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview'
-      ? window.location.origin
-      : process.env.NEXT_PUBLIC_SITE_URL
+    dashboardAuthOrigin()
 
   const params = new URLSearchParams({ method: providerId })
   if (returnTo) params.set('returnTo', returnTo)
