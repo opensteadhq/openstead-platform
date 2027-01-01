@@ -60,7 +60,7 @@ const pageTitle = title ? `${title} | Supabase Knowledge Base` : 'Supabase Knowl
 			})()
 		</script>
 		<script is:inline set:html={SIGNED_IN_HINT_SCRIPT} />
-		{genFaviconLinks(import.meta.env.BASE_URL, faviconRoute).map((link) => <link {...link} href={`${link.href}?v=3`} />)}
+		{genFaviconLinks(import.meta.env.BASE_URL, faviconRoute).map(({ href, ...attrs }) => <link {...attrs} href={`${href}?v=3`} />)}
 		<link rel="icon" type="image/svg+xml" sizes="any" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${faviconRoute}/favicon.svg?v=3`} />
 		<link rel="manifest" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${faviconRoute}/manifest.json?v=3`} />
 		<meta name="generator" content={Astro.generator} />
