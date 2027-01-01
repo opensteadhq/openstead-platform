@@ -1,3 +1,4 @@
+import { dashboardOrigins } from './dashboard-origins.ts'
 import { z } from 'zod'
 
 export const config = z
@@ -22,3 +23,8 @@ export const config = z
 if (config.NODE_ENV === 'production' && new URL(config.SITE_URL).protocol !== 'https:') {
   throw new Error('Production requires an HTTPS account site.')
 }
+
+export const allowedDashboardOrigins = dashboardOrigins(
+  config.SITE_URL,
+  process.env.OPENSTEAD_DUAL_DASHBOARD === 'true'
+)

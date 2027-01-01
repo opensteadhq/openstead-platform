@@ -69,7 +69,7 @@ import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
-import { config } from './config.ts'
+import { allowedDashboardOrigins, config } from './config.ts'
 import { cli } from './cli.ts'
 import { auditDrains } from './audit-drains.ts'
 import { organizationAudit } from './audit.ts'
@@ -139,7 +139,7 @@ app.use('*', (c, next) =>
   })(c, next)
 )
 const dashboardCors = cors({
-  origin: config.SITE_URL,
+  origin: allowedDashboardOrigins,
   allowHeaders: [
     'Authorization',
     'Content-Type',
@@ -234,7 +234,7 @@ app.use('*', async (c, next) => {
   const origin = c.req.header('origin')
   if (
     origin &&
-    origin !== config.SITE_URL &&
+    !allowedDashboardOrigins.includes(origin) &&
     !/^\/project\/[a-f0-9]{20}(?:\/replicas\/[a-f0-9]{20})?\/(?:rest|graphql|auth|storage|functions|realtime|compute)\/v1(?:\/|$)/.test(
       c.req.path
     )

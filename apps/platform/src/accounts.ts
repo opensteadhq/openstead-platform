@@ -6,7 +6,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { sql } from './database.ts'
-import { config } from './config.ts'
+import { allowedDashboardOrigins, config } from './config.ts'
 import { randomUUID } from 'node:crypto'
 import { randomToken, tokenHash, authenticate, type Env } from './security.ts'
 
@@ -34,7 +34,7 @@ const signupAttempts = new Map<string, { count: number; expires: number }>()
 accounts.post('/signup', async (c) => {
   const body = signupSchema.extend({ xConversionId: z.unknown().optional() }).parse(await c.req.json())
   const redirect = new URL(body.redirectTo)
-  if (redirect.origin !== new URL(config.SITE_URL).origin)
+  if (!allowedDashboardOrigins.includes(redirect.origin))
     throw new HTTPException(400, { message: 'Invalid account redirect.' })
   const previous = signupAttempts.get(body.email)
   const counter =
@@ -73,7 +73,7 @@ accounts.post('/signup', async (c) => {
 })
 accounts.post('/reset-password', async (c) => {
   const body = signupSchema.omit({ password: true }).parse(await c.req.json())
-  if (new URL(body.redirectTo).origin !== new URL(config.SITE_URL).origin)
+  if (!allowedDashboardOrigins.includes(new URL(body.redirectTo).origin))
     throw new HTTPException(400, { message: 'Invalid account redirect.' })
   const url = new URL('/recover', config.AUTH_URL)
   url.searchParams.set('redirect_to', body.redirectTo)
