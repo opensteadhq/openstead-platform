@@ -1,4 +1,4 @@
-import { dashboardAuthOrigin } from 'lib/dashboard-auth-origin'
+import { dashboardAuthOrigin } from '@/lib/dashboard-auth-origin'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from 'ui'
@@ -28,9 +28,7 @@ export const SignInWithCustom = ({ providerName }: SignInWithCustomProps) => {
     try {
       // redirects to /sign-in to check if the user has MFA setup (handled in SignInLayout.tsx)
       const redirectTo = buildPathWithParams(
-        `${
-          dashboardAuthOrigin()
-        }${BASE_PATH}/sign-in-mfa?method=${providerName.toLowerCase()}`
+        `${dashboardAuthOrigin()}${BASE_PATH}/sign-in-mfa?method=${providerName.toLowerCase()}`
       )
 
       const { error } = await auth.signInWithOAuth({

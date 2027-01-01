@@ -1,4 +1,4 @@
-import { dashboardAuthOrigin } from 'lib/dashboard-auth-origin'
+import { dashboardAuthOrigin } from '@/lib/dashboard-auth-origin'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useParams } from 'common'
@@ -89,9 +89,7 @@ export const SignUpForm = ({ onSuccess }: { onSuccess?: () => void }) => {
     }
 
     const isInsideOAuthFlow = !!searchParams.auth_id
-    const redirectUrlBase = `${
-      dashboardAuthOrigin()
-    }${BASE_PATH}`
+    const redirectUrlBase = `${dashboardAuthOrigin()}${BASE_PATH}`
 
     let redirectTo: string
 

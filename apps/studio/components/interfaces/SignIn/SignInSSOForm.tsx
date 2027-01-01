@@ -1,4 +1,4 @@
-import { dashboardAuthOrigin } from 'lib/dashboard-auth-origin'
+import { dashboardAuthOrigin } from '@/lib/dashboard-auth-origin'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
@@ -57,9 +57,7 @@ export const SignInSSOForm = () => {
 
     // redirects to /sign-in to check if the user has MFA setup (handled in SignInLayout.tsx)
     const redirectTo = buildPathWithParams(
-      `${
-        dashboardAuthOrigin()
-      }${BASE_PATH}/sign-in-mfa?method=sso`
+      `${dashboardAuthOrigin()}${BASE_PATH}/sign-in-mfa?method=sso`
     )
 
     const { data, error } = await auth.signInWithSSO({

@@ -1,4 +1,4 @@
-import { dashboardAuthOrigin } from 'lib/dashboard-auth-origin'
+import { dashboardAuthOrigin } from '@/lib/dashboard-auth-origin'
 import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from '@tanstack/react-router'
@@ -138,9 +138,7 @@ const ForgotPasswordForm = ({ onSuccess }: { onSuccess: (email: string) => void 
     resetPassword({
       email: data.email,
       hcaptchaToken: token,
-      redirectTo: `${
-        dashboardAuthOrigin()
-      }${BASE_PATH}/reset-password`,
+      redirectTo: `${dashboardAuthOrigin()}${BASE_PATH}/reset-password`,
     })
   }
 
