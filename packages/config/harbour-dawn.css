@@ -1,23 +1,10 @@
-/* Studio uses Harbour Dawn accents with neutral charcoal content surfaces. */
+/* Openstead green with contrast-adjusted light accents. */
 :root {
   --openstead-ink: #121316;
   --openstead-paper: #edebe6;
-  --openstead-apricot: #e8b07c;
-  --openstead-steel: #2f4756;
-  --openstead-mist: #e9eef0;
-}
-
-:root,
-[data-theme='dark'],
-[data-theme='light'],
-.dark,
-.light {
-  --primary-solid: var(--openstead-apricot);
-  --primary-solid-foreground: var(--openstead-ink);
-  --primary-solid-hover: oklch(
-    from var(--primary-solid)
-      calc(l + var(--button-fill-hover-delta) * sign(var(--tone-span))) c h
-  );
+  --openstead-green: #3ecf8e;
+  --openstead-steel: #204f3c;
+  --openstead-mist: #e5f6ed;
 }
 
 [data-theme='dark'],
@@ -32,20 +19,27 @@
     var(--background)
   );
   --foreground-contrast: var(--background);
-  --primary: var(--openstead-apricot);
+  --primary-solid: var(--primary);
+  --primary-solid-foreground: var(--primary-foreground);
+  --primary-solid-hover: #58d9a0;
+  --primary: var(--openstead-green);
   --primary-foreground: var(--openstead-ink);
-  --primary-bright: var(--openstead-apricot);
+  --primary-bright: var(--openstead-green);
   --sidebar-background: var(--background-dash-sidebar);
   --sidebar-accent: var(--openstead-steel);
-  --openstead-diagram-ink: #a9c0cc;
+  --openstead-diagram-ink: #93dcb8;
 }
 
+:root:where(:not(.dark, [data-theme="dark"])),
 [data-theme='light'],
 .light {
   --secondary: var(--openstead-mist);
-  --primary: #82441f;
-  --primary-foreground: var(--openstead-mist);
-  --primary-bright: var(--openstead-steel);
+  --primary-solid: var(--primary);
+  --primary-solid-foreground: var(--primary-foreground);
+  --primary-solid-hover: #06643f;
+  --primary: #08784f;
+  --primary-foreground: #fff;
+  --primary-bright: var(--primary);
   --sidebar-accent: var(--openstead-mist);
   --openstead-diagram-ink: var(--openstead-steel);
 }

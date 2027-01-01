@@ -252,7 +252,7 @@ if (IS_PLATFORM && process.env.NEXT_PUBLIC_ENVIRONMENT !== 'prod')
 if (process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_ENVIRONMENT === 'local') {
   FAVICON_ROUTE = '/favicon/local'
 }
-const THEME_COLOR = '1E1E1E'
+const THEME_COLOR = '171717'
 const APPLICATION_NAME = 'Openstead'
 
 function buildRootHead(faviconRoute = FAVICON_ROUTE) {
@@ -267,9 +267,15 @@ function buildRootHead(faviconRoute = FAVICON_ROUTE) {
   ]
 
   const links: Array<Record<string, string>> = [
-    { rel: 'icon', type: 'image/svg+xml', href: `${BASE_PATH}/img/openstead/favicon.svg` },
-    { rel: 'apple-touch-icon', href: `${BASE_PATH}/img/openstead/apple-icon.png` },
-    { rel: 'manifest', href: `${BASE_PATH}${faviconRoute}/manifest.json` },
+    {
+      rel: 'icon',
+      type: 'image/x-icon',
+      sizes: '16x16 32x32 48x48',
+      href: `${BASE_PATH}${faviconRoute}/favicon.ico?v=3`,
+    },
+    { rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: `${BASE_PATH}/img/openstead/favicon.svg?v=3` },
+    { rel: 'apple-touch-icon', sizes: '180x180', href: `${BASE_PATH}/img/openstead/apple-icon.png?v=3` },
+    { rel: 'manifest', href: `${BASE_PATH}${faviconRoute}/manifest.json?v=3` },
   ]
 
   if (IS_PLATFORM) {

@@ -1,5 +1,6 @@
 @import 'config/tailwind.config.css';
 @import 'config/inline-code.css';
+@import 'config/harbour-dawn.css';
 @import 'ui-patterns/CodeBlock/code-block.css';
 @import 'ui-patterns/Toc/toc-menu.css';
 @import 'ui-patterns/Notch/notch.css';
