@@ -13,6 +13,8 @@ test(
     const db = postgres(url, { max: 10, onnotice: () => {} })
     try {
       await db`create schema openstead`
+      await db`create schema auth`
+      await db`create table auth.users(id uuid primary key)`
       await db`create table openstead.organizations(id bigint primary key)`
       await db.begin(migrateBilling)
       await db.begin(migrateBilling)
