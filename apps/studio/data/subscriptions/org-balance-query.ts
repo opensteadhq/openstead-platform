@@ -24,7 +24,9 @@ export async function getOrgBalance(
   })
 
   if (error) handleError(error)
-  return data
+  return data as typeof data & {
+    promotion?: { available_cents: number; reserved_cents: number; expires_at: string } | null
+  }
 }
 
 export type OrgBalanceData = Awaited<ReturnType<typeof getOrgBalance>>

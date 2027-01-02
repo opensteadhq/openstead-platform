@@ -27,6 +27,7 @@ const TooltipLine = ({
 )
 
 interface DueTodayRowProps {
+  promotion?: { applied_cents: number }
   breakdown: DueTodayBreakdown
   planName: string
   /** Set for an org moving off a plan it has already paid for. */
@@ -37,9 +38,14 @@ interface DueTodayRowProps {
  * What the customer pays right now, and — behind the amount — why it differs from the
  * plan's sticker price. Ongoing compute is invoiced at the end of the cycle, not today.
  */
-export const DueTodayRow = ({ breakdown, planName, currentPlanName }: DueTodayRowProps) => {
+export const DueTodayRow = ({
+  promotion,
+  breakdown,
+  planName,
+  currentPlanName,
+}: DueTodayRowProps) => {
   const { planAmount, creditBalance, proratedCredit, tax, dueToday, isReduced } = breakdown
-  const hasCreditsApplied = creditBalance > 0 || proratedCredit > 0
+  const hasCreditsApplied = !!promotion || creditBalance > 0 || proratedCredit > 0
 
   return (
     <div className="flex items-start justify-between gap-4">
@@ -66,15 +72,24 @@ export const DueTodayRow = ({ breakdown, planName, currentPlanName }: DueTodayRo
                 <>
                   <p className="mb-1 text-foreground">Credits applied</p>
                   <p className="mb-2 text-foreground-light">
-                    {creditBalance > 0
-                      ? "Your organization's credit balance is applied to this first payment. Next month is the regular plan price."
-                      : `Time you have already paid for on ${currentPlanName ?? 'your current plan'} is credited against this payment.`}
+                    {promotion
+                      ? 'Pro credit applies to the plan fee. Any remaining credit can cover eligible renewals before expiry.'
+                      : creditBalance > 0
+                        ? "Your organization's credit balance is applied to this first payment. Next month is the regular plan price."
+                        : `Time you have already paid for on ${currentPlanName ?? 'your current plan'} is credited against this payment.`}
                   </p>
                 </>
               )}
               <div className={cn('pt-1', hasCreditsApplied && 'border-t')}>
                 <TooltipLine label={`${planName} Plan`} amount={planAmount} />
                 {tax && <TooltipLine label={`Tax (${tax.ratePercentage}%)`} amount={tax.amount} />}
+                {promotion && (
+                  <TooltipLine
+                    label="Pro promotional credit"
+                    amount={promotion.applied_cents / 100}
+                    isCredit
+                  />
+                )}
                 {creditBalance > 0 && (
                   <TooltipLine label="Credit balance" amount={creditBalance} isCredit />
                 )}

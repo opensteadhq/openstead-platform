@@ -1,4 +1,3 @@
-import { trackXPurchase, trackXReceipt } from '@/lib/x-pixel'
 import { Elements } from '@stripe/react-stripe-js'
 import { loadStripe, PaymentIntentResult, StripeElementsOptions } from '@stripe/stripe-js'
 import { useParams } from 'common'
@@ -41,6 +40,7 @@ import { useSelectedOrganizationQuery } from '@/hooks/misc/useSelectedOrganizati
 import { PRICING_TIER_PRODUCT_IDS, STRIPE_PUBLIC_KEY } from '@/lib/constants'
 import { formatCurrency } from '@/lib/helpers'
 import { useTrack } from '@/lib/telemetry/track'
+import { trackXPurchase, trackXReceipt } from '@/lib/x-pixel'
 
 const stripePromise = STRIPE_PUBLIC_KEY ? loadStripe(STRIPE_PUBLIC_KEY) : null
 
@@ -209,7 +209,12 @@ export const SubscriptionPlanUpdateView = ({
 
     if (paymentIntentConfirmation.paymentIntent?.status === 'succeeded') {
       const intent = paymentIntentConfirmation.paymentIntent
-      trackXPurchase(intent.id, intent.amount, intent.currency, subscriptionPlanMeta?.name ?? 'Openstead subscription')
+      trackXPurchase(
+        intent.id,
+        intent.amount,
+        intent.currency,
+        subscriptionPlanMeta?.name ?? 'Openstead subscription'
+      )
       await confirmPendingSubscriptionChange(
         {
           slug: selectedOrganization?.slug,
@@ -272,6 +277,7 @@ export const SubscriptionPlanUpdateView = ({
     updateOrgSubscription({
       slug: selectedOrganization?.slug,
       tier,
+      expectedPromoCents: subscriptionPreview?.promotion?.applied_cents,
       paymentMethod: result?.paymentMethod?.id,
       address: result?.address,
       tax_id: result?.taxId ?? undefined,
@@ -459,8 +465,24 @@ export const SubscriptionPlanUpdateView = ({
             )}
 
             <div className="mt-auto flex flex-col gap-6 border-t pt-6">
+              {subscriptionPreviewInitialized && !isDowngrade && subscriptionPreview?.promotion && (
+                <div className="space-y-1 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span>Pro promotional credit</span>
+                    <span className="text-brand">
+                      −{formatCurrency(subscriptionPreview.promotion.applied_cents / 100)}
+                    </span>
+                  </div>
+                  <p className="text-foreground-light">
+                    {formatCurrency(subscriptionPreview.promotion.remaining_cents / 100)} remaining
+                    after payment. Unused credit applies to Pro renewals until{' '}
+                    {new Date(subscriptionPreview.promotion.expires_at).toLocaleDateString()}.
+                  </p>
+                </div>
+              )}
               {subscriptionPreviewInitialized && !isDowngrade && (
                 <DueTodayRow
+                  promotion={subscriptionPreview?.promotion}
                   breakdown={dueToday}
                   planName={newPlanName}
                   currentPlanName={currentPlanName}

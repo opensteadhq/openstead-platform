@@ -60,6 +60,9 @@ export const useOrganizationCreditCodeRedemptionMutation = ({
       const { slug } = variables
 
       await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: organizationKeys.subscriptionPreview(slug, undefined).slice(0, 4),
+        }),
         queryClient.invalidateQueries({ queryKey: organizationKeys.customerProfile(slug) }),
         queryClient.invalidateQueries({ queryKey: subscriptionKeys.orgSubscription(slug) }),
         queryClient.invalidateQueries({ queryKey: subscriptionKeys.orgBalance(slug) }),

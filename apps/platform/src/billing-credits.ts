@@ -72,7 +72,22 @@ billingApi.get('/platform/organizations/:slug/billing/credits/balance', async (c
     const customer = await stripeClient().customers.retrieve(a.stripe_customer_id)
     if (!customer.deleted) balance = Math.max(0, -customer.balance)
   }
-  return c.json({ total_balance_cents: balance, billing_via_partner: false })
+  const [promotion] =
+    campaignsEnabled() && a.stripe_customer_id
+      ? await sql`
+        select g.expires as expires_at,
+          greatest(0, c.cents - coalesce(sum(coalesce(u.paid_cents,u.cents)),0))::int as available_cents,
+          coalesce(sum(u.cents) filter (where u.paid_invoice is null),0)::int as reserved_cents
+        from openstead.pro_claims g join openstead.pro_campaigns c using(hash)
+        left join openstead.pro_uses u using(customer)
+        where g.customer=${a.stripe_customer_id} and g.org=${org.id} and g.expires>now()
+        group by g.customer,g.expires,c.cents`
+      : []
+  return c.json({
+    total_balance_cents: balance,
+    billing_via_partner: false,
+    promotion: promotion ?? null,
+  })
 })
 billingApi.post('/platform/organizations/:slug/billing/credits/preview', async (c) => {
   const org = await billingAccess(c),

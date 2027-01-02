@@ -1,4 +1,4 @@
-import { campaignsEnabled, discount } from './campaign.ts'
+import { campaignsEnabled, discount, previewCredit } from './campaign.ts'
 import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { entitlements } from './plan-entitlements.ts'
 import { randomUUID } from 'node:crypto'
@@ -18,6 +18,7 @@ import {
 import { sql } from './database.ts'
 import { config } from './config.ts'
 const change = z.object({
+  expected_promo_cents: z.number().int().nonnegative().optional(),
   tier: z.enum(['tier_free', 'tier_pro', 'tier_team', 'tier_payg']),
   payment_method: z.string().regex(/^pm_/).optional(),
   address: addressSchema.optional(),
@@ -37,6 +38,12 @@ billingApi.post('/platform/organizations/:slug/billing/subscription/preview', as
     up = (next?.amount ?? 0) > (old?.amount ?? 0)
   const sub = a.stripe_customer_id ? await syncSubscription(a.stripe_customer_id) : undefined
   const currentItem = sub?.items.data[0]
+  const promotion = campaignsEnabled() && next && up && !sub && tier === 'pro' && a.stripe_customer_id
+    ? await previewCredit(sql, stripeClient(), a.stripe_customer_id, next.amount)
+    : undefined
+  // Ask Stripe to calculate tax and customer balance on the discounted price.
+  // Inline price data here is preview-only and never creates a subscription.
+  const price = promotion && next ? await stripeClient().prices.retrieve(next.id) : undefined
   let invoice
   if (next && up)
     invoice = await stripeClient().invoices.createPreview({
@@ -52,11 +59,20 @@ billingApi.post('/platform/organizations/:slug/billing/subscription/preview', as
               proration_behavior: 'always_invoice',
             },
           }
-        : { subscription_details: { items: [{ price: next.id }] } }),
+        : { subscription_details: { items: [promotion && price ? {
+            price_data: {
+              currency: price.currency,
+              product: typeof price.product === 'string' ? price.product : price.product.id,
+              recurring: { interval: 'month' },
+              unit_amount: next.amount - promotion.applied_cents,
+              tax_behavior: price.tax_behavior ?? undefined,
+            },
+          } : { price: next.id }] } }),
     })
   const [count] =
     await sql`select count(*)::int as n from openstead.projects where organization_id=${org.id} and status<>'REMOVED'`
   return c.json({
+    promotion,
     slug: org.slug,
     billed_via_partner: false,
     plan_change_type: tier === a.plan ? 'none' : up ? 'upgrade' : 'downgrade',
@@ -64,7 +80,7 @@ billingApi.post('/platform/organizations/:slug/billing/subscription/preview', as
     breakdown: invoice
       ? invoice.lines.data.map((l) => ({
           description: l.description ?? 'Subscription',
-          total_price: l.amount / 100,
+          total_price: (l.amount + (promotion && l.pricing?.price_details?.product === (typeof price?.product === "string" ? price.product : price?.product?.id) ? promotion.applied_cents : 0)) / 100,
           quantity: l.quantity ?? 1,
         }))
       : [],
@@ -122,6 +138,8 @@ async function performOrganizationSubscriptionChange(
   const sub = await syncSubscription(customer),
     a = await billingAccount(Number(org.id)),
     item = sub?.items.data[0]
+  if (b.expected_promo_cents && (sub || tier !== 'pro' || !campaignsEnabled()))
+    throw new HTTPException(409, {message: 'Promotion changed. Refresh your checkout before paying.'})
   if (sub && tier === a.plan) {
     const enable = b.tier === 'tier_payg' && (a.plan === 'pro' || a.plan === 'team') && sub.status === 'active'
     if (b.tier === 'tier_payg' && !enable)
@@ -201,6 +219,8 @@ async function performOrganizationSubscriptionChange(
     )
   } else {
     const promo = campaignsEnabled() && tier==='pro' ? await discount(sql,client,customer,next.id) : {}
+    if (b.expected_promo_cents && promo.applied_cents !== b.expected_promo_cents)
+      throw new HTTPException(409, {message: 'Promotion changed. Refresh your checkout before paying.'})
     result = await client.subscriptions.create(
       {
         customer,

@@ -8,12 +8,13 @@ import { invoicesKeys } from '@/data/invoices/keys'
 import { organizationKeys } from '@/data/organizations/keys'
 import type { CustomerAddress, CustomerTaxId } from '@/data/organizations/types'
 import { usageKeys } from '@/data/usage/keys'
-import { xPurchaseConsent } from '@/lib/x-pixel'
 import type { StudioError } from '@/lib/errors/studio-errors'
+import { xPurchaseConsent } from '@/lib/x-pixel'
 import { UseCustomMutationOptions } from '@/types'
 
 export type OrgSubscriptionUpdateVariables = {
   slug: string
+  expectedPromoCents?: number
   paymentMethod?: string
   tier: SubscriptionTier
   address?: CustomerAddress | null
@@ -24,6 +25,7 @@ export type OrgSubscriptionUpdateVariables = {
 export async function updateOrgSubscription({
   slug,
   tier,
+  expectedPromoCents,
   paymentMethod,
   address,
   tax_id,
@@ -39,6 +41,7 @@ export async function updateOrgSubscription({
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: {
       ...xPurchaseConsent(),
+      ...(expectedPromoCents && { expected_promo_cents: expectedPromoCents }),
       payment_method: payload.payment_method,
       tier: payload.tier,
       address: address ?? undefined,
@@ -68,6 +71,7 @@ export const useOrgSubscriptionUpdateMutation = ({
     mutationFn: (vars) => updateOrgSubscription(vars),
     async onSuccess(data, variables, context) {
       const { slug } = variables
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.orgBalance(slug) })
 
       if (!data.pending_payment_intent_secret) {
         // [Kevin] Backend can return stale data as it's waiting for the Stripe-sync to complete. Until that's solved in the backend

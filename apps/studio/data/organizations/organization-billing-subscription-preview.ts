@@ -40,7 +40,9 @@ export async function previewOrganizationBillingSubscription({
 
   if (error) handleError(error)
 
-  return data
+  return data as typeof data & {
+    promotion?: { applied_cents: number; remaining_cents: number; expires_at: string }
+  }
 }
 
 export type OrganizationBillingSubscriptionPreviewData = Awaited<

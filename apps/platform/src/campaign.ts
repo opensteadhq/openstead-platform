@@ -23,7 +23,7 @@ export function installment(
   spent: number,
   price: number,
   expires: number,
-  now: number,
+  now: number
 ) {
   return now >= expires ? 0 : Math.max(0, Math.min(amount - spent, price))
 }
@@ -38,7 +38,7 @@ export async function claim(
   customer: string,
   org: number,
   user: string,
-  hash: string,
+  hash: string
 ) {
   await tx`select pg_advisory_xact_lock(${org},7322)`
   const [code] = await tx`select * from openstead.pro_campaigns where hash=${hash} for update`
@@ -56,12 +56,37 @@ export async function claim(
     already_redeemed_partner_credits: 0,
   }
 }
+// Preview is read-only. An abandoned checkout's initial reservation is reusable.
+export async function previewCredit(
+  sql: postgres.Sql,
+  client: Stripe,
+  customer: string,
+  price: number
+) {
+  const [g] = await sql`
+    select g.expires,c.cents,
+      coalesce(sum(coalesce(u.paid_cents,u.cents)),0)::int as spent
+    from openstead.pro_claims g join openstead.pro_campaigns c using(hash)
+    left join openstead.pro_uses u on u.customer=g.customer
+      and (u.invoice<>'initial' or u.paid_invoice is not null)
+    where g.customer=${customer} and g.expires>now()
+    group by g.customer,g.expires,c.cents`
+  if (!g || !(await firstTime(client, customer))) return
+  const applied = installment(g.cents, g.spent, price, +new Date(g.expires), Date.now())
+  if (applied)
+    return {
+      applied_cents: applied,
+      remaining_cents: g.cents - g.spent - applied,
+      expires_at: g.expires,
+    }
+}
+
 export async function discount(
   sql: postgres.Sql,
   client: Stripe,
   customer: string,
   price: string,
-  invoice?: Stripe.Invoice,
+  invoice?: Stripe.Invoice
 ) {
   return sql.begin(async (tx) => {
     const [g] = await tx`select * from openstead.pro_claims join openstead.pro_campaigns using(hash)
@@ -70,6 +95,7 @@ export async function discount(
     const key = invoice?.id ?? 'initial'
     const [prev] =
       await tx`select * from openstead.pro_uses where customer=${customer} and invoice=${key}`
+    if (prev?.paid_invoice) return {}
     if (!invoice && !(await firstTime(client, customer))) return {}
     if (invoice) {
       const sub = invoice.parent?.subscription_details?.subscription
@@ -106,11 +132,12 @@ export async function discount(
           applies_to: { products: [typeof p.product === 'string' ? p.product : p.product.id] },
           redeem_by: Math.floor(+new Date(g.expires) / 1000),
         },
-        { idempotencyKey: id },
+        { idempotencyKey: id }
       )
       await tx`insert into openstead.pro_uses(customer,invoice,cents) values(${customer},${key},${amount})`
     }
     return {
+      applied_cents: amount,
       discounts: [{ coupon: id }],
       hash: String(g.hash),
       expires: Math.floor(+new Date(g.expires) / 1000),
@@ -136,7 +163,7 @@ export async function renewal(sql: postgres.Sql, client: Stripe, event: Stripe.I
     await client.invoices.update(
       event.id,
       { discounts: promo.discounts },
-      { idempotencyKey: 'campaign-' + event.id },
+      { idempotencyKey: 'campaign-' + event.id }
     )
 }
 

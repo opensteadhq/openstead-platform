@@ -35,6 +35,7 @@ const CreditBalance = () => {
     isSuccess: isBalanceSuccess,
   } = useOrgBalanceQuery({ orgSlug: slug }, { enabled: canReadSubscriptions && inView })
 
+  const promo = balanceData?.promotion
   const combinedCreditBalanceCents = balanceData?.total_balance_cents ?? 0
   const combinedCreditBalance = combinedCreditBalanceCents / 100
   const hasCredits = combinedCreditBalanceCents > 0
@@ -84,6 +85,24 @@ const CreditBalance = () => {
                     <h1 className="relative">{balance}</h1>
                     {hasCredits && <h4 className="opacity-50">/credits</h4>}
                   </div>
+                </div>
+              )}
+              {isBalanceSuccess && promo && (
+                <div className="mt-4 border-t pt-4 text-sm">
+                  <div className="flex justify-between">
+                    <span>Pro promotional credit</span>
+                    <strong>${(promo.available_cents / 100).toFixed(2)} available</strong>
+                  </div>
+                  {promo.reserved_cents > 0 && (
+                    <p>
+                      ${(promo.reserved_cents / 100).toFixed(2)} reserved for checkout or pending
+                      invoices
+                    </p>
+                  )}
+                  <p className="text-foreground-light">
+                    Applies only to Pro subscription charges. Expires{' '}
+                    {new Date(promo.expires_at).toLocaleString()}.
+                  </p>
                 </div>
               )}
             </CardContent>
