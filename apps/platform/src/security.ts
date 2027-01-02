@@ -77,18 +77,27 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_cli_')) {
-    const [user] = await sql<{ id: string; email: string; cli_mfa_session_id: string | null; enrolled: boolean }[]>`
-      select u.id,u.email,t.cli_mfa_session_id,
+    const [user] = await sql<{ id: string; email: string; cli_org_id: string | null; cli_permissions: string[] | null; cli_mfa_session_id: string | null; enrolled: boolean }[]>`
+      select u.id,u.email,t.cli_org_id::text,t.cli_permissions,t.cli_mfa_session_id,
         exists(select 1 from auth.mfa_factors f where f.user_id=u.id and f.status='verified') as enrolled
       from openstead.access_tokens t join auth.users u on u.id=t.user_id
-      where t.token_hash=${tokenHash(header.slice(7))} and (t.expires_at is null or t.expires_at>now())
+      where t.token_hash in (${tokenHash(header.slice(7))},${'org:' + tokenHash(header.slice(7))}) and (t.expires_at is null or t.expires_at>now())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until<now())`
     if (!user)
       throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
-    await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
+
     c.set('account', { id: user.id, email: user.email })
     c.set('authKind', 'token')
+    if (user.cli_org_id !== null || user.cli_permissions !== null) {
+      if (!user.cli_org_id || !user.cli_permissions ||
+          !/^\/v1\/projects\/[a-f0-9]{20}\/(functions|secrets|database\/migrations)(\/|$)/.test(c.req.path))
+        throw new HTTPException(403, { message: 'This binding only permits approved CLI operations.' })
+      const grant = { organizationIds: [user.cli_org_id], projectRefs: null, permissions: user.cli_permissions }
+      c.set('tokenGrant', grant)
+      await enforceToken(c, grant)
+    }
+    await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${(user.cli_org_id ? 'org:' : '') + tokenHash(header.slice(7))}`
     if (!user.enrolled) {
       c.set('cliMfaError', 'Set up MFA on your Openstead dashboard account before running openstead login again.')
     } else if (!user.cli_mfa_session_id) {

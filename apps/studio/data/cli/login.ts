@@ -3,7 +3,8 @@ import { post } from '@/data/fetchers'
 export async function createCliLoginSession(
   sessionId: string,
   publicKey: string,
-  tokenName?: string
+  tokenName: string | undefined,
+  approval: { organization: string; permissions: string[] }
 ): Promise<{ nonce: string }> {
   if (!sessionId) {
     throw new Error('sessionId is required')
@@ -14,6 +15,7 @@ export async function createCliLoginSession(
       session_id: sessionId,
       public_key: publicKey,
       token_name: tokenName,
+      ...approval,
     },
   })
 

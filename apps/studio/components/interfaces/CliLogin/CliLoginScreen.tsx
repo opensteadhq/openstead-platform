@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useUser } from 'common'
 import { TerminalIcon } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { Button, Card, CardContent } from 'ui'
+import { useOrganizationsQuery } from '@/data/organizations/organizations-query'
+import { Button, Card, CardContent, Checkbox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from 'ui'
 import { Admonition } from 'ui-patterns/Admonition'
 import { ShimmeringLoader } from 'ui-patterns/ShimmeringLoader'
 
@@ -71,6 +72,7 @@ function getLoginSessionProperties(sessionId: string | undefined) {
 }
 
 type CliLoginStatus =
+  | { _tag: 'approval' }
   | { _tag: 'loading' }
   | { _tag: 'ready'; deviceCode: string }
   | { _tag: 'missing-params'; missingParameters: string[] }
@@ -92,6 +94,12 @@ export const CliLoginScreen = ({
   navigate: (destination: string) => void
 }) => {
   const { profile } = useProfile()
+  const { data: organizations = [], isPending, error } = useOrganizationsQuery({ enabled: isLoggedIn && !deviceCode })
+  const [selected, setSelected] = useState('')
+  const organization = selected || (organizations.length === 1 ? organizations[0].slug : '')
+  const [permissions, setPermissions] = useState<string[]>([])
+  const [approval, setApproval] = useState<{ id: string; key: string; organization: string; permissions: string[] }>()
+
   const user = useUser()
   const track = useTrack()
   const [status, setStatus] = useState<CliLoginStatus>({ _tag: 'loading' })
@@ -135,6 +143,12 @@ export const CliLoginScreen = ({
       return
     }
 
+    if (!approval || approval.id !== sessionId || approval.key !== publicKey) {
+      startedForSessionIdRef.current = undefined
+      setStatus({ _tag: 'approval' })
+      return
+    }
+    const grant = { organization: approval.organization, permissions: approval.permissions }
     // Guard against re-render loops triggered by unstable deps (e.g. a new
     // `navigate` reference on each parent render) firing the POST more than
     // once per session_id. Without this, the dashboard creates several
@@ -146,7 +160,7 @@ export const CliLoginScreen = ({
 
     async function createSession() {
       try {
-        const { nonce } = await createCliLoginSession(sessionId!, publicKey!, tokenName)
+        const { nonce } = await createCliLoginSession(sessionId!, publicKey!, tokenName, grant)
 
         // Ignore the response only if a different session has since started.
         if (startedForSessionIdRef.current !== sessionId) return
@@ -164,7 +178,40 @@ export const CliLoginScreen = ({
     }
 
     createSession()
-  }, [deviceCode, isLoggedIn, publicKey, sessionId, tokenName])
+  }, [approval, deviceCode, isLoggedIn, publicKey, sessionId, tokenName])
+
+  if (status._tag === 'approval') {
+    return (
+      <CliLoginInterstitial title="Connect Openstead CLI" description="Only approve a request you started in your own terminal.">
+        <div className="flex flex-col gap-5">
+          <InterstitialAccountRow displayName={displayName} />
+          <Card className="shadow-none">
+            <CardContent className="flex flex-col gap-4 p-4 text-sm">
+              <div className="break-words">{tokenName || 'Openstead CLI'} · Request {sessionId?.slice(0, 8)}</div>
+              <label htmlFor="cli-org">Organization</label>
+              {isPending ? <ShimmeringLoader className="h-9 w-full" /> : error || !organizations.length ?
+                <Admonition type="warning" description={error ? 'Could not load organizations. Refresh to retry.' : 'Join or create an organization first.'} /> :
+                <Select value={organization} onValueChange={(value) => { setSelected(value); setPermissions([]) }}>
+                  <SelectTrigger id="cli-org"><SelectValue placeholder="Choose an organization" /></SelectTrigger>
+                  <SelectContent>{organizations.map(org => <SelectItem key={org.slug} value={org.slug}>{org.name} ({org.slug})</SelectItem>)}</SelectContent>
+                </Select>}
+              <p className="text-foreground-light">Allow this terminal to read migration history and Edge Function source across this organization for up to 30 days.</p>
+              <strong>Additional permissions</strong>
+              {Object.entries({ functions: 'Deploy and delete Edge Functions', migrations: 'Apply database migrations', secrets: 'List, set and delete function secrets' }).map(([id, label]) =>
+                <div className="flex items-center gap-2" key={id}>
+                  <Checkbox id={id} checked={permissions.includes(id)} onCheckedChange={checked => setPermissions(prev => checked === true ? [...prev, id] : prev.filter(p => p !== id))} />
+                  <label htmlFor={id}>{label}</label>
+                </div>)}
+            </CardContent>
+          </Card>
+          <div className="flex justify-end gap-2">
+            <Button variant="default" asChild><Link to="/organizations">Cancel</Link></Button>
+            <Button disabled={!!error || !organizations.some(org => org.slug === organization)} onClick={() => setApproval({ id: sessionId!, key: publicKey!, organization, permissions })}>Approve access</Button>
+          </div>
+        </div>
+      </CliLoginInterstitial>
+    )
+  }
 
   if (status._tag === 'loading') {
     return (

@@ -6,7 +6,7 @@ import { runFunctionCommand } from './functions.js'
 
 const args = process.argv.slice(2)
 const help =
-  'Openstead CLI\n\nopenstead login\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\nopenstead functions new NAME\nopenstead functions deploy NAME\nopenstead functions download NAME\nopenstead functions delete NAME\nopenstead secrets list\nopenstead secrets set NAME=VALUE [NAME=VALUE...]\nopenstead secrets unset NAME [NAME...]\n\nSign in with openstead login, or set OPENSTEAD_ACCESS_TOKEN for automation. Function files live in openstead/functions/.'
+  'Openstead CLI\n\nopenstead login [--no-browser]\nopenstead init\nopenstead link --project-ref REF [--api-url URL]\nopenstead migration new NAME\nopenstead migration list\nopenstead db push [--dry-run]\nopenstead functions new NAME\nopenstead functions deploy NAME\nopenstead functions download NAME\nopenstead functions delete NAME\nopenstead secrets list\nopenstead secrets set NAME=VALUE [NAME=VALUE...]\nopenstead secrets unset NAME [NAME...]\n\nSign in with openstead login, or set OPENSTEAD_ACCESS_TOKEN for automation. Function files live in openstead/functions/.'
 const directory = resolve('openstead'),
   configFile = join(directory, 'config.json'),
   migrations = join(directory, 'migrations')
@@ -112,8 +112,8 @@ async function main() {
     console.log(help)
     return
   }
-  if (args[0] === 'login' && args.length === 1) {
-    await login()
+  if (args[0] === 'login' && (args.length === 1 || (args.length === 2 && args[1] === '--no-browser'))) {
+    await login(args.length === 1)
     return
   }
   const command = args.slice(0, 2).join(' ')

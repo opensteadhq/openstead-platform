@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/react'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -20,6 +21,7 @@ vi.mock('common', async (importOriginal) => ({
 }))
 
 beforeEach(() => {
+  createCliLoginSessionMock.mockClear()
   track.mockClear()
   mockUser.current = { created_at: '2020-01-01T00:00:00Z' }
 })
@@ -49,6 +51,10 @@ const DEFAULT_PROFILE_CONTEXT: ProfileContextType = {
   isSuccess: true,
 }
 
+vi.mock('@/data/organizations/organizations-query', () => ({
+  useOrganizationsQuery: () => ({ data: [{ name: 'Merry', slug: 'merry' }] }),
+}))
+
 function renderScreen(props: Partial<Parameters<typeof CliLoginScreen>[0]> = {}) {
   const navigate = vi.fn()
   const result = customRender(
@@ -62,6 +68,11 @@ function renderScreen(props: Partial<Parameters<typeof CliLoginScreen>[0]> = {})
     />,
     { profileContext: DEFAULT_PROFILE_CONTEXT }
   )
+  const approve = screen.queryByRole('button', { name: 'Approve access' })
+  if (approve) {
+    expect(createCliLoginSessionMock).not.toHaveBeenCalled()
+    fireEvent.click(approve)
+  }
   return { ...result, navigate }
 }
 
@@ -74,7 +85,8 @@ describe('CliLoginScreen', () => {
       expect(createCliLoginSessionMock).toHaveBeenCalledWith(
         'session-test',
         'public-key-test',
-        'local-dev'
+        'local-dev',
+        { organization: 'merry', permissions: [] }
       )
     })
     await waitFor(() => {
@@ -235,6 +247,7 @@ describe('CliLoginScreen', () => {
         navigate={navigate}
       />
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Approve access' }))
 
     await waitFor(() => {
       expect(createCliLoginSessionMock).toHaveBeenCalledTimes(2)

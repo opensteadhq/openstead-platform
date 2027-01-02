@@ -55,7 +55,7 @@ openstead db push
 openstead migration list
 ```
 
-Open the link printed by `openstead login`, authorize the CLI in the Openstead Dashboard, then paste the verification code into your terminal. The CLI saves the 30-day session token in your user directory. For CI, set `OPENSTEAD_ACCESS_TOKEN` to an account or organization-scoped token. Migration listing requires `database_migrations_read` and applying migrations requires `database_migrations_write`.
+Run `openstead login` to open the dashboard, or `openstead login --no-browser` to open the URL yourself. Match the request ID, select an organization and choose permissions. Approve access and enter the one-time code in the original terminal within five minutes. Each login replaces the active credential for this OS user. Revoke older tokens in the dashboard. The CLI saves the 30-day session token in your user directory. For CI, set `OPENSTEAD_ACCESS_TOKEN` to an account or organization-scoped token. Migration listing requires `database_migrations_read` and applying migrations requires `database_migrations_write`.
 
 The default API origin is `https://api.openstead.io`. To target a local platform API, set `OPENSTEAD_API_URL=http://localhost:8083` and supply a token for that instance through `OPENSTEAD_ACCESS_TOKEN`. Saved browser credentials are used only with the hosted Openstead API.
 

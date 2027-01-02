@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { hostname } from 'node:os'
 import { createDecipheriv, createECDH, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
@@ -36,7 +38,9 @@ export async function accessToken(origin: string) {
   throw Error('Run openstead login or set OPENSTEAD_ACCESS_TOKEN.')
 }
 
-export async function login() {
+export async function login(openBrowser = true) {
+  if (process.env.OPENSTEAD_ACCESS_TOKEN)
+    throw Error('Unset OPENSTEAD_ACCESS_TOKEN to use an organization binding.')
   if (!process.stdin.isTTY)
     throw Error('Run openstead login in an interactive terminal or set OPENSTEAD_ACCESS_TOKEN.')
 
@@ -46,10 +50,18 @@ export async function login() {
   url.search = new URLSearchParams({
     session_id: sessionId,
     public_key: key.generateKeys('hex', 'uncompressed'),
-    token_name: 'Openstead CLI',
+    token_name: 'Openstead CLI on ' + hostname().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 70),
   }).toString()
 
-  console.log('Open this link to authorize the Openstead CLI:\n\n' + url.href + '\n')
+  console.log('Match request ' + sessionId.slice(0, 8) + ' in the browser, choose your organization and approve access.')
+  console.log('If the browser does not open, visit this link yourself. Do not share it.\n' + url.href)
+  if (openBrowser) {
+    const [command, ...args] = process.platform === 'darwin' ? ['/usr/bin/open'] :
+      process.platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler'] : ['xdg-open']
+    const browser = spawn(command, [...args, url.href], { detached: true, stdio: 'ignore' })
+    browser.on('error', () => console.error('Open the link shown above to continue.'))
+    browser.unref()
+  }
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   let code: string
   try {
@@ -61,19 +73,24 @@ export async function login() {
     throw Error('Enter the eight-character code from the dashboard. Run openstead login again.')
 
   const request = new URL('/platform/cli/login/' + sessionId, hostedApi)
-  request.searchParams.set('device_code', code)
-  const response = await fetch(request, { redirect: 'error', signal: AbortSignal.timeout(15000) })
+  const response = await fetch(request, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code: code }), redirect: 'error', signal: AbortSignal.timeout(15000) })
   if (response.status === 403)
     throw Error('The verification code is invalid or expired. Run openstead login again.')
   if (!response.ok) throw Error('Openstead could not complete CLI sign-in. Try again.')
 
   const result = (await response.json()) as {
+    organization?: unknown
+    permissions?: unknown
     access_token?: unknown
     nonce?: unknown
     public_key?: unknown
   } | null
   if (
-    typeof result?.access_token !== 'string' ||
+    typeof result?.organization !== 'string' ||
+    !/^[a-zA-Z0-9_-]+$/.test(result.organization) ||
+    !Array.isArray(result.permissions) ||
+    !result.permissions.every(p => typeof p === 'string' && /^[a-z_]+$/.test(p)) ||
+    typeof result.access_token !== 'string' ||
     !/^(?:[a-f0-9]{2}){17,512}$/i.test(result.access_token) ||
     typeof result.nonce !== 'string' ||
     !/^[a-f0-9]{24}$/i.test(result.nonce) ||
@@ -104,5 +121,5 @@ export async function login() {
   } finally {
     await rm(temporaryFile, { force: true })
   }
-  console.log('Signed in to Openstead.')
+  console.log('Connected to ' + result.organization + ' for this OS user.\nPermissions: ' + result.permissions.join(', '))
 }
