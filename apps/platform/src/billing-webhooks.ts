@@ -1,3 +1,4 @@
+import { campaignsEnabled, renewal, settle } from './campaign.ts'
 import { queueBillingNotification } from './billing-mail.ts'
 import { reconcileCreditRefund } from './billing-refunds.ts'
 import { Hono } from 'hono'
@@ -25,6 +26,8 @@ billingWebhooks.post('/platform/stripe/webhook', async (c) => {
     throw new HTTPException(400, { message: 'Billing webhook mode does not match.' })
   const [done] = await sql`select id from openstead.billing_events where id=${event.id}`
   if (done) return c.json({ received: true })
+  if(campaignsEnabled() && event.type==='invoice.paid') await settle(sql,stripeClient(),event.data.object)
+  if(campaignsEnabled() && event.type==='invoice.created') await renewal(sql,stripeClient(),event.data.object)
   if (event.type === 'charge.refunded')
     await reconcileCreditRefund(await stripeClient().charges.retrieve(event.data.object.id))
   if (event.type === 'payment_intent.succeeded')

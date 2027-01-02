@@ -1,5 +1,13 @@
 import type postgres from 'postgres'
 export async function migrateBilling(tx: postgres.TransactionSql) {
+  await tx`create table if not exists openstead.pro_campaigns(
+    hash text primary key,cents integer not null check(cents>0),max_claims integer not null check(max_claims>0),
+    valid_days integer not null check(valid_days>0),closes timestamptz not null)`
+  await tx`create table if not exists openstead.pro_claims(
+    hash text not null references openstead.pro_campaigns(hash),org bigint unique not null,
+    uid uuid unique not null,customer text primary key,expires timestamptz not null)`
+  await tx`create table if not exists openstead.pro_uses(
+    customer text references openstead.pro_claims(customer),invoice text,cents integer not null check(cents>0),paid_cents integer check(paid_cents between 0 and cents),paid_invoice text unique,primary key(customer,invoice))`
   await tx`create table if not exists openstead.billing_accounts(
     organization_id bigint primary key references openstead.organizations(id) on delete cascade,
     stripe_customer_id text unique, subscription_id text unique,

@@ -1,3 +1,4 @@
+import { campaignsEnabled, discount } from './campaign.ts'
 import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { entitlements } from './plan-entitlements.ts'
 import { randomUUID } from 'node:crypto'
@@ -199,6 +200,7 @@ async function performOrganizationSubscriptionChange(
       { idempotencyKey: `${org.id}-${key}` }
     )
   } else {
+    const promo = campaignsEnabled() && tier==='pro' ? await discount(sql,client,customer,next.id) : {}
     result = await client.subscriptions.create(
       {
         customer,
@@ -206,7 +208,8 @@ async function performOrganizationSubscriptionChange(
         items: [{ price: next.id }],
         payment_behavior: 'default_incomplete',
         payment_settings: { save_default_payment_method: 'on_subscription' },
-        metadata: { openstead_organization_id: String(org.id), openstead_plan: tier },
+        ...(promo.discounts ? {discounts:promo.discounts} : {}),
+        metadata: { openstead_organization_id: String(org.id), openstead_plan: tier, ...(promo.hash ? {openstead_campaign:promo.hash} : {}) },
         expand: ['latest_invoice.confirmation_secret'],
       },
       { idempotencyKey: `${org.id}-${key}` }
@@ -270,6 +273,8 @@ billingApi.post('/platform/organizations/:slug/billing/checkout', async (c) => {
       message: 'Manage the existing subscription from billing settings.',
     })
   const price = (await planPrices()).find((p) => p.tier === b.tier)!
+  const promo = campaignsEnabled() && b.tier==='pro' ? await discount(sql,stripeClient(),customer,price.id) : {}
+  if(promo.expires && promo.expires<Date.now()/1000+1860)throw new HTTPException(409,{message:'Promotion too close to expiry for hosted checkout.'})
   const session = await stripeClient().checkout.sessions.create(
     {
       customer,
@@ -277,7 +282,8 @@ billingApi.post('/platform/organizations/:slug/billing/checkout', async (c) => {
       mode: 'subscription',
       line_items: [{ price: price.id, quantity: 1 }],
       client_reference_id: String(org.id),
-      subscription_data: { metadata: { openstead_organization_id: String(org.id) } },
+      ...(promo.discounts ? {discounts:promo.discounts,expires_at:Math.min(Math.floor(Date.now()/1000)+82800,promo.expires!)} : {}),
+      subscription_data: { metadata: { openstead_organization_id: String(org.id), ...(promo.hash ? {openstead_campaign:promo.hash} : {}) } },
       success_url: `${config.SITE_URL}/org/${org.slug}/billing?checkout=success`,
       cancel_url: `${config.SITE_URL}/org/${org.slug}/billing?checkout=canceled`,
     },

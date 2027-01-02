@@ -1,3 +1,4 @@
+import { campaignsEnabled, claim } from './campaign.ts'
 import { reportXPurchase, xEmail } from './x-conversions.ts'
 import { billingAttempt } from './billing-captcha.ts'
 import { createHash } from 'node:crypto'
@@ -230,6 +231,8 @@ billingApi.post('/platform/organizations/:slug/billing/credits/redeem', async (c
     customer = await ensureCustomer(Number(org.id)),
     userId = c.get('account').id
   await billingAttempt(Number(org.id), 'credit-code', body.hcaptcha_token)
+  const grant = campaignsEnabled() && await sql.begin(tx=>claim(tx,stripeClient(),customer,Number(org.id),String(userId),hash))
+  if(grant)return c.json(grant)
   const amount = await sql.begin(async (tx) => {
     const [code] =
       await tx`select * from openstead.billing_credit_codes where code_hash=${hash} for update`
