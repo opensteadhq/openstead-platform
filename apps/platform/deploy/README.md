@@ -64,3 +64,27 @@ Register Openstead as a connectable account integration in Vercel. For productio
 Set `OPENSTEAD_VERCEL_CLIENT_ID` and `OPENSTEAD_VERCEL_CLIENT_SECRET` on the production control API using the credentials from the Vercel integration. Keep the secret in the service environment. The integration needs access to list and read selected Vercel projects and manage their environment variables.
 
 After configuring the credentials, test installation with a disposable Vercel project. Link it to an Openstead project, verify the selected environment targets receive the expected Openstead configuration, then uninstall and verify the connection is removed. The public website URL is the listing's homepage. The Studio redirect URL handles installation.
+
+### Azure runtime release synchronization
+
+The host runs openstead-sync.timer every two minutes. It accepts a healthy
+api.openstead.io/health revision only when it matches the public openstead
+branch tip. It reads GitHub over HTTPS without a deployment credential.
+The host starts from its recorded baseline. It applies subsequent platform
+source deltas and preserves existing host-specific changes outside the patch.
+This does not establish byte-for-byte parity with a fresh checkout.
+
+The timer runs /usr/local/sbin/openstead-sync, installed separately from
+sync-runtime.sh. Changes to this installer, the systemd units and the runtime
+environment require explicit host administration. The runtime service loads
+/var/lib/openstead-release/revision.env through its 90-release.conf drop-in.
+The current file in that directory records the latest processed commit.
+A release without runtime changes advances current without restarting Node.
+The runtime health revision identifies the last code release actually loaded.
+
+Check systemctl status openstead-sync.timer and journalctl -u openstead-sync.
+Conflicts, unsupported paths, dependency and runtime asset changes require
+manual review. Keep the timer stopped during manual reconciliation. Verify
+the baseline before advancing current and re-enable the timer afterward.
+A failed startup restores the previous source and revision environment.
+Database migrations and external effects require their own recovery plan.

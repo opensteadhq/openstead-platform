@@ -1,0 +1,12 @@
+[Unit]
+Description=Synchronize Openstead runtime to the healthy Render release
+After=network-online.target openstead-runtime.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openstead-sync
+TimeoutStartSec=5min
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true

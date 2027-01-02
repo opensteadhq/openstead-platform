@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Openstead production release
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=2min
+AccuracySec=10s
+Unit=openstead-sync.service
+
+[Install]
+WantedBy=timers.target
