@@ -39,7 +39,7 @@ const metadataSchema = z
 async function access(c: Context<Env>, write = false) {
   const p = await projectAccess(c.get('account').id, c.req.param('ref')!, write)
   if (p.mfa_enforced && !c.get('mfaVerified'))
-    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    throw new HTTPException(403, { message: c.get('cliMfaError') ?? 'Complete MFA verification.' })
   if (p.status !== 'ACTIVE_HEALTHY' || !p.runtime_secrets)
     throw new HTTPException(503, { message: 'Project is not ready.' })
   return p

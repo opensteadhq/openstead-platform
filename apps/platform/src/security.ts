@@ -15,6 +15,7 @@ export type Env = {
     account: Account
     tokenGrant?: TokenGrant
     mfaVerified?: boolean
+    cliMfaError?: string
     verifiedSessionId?: string
     authKind?: 'session' | 'token'
   }
@@ -76,8 +77,10 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_cli_')) {
-    const [user] = await sql<{ id: string; email: string; cli_mfa_session_id: string | null }[]>`
-      select u.id,u.email,t.cli_mfa_session_id from openstead.access_tokens t join auth.users u on u.id=t.user_id
+    const [user] = await sql<{ id: string; email: string; cli_mfa_session_id: string | null; enrolled: boolean }[]>`
+      select u.id,u.email,t.cli_mfa_session_id,
+        exists(select 1 from auth.mfa_factors f where f.user_id=u.id and f.status='verified') as enrolled
+      from openstead.access_tokens t join auth.users u on u.id=t.user_id
       where t.token_hash=${tokenHash(header.slice(7))} and (t.expires_at is null or t.expires_at>now())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until<now())`
@@ -86,7 +89,12 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
     c.set('account', { id: user.id, email: user.email })
     c.set('authKind', 'token')
-    if (user.cli_mfa_session_id && cliMfaRoute(c.req.path, c.req.method, c.req.query("reveal"))) {
+    if (!user.enrolled) {
+      c.set('cliMfaError', 'Set up MFA on your Openstead dashboard account before running openstead login again.')
+    } else if (!user.cli_mfa_session_id) {
+      c.set('cliMfaError', 'This CLI token was issued without MFA. Verify MFA in the dashboard and run openstead login again.')
+    } else if (cliMfaRoute(c.req.path, c.req.method, c.req.query('reveal'))) {
+      c.set('cliMfaError', 'The linked MFA session or factor is no longer valid. Verify MFA and run openstead login again.')
       c.set('mfaVerified', await activeCliSession(sql, user.id, user.cli_mfa_session_id))
     }
     return continueWithOrganizationPolicy(c, next)

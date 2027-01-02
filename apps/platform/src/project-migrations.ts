@@ -16,7 +16,7 @@ async function connection(c: Parameters<typeof authenticate>[0], write = false) 
   if (write && !['owner', 'administrator', 'developer'].includes(p.role))
     throw new HTTPException(403, { message: 'Your role cannot apply database migrations.' })
   if (p.mfa_enforced && !c.get('mfaVerified'))
-    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    throw new HTTPException(403, { message: c.get('cliMfaError') ?? 'Complete MFA verification.' })
   if (p.status !== 'ACTIVE_HEALTHY' || !p.db_port || !p.runtime_secrets)
     throw new HTTPException(409, {
       message: 'Resume the project and wait for other operations before accessing migrations.',

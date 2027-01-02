@@ -37,7 +37,7 @@ projectGateway.get('/project/:ref/', async (c) => {
 projectGateway.post('/platform/projects/:ref/api-keys/temporary', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'), true)
   if (p.mfa_enforced && !c.get('mfaVerified'))
-    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    throw new HTTPException(403, { message: c.get('cliMfaError') ?? 'Complete MFA verification.' })
   if (!p.runtime_secrets || p.status !== 'ACTIVE_HEALTHY')
     throw new HTTPException(409, { message: 'Wait for the project to be ready.' })
   const expiry = z.coerce
@@ -147,7 +147,7 @@ projectGateway.get('/v1/projects/:ref/health', authenticate, async (c) => {
 projectGateway.get('/v1/projects/:ref/api-keys', authenticate, async (c) => {
   const p = await projectAccess(c.get('account').id, c.req.param('ref'))
   if (p.mfa_enforced && !c.get('mfaVerified'))
-    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    throw new HTTPException(403, { message: c.get('cliMfaError') ?? 'Complete MFA verification.' })
   if (!p.runtime_secrets)
     throw new HTTPException(409, { message: 'Project initialization failed.' })
   const secrets = openRuntimeSecrets(p.runtime_secrets),
@@ -181,7 +181,7 @@ projectGateway.get('/v1/projects/:ref/api-keys/:id', authenticate, async (c) => 
   const id = c.req.param('id')
   const role = id === 'anon' || id === 'service_role' ? id : undefined
   if (p.mfa_enforced && !c.get('mfaVerified'))
-    throw new HTTPException(403, { message: 'Complete MFA verification.' })
+    throw new HTTPException(403, { message: c.get('cliMfaError') ?? 'Complete MFA verification.' })
   const reveal = c.req.query('reveal') === 'true'
   if (role === 'service_role' && reveal && !['owner', 'administrator'].includes(p.role))
     throw new HTTPException(403, {
