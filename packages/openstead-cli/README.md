@@ -1,11 +1,19 @@
 # Openstead CLI
 
+Install with Node.js 26 or later.
+
+```sh
+npm install -g @openstead/cli
+openstead login
+openstead link --project-ref YOUR_PROJECT_REF
+```
+
 For an MFA-enforced organization, complete MFA in Studio and authorize a new
 `openstead login` from that session. Signing out of that session, removing its
 factor, or session expiry ends its MFA grant. Older tokens require a new login.
 Use `openstead link --project-ref YOUR_PROJECT_REF` again in directories linked to the old origin.
 
-The CLI also manages Edge Functions and their secrets. Build and install this workspace package with Node 26 and pnpm 12.21:
+To build from the source repository instead, use Node 26 and pnpm 12.21.
 
 ```sh
 pnpm --filter @openstead/cli build

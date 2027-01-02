@@ -1,5 +1,12 @@
 {
   "name": "@openstead/cli",
+  "description": "Link Openstead projects, manage database migrations, and deploy Edge Functions.",
+  "homepage": "https://openstead.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/opensteadhq/openstead-platform.git",
+    "directory": "packages/openstead-cli"
+  },
   "version": "0.1.0",
   "files": ["dist", "README.md"],
   "publishConfig": { "access": "public" },

@@ -276,7 +276,13 @@ app.route('/', projectGateway)
 app.route('/auth-templates', templates)
 app.get('/health', async (c) => {
   await sql`select 1`
-  return c.json({ status: 'healthy', service: 'openstead-accounts' })
+  const revision = process.env.RENDER_GIT_COMMIT || process.env.OPENSTEAD_RUNTIME_REVISION
+  c.header('Cache-Control', 'no-store')
+  return c.json({
+    status: 'healthy',
+    service: 'openstead-accounts',
+    revision: revision && /^[a-f0-9]{40}$/.test(revision) ? revision : undefined,
+  })
 })
 app.get('/platform/telemetry/feature-flags', (c) => c.json({}))
 app.post('/platform/telemetry/feature-flags/track', (c) => c.json({ accepted: false }))
