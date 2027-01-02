@@ -74,6 +74,7 @@ export async function migrate() {
       name text not null, token_hash text not null unique,
       expires_at timestamptz not null, created_at timestamptz not null default now()
     )`
+    await tx`alter table openstead.access_tokens add column if not exists cli_mfa_session_id uuid`
     await tx`alter table openstead.access_tokens alter column expires_at drop not null`
     await tx`alter table openstead.access_tokens add column if not exists display_id bigint generated always as identity`
     await tx`alter table openstead.access_tokens add column if not exists last_used_at timestamptz`

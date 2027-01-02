@@ -29,7 +29,10 @@ function apiUrl(input: string) {
   return url.origin
 }
 async function config() {
-  const value = JSON.parse(await readFile(configFile, 'utf8'))
+  const value = JSON.parse(await readFile(configFile, 'utf8').catch((error) => {
+    if (error.code === 'ENOENT') throw Error('Run openstead link --project-ref YOUR_PROJECT_REF in this directory first.')
+    throw error
+  }))
   if (
     typeof value.projectRef !== 'string' ||
     !/^[a-f0-9]{20}$/.test(value.projectRef) ||
@@ -253,6 +256,9 @@ async function main() {
   throw Error('Unknown command. Run openstead --help.')
 }
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : 'Openstead command failed.')
+  const message = error instanceof Error ? error.message : 'Openstead command failed.'
+  console.error(message)
+  if (/MFA verification|multi-factor authentication/i.test(message))
+    console.error('Run openstead login and authorize from an MFA-verified dashboard session, then retry.')
   process.exitCode = 1
 })

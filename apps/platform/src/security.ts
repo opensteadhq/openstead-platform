@@ -1,3 +1,4 @@
+import { activeCliSession, cliMfaRoute } from './cli-mfa.ts'
 import { enforceToken, type TokenGrant } from './token-policy.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { jwtVerify } from 'jose'
@@ -14,6 +15,7 @@ export type Env = {
     account: Account
     tokenGrant?: TokenGrant
     mfaVerified?: boolean
+    verifiedSessionId?: string
     authKind?: 'session' | 'token'
   }
 }
@@ -74,16 +76,19 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_cli_')) {
-    const [user] = await sql<{ id: string; email: string }[]>`
-      select u.id,u.email from openstead.access_tokens t join auth.users u on u.id=t.user_id
+    const [user] = await sql<{ id: string; email: string; cli_mfa_session_id: string | null }[]>`
+      select u.id,u.email,t.cli_mfa_session_id from openstead.access_tokens t join auth.users u on u.id=t.user_id
       where t.token_hash=${tokenHash(header.slice(7))} and (t.expires_at is null or t.expires_at>now())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until<now())`
     if (!user)
       throw new HTTPException(401, { message: 'CLI token expired or revoked. Sign in again.' })
     await sql`update openstead.access_tokens set last_used_at=now() where token_hash=${tokenHash(header.slice(7))}`
-    c.set('account', user)
+    c.set('account', { id: user.id, email: user.email })
     c.set('authKind', 'token')
+    if (user.cli_mfa_session_id && cliMfaRoute(c.req.path, c.req.method, c.req.query("reveal"))) {
+      c.set('mfaVerified', await activeCliSession(sql, user.id, user.cli_mfa_session_id))
+    }
     return continueWithOrganizationPolicy(c, next)
   }
   if (header.startsWith('Bearer openstead_pat_')) {
@@ -143,6 +148,7 @@ export const authenticate = createMiddleware<Env>(async (c, next) => {
     throw new HTTPException(403, { message: 'Complete multi-factor authentication to continue.' })
   c.set('account', { id: user.id, email: user.email })
   c.set('authKind', 'session')
+  if (user.requires_mfa && claims.aal === 'aal2') c.set('verifiedSessionId', claims.sessionId)
   c.set('mfaVerified', user.requires_mfa && claims.aal === 'aal2')
   await continueWithOrganizationPolicy(c, next, user.requires_mfa && claims.aal === 'aal2')
 })

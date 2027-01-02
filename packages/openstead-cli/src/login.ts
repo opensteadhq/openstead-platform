@@ -5,8 +5,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 
-export const hostedApi = 'https://api.openstead.tech'
-const dashboard = 'https://app.openstead.tech'
+export const hostedApi = 'https://api.openstead.io'
+const dashboard = 'https://app.openstead.io'
 const credentialsDirectory = join(homedir(), '.openstead')
 const credentialsFile = join(credentialsDirectory, 'cli-token')
 

@@ -7,6 +7,9 @@ import { authenticate, randomToken, tokenHash, type Env } from './security.ts'
 
 export const cli = new Hono<Env>()
 cli.post('/login', authenticate, async (c) => {
+  if (c.get('authKind') !== 'session')
+    throw new HTTPException(403, { message: 'Authorize the CLI from your signed-in dashboard.' })
+  const sessionId = c.get('verifiedSessionId') ?? null
   const body = z
     .object({
       session_id: z.string().uuid(),
@@ -38,7 +41,7 @@ cli.post('/login', authenticate, async (c) => {
         message: 'This CLI request was already authorized. Start a new CLI login.',
       })
     const tokenId = randomUUID()
-    await tx`insert into openstead.access_tokens(id,user_id,name,token_hash,expires_at) values(${tokenId},${c.get('account').id},${body.token_name ?? 'Openstead CLI'},${tokenHash(bearer)},now()+interval '30 days')`
+    await tx`insert into openstead.access_tokens(id,user_id,name,token_hash,expires_at,cli_mfa_session_id) values(${tokenId},${c.get('account').id},${body.token_name ?? 'Openstead CLI'},${tokenHash(bearer)},now()+interval '30 days',${sessionId})`
     await tx`insert into openstead.cli_sessions(id,user_id,token_id,ciphertext,public_key,nonce,code_hash,expires_at) values(${body.session_id},${c.get('account').id},${tokenId},${ciphertext},${ecdh.getPublicKey('hex', 'uncompressed')},${nonce.toString('hex')},${tokenHash(nonce.toString('hex').slice(0, 8))},now()+interval '5 minutes')`
   })
   return c.json({ nonce: nonce.toString('hex') }, 201)

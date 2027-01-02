@@ -58,7 +58,14 @@ export async function runFunctionCommand(args: string[], project: () => Promise<
     const directory = join(functionDirectory(), name)
     await mkdir(directory, { recursive: true })
     await writeFile(join(directory, 'index.ts'),
-      'export default { fetch: () => Response.json({ message: "Hello from Openstead" }) }\n', { flag: 'wx' })
+      `export default {
+  async fetch(request: Request) {
+    const body = await request.json().catch(() => null)
+    const name = typeof body?.name === 'string' ? body.name.trim() : ''
+    return Response.json({ message: 'Hello ' + (name || 'from Openstead') + '!' })
+  },
+}
+`, { flag: 'wx' })
     console.log(`Created openstead/functions/${name}/index.ts`)
     return true
   }

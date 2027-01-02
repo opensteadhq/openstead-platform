@@ -1,5 +1,10 @@
 # Openstead CLI
 
+For an MFA-enforced organization, complete MFA in Studio and authorize a new
+`openstead login` from that session. Signing out of that session, removing its
+factor, or session expiry ends its MFA grant. Older tokens require a new login.
+Use `openstead link --project-ref YOUR_PROJECT_REF` again in directories linked to the old origin.
+
 The CLI also manages Edge Functions and their secrets. Build and install this workspace package with Node 26 and pnpm 12.21:
 
 ```sh
@@ -44,7 +49,7 @@ openstead migration list
 
 Open the link printed by `openstead login`, authorize the CLI in the Openstead Dashboard, then paste the verification code into your terminal. The CLI saves the 30-day session token in your user directory. For CI, set `OPENSTEAD_ACCESS_TOKEN` to an account or organization-scoped token. Migration listing requires `database_migrations_read` and applying migrations requires `database_migrations_write`.
 
-The default API origin is `https://api.openstead.tech`. To target a local platform API, set `OPENSTEAD_API_URL=http://localhost:8083` and supply a token for that instance through `OPENSTEAD_ACCESS_TOKEN`. Saved browser credentials are used only with the hosted Openstead API.
+The default API origin is `https://api.openstead.io`. To target a local platform API, set `OPENSTEAD_API_URL=http://localhost:8083` and supply a token for that instance through `OPENSTEAD_ACCESS_TOKEN`. Saved browser credentials are used only with the hosted Openstead API.
 
 Migration files use `YYYYMMDDHHmmss_name.sql` under `openstead/migrations/`. Configuration stores only the project reference and API origin. Keep applied files unchanged and available locally. The push command checks remote SQL against the original local files, applies pending versions in order, and stops at the first failure. Missing or edited applied files and legacy history without verifiable SQL require reconciliation before pushing; they are never silently reapplied.
 

@@ -40,13 +40,13 @@ export const TerminalInstructions = forwardRef<
       }
     )
   )
-  const { anonKey, publishableKey } = apiKeyData ?? {}
+  const { anonKey } = apiKeyData ?? {}
 
   const { data: endpoint, isPending: isEndpointPending } = useProjectApiUrl({ projectRef })
   const functionsEndpoint = endpoint ? `${endpoint}/functions/v1` : undefined
   const isFunctionsEndpointLoading = !functionsEndpoint && isEndpointPending
 
-  const apiKey = publishableKey?.api_key ?? anonKey?.api_key ?? '[YOUR ANON KEY]'
+  const apiKey = anonKey?.api_key ?? '[YOUR ANON KEY]'
 
   const commands: Commands[] = [
     {
@@ -82,14 +82,14 @@ export const TerminalInstructions = forwardRef<
   ]
   if (functionsEndpoint) {
     commands.push({
-      command: `curl -L -X POST '${functionsEndpoint}/hello-world' -H 'Authorization: Bearer ${apiKey}'${anonKey?.type === 'publishable' ? ` -H 'apikey: ${apiKey}'` : ''} --data '{"name":"Functions"}'`,
+      command: `curl -L -X POST '${functionsEndpoint}/hello-world' -H 'Authorization: Bearer ${apiKey}' -H 'Content-Type: application/json' --data '{"name":"Functions"}'`,
       description: 'Invokes the hello-world function',
       jsx: () => {
         return (
           <>
             <span className="text-brand-600">curl</span> -L -X POST '{functionsEndpoint}
             /hello-world' -H 'Authorization: Bearer [YOUR ANON KEY]'
-            {anonKey?.type === 'publishable' ? " -H 'apikey: [YOUR ANON KEY]' " : ''}
+            {" -H 'Content-Type: application/json' "}
             {`--data '{"name":"Functions"}'`}
           </>
         )
